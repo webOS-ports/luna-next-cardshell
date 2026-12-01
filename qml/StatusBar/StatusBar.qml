@@ -219,17 +219,27 @@ Item {
     function onNetworkStatusChanged(message) {
         var response = JSON.parse(message.payload)
 
-        if (!response.returnValue &&
-              response.errorText === "Backend not initialized") {
-            resubscribeTimer.start();
+        if (!response.returnValue) {
+            if (response.errorText === "Backend not initialized")
+                resubscribeTimer.start();
             return;
         }
-        else if(response.extended.state==="noservice")
+
+        var extended = response.extended || {};
+
+        /*
+         * Without service the last operator's name must go: it stayed up for
+         * the 30 s a modem takes to switch SIMs, and through any coverage
+         * loss, as if the phone were still on that network. Same wording as
+         * the SIM entry in the system menu.
+         */
+        if (extended.state === "noservice")
+            singleSimCarrierName = "No service"
+        else if (extended.registration)
+            singleSimCarrierName = extended.networkName || ""
+        else
             return;
-        else if (response.extended.registration && response.extended.state !== "noservice") {
-            singleSimCarrierName = response.extended.networkName
-            updateCarrierName()
-        }
+        updateCarrierName()
     }
 
     function onError(message) {
