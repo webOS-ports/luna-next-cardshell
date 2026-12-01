@@ -235,6 +235,10 @@ Item {
     // screen, which is also when they are in front of the camera.
     property bool displayOn: true
 
+    // Whether anything shows on the panel at all: "dimmed" still does, unlike
+    // displayOn above, which face unlock keeps for a screen at full brightness.
+    property bool displayLit: true
+
     // Same as fingerprintActive: nothing to stand in for without a passcode,
     // and here it would hold the camera open as well.
     readonly property bool faceActive: locked && deviceLockMode !== "none" &&
@@ -475,6 +479,8 @@ Item {
         // PIN, password or pattern. Only the swipe-up padlock screen wants
         // the clock; entering a passcode does not.
         visible: lockScreen.state === "pad"
+        // Not while the panel is off: the clock would only update for no one.
+        ticking: visible && lockScreen.displayLit
     }
 
 
@@ -658,6 +664,8 @@ Item {
             if (nowOn && !lockScreen.displayOn)
                 lockScreen.faceFailedAttempts = 0;
             lockScreen.displayOn = nowOn;
+            lockScreen.displayLit = nowOn || response.state === "dimmed"
+                    || response.event === "displayDimmed";
         }
 
         function handleDeviceLockMode(message) {

@@ -80,13 +80,48 @@ Item {
         fifthImageUrl = screenLockImagePrefix.concat(now.substring(4,5)).concat(screenLockImageSuffix)
     }
 
-    Timer {
-        interval: 1000
-        running: true
-        triggeredOnStart :true
-        repeat: true
-        onTriggered: timeChanged()
+    /*
+     * Whether the clock has to keep up with the time: while nobody can see it
+     * there is nothing to update, and a timer that keeps firing only wakes
+     * the CPU for no reason. The lock screen clears this while the display is
+     * off. When it comes back the digits are brought up to date at once, so
+     * they are right the moment the screen lights up, after a suspend too.
+     */
+    property bool ticking: visible
+
+    onTickingChanged: refresh()
+    onTimeFormatChanged: timeChanged()
+    onLocaleLanguageChanged: timeChanged()
+    onLocaleCountryChanged: timeChanged()
+    Component.onCompleted: refresh()
+
+    // Milliseconds until the next minute begins, plus a little so the timer
+    // never fires just before the minute changes and shows the old one.
+    function msToNextMinute() {
+        var now = new Date();
+        return 60000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 50;
     }
+
+    function refresh() {
+        if (!ticking) {
+            minuteTimer.stop();
+            return;
+        }
+        timeChanged();
+        minuteTimer.interval = msToNextMinute();
+        minuteTimer.restart();
+    }
+
+    // Fires once, just after the minute changes, instead of every second. It
+    // counts on a clock that stops while the device is suspended, which is
+    // why it is not left running then: refresh() starts it over from the
+    // wall-clock time when the clock is seen again.
+    Timer {
+        id: minuteTimer
+        repeat: false
+        onTriggered: clockItem.refresh()
+    }
+    property alias _minuteTimer: minuteTimer  // for the tests
 
 
     SystemPreferences {
