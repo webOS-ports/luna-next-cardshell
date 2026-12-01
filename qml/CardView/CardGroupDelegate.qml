@@ -25,6 +25,7 @@ Item {
 
     signal cardRemove(Item window);
     signal cardSelect(Item window);
+    signal groupSelect();
     signal cardDragStart(Item window);
     signal cardDragStop();
 
@@ -93,9 +94,15 @@ Item {
                     Connections {
                         target: windowUserData
                         function onClicked() {
-                            // maximize window (only if the group if the active one)
+                            // A card of the group in the middle opens; one of
+                            // a group beside it brings that group to the
+                            // middle, as LunaSysMgr did (CardWindowManager::
+                            // handleTapGestureMinimized).
                             if( isCurrentItem ) {
                                 cardGroupDelegateItem.cardSelect(window);
+                            }
+                            else {
+                                cardGroupDelegateItem.groupSelect();
                             }
                         }
                         function onStartDrag() {
