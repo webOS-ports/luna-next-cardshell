@@ -19,6 +19,7 @@
 * LICENSE@@@ */
 
 import QtQuick 2.0
+import QtQml 2.2
 import LunaNext.Common 0.1
 import WebOSCompositorBase 1.0
 
@@ -28,6 +29,11 @@ Item {
     property int glass: 1
     property variant type: ["matte","glass"]
     property bool timerRunning: false
+    // The user's locale ("en_us"), for the glass face's long date. Qt 6 has
+    // no Qt.DefaultLocaleLongDate any more, and the shell runs with LANG=C,
+    // so the long date has to be asked of the locale the user chose.
+    property string localeName: typeof preferences !== "undefined" && preferences ? preferences.locale : ""
+    onLocaleNameChanged: day = getDay()
 
     function getHours() {
         var date = new Date
@@ -46,7 +52,7 @@ Item {
 
     function getDay(){
         var date = new Date 
-        var dateString=glass ? Qt.formatDate(date, Qt.DefaultLocaleLongDate) : date.getDate();
+        var dateString=glass ? Qt.formatDate(date, Qt.locale(localeName), Locale.LongFormat) : date.getDate();
         return dateString;
     }
 

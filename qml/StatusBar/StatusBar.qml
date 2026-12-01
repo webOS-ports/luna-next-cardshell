@@ -472,6 +472,10 @@ Item {
             TweaksClock {
                 visible: statusBar.state!=="lockscreen"
                 fontSize: statusBar.fontSize
+                // Not while the display is off, when nobody sees the time.
+                // Hidden at the lock screen it still ticks: the date shown
+                // there follows it.
+                ticking: orientationHelper.displayOn
                 onTriggered: titleTextDate.updateClock()
             }
         }
