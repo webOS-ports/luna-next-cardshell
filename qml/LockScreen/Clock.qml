@@ -34,6 +34,11 @@ Item {
     property alias fifthImageUrl: fifthImage.source
     property string screenLockImagePrefix: "../images/lockscreen/screen-lock-clock-"
     property string screenLockImageSuffix: ".png"
+    // Leading digit of the current time, kept up to date by timeChanged().
+    // The first image's visibility must follow this property: a binding on
+    // new Date() is evaluated once and never again, so a shell started at
+    // 09:xx kept hiding the digit and showed 15:xx as "5:xx".
+    property string firstDigit: ""
 
     // Where the digits end: the lock screen's list of notifications stays
     // below them.
@@ -58,8 +63,10 @@ Item {
     }
 
     function timeChanged() {
-        firstImageUrl = screenLockImagePrefix.concat(timeFormat === "HH24" ? Qt.formatTime(new Date(), "hh:mm").substring(0,1) : Qt.formatTime(new Date(), "hh:mm AP").substring(0,1)).concat(screenLockImageSuffix)
-        secondImageUrl = screenLockImagePrefix.concat(timeFormat === "HH24" ? Qt.formatTime(new Date(), "hh:mm").substring(1,2) : Qt.formatTime(new Date(), "hh:mm AP").substring(1,2)).concat(screenLockImageSuffix)
+        var now = Qt.formatTime(new Date(), timeFormat === "HH24" ? "hh:mm" : "hh:mm AP")
+        firstDigit = now.substring(0,1)
+        firstImageUrl = screenLockImagePrefix.concat(firstDigit).concat(screenLockImageSuffix)
+        secondImageUrl = screenLockImagePrefix.concat(now.substring(1,2)).concat(screenLockImageSuffix)
 
         var locale = Qt.locale(localeLanguage+"_"+localeCountry)
         if(locale.timeFormat().toUpperCase().indexOf("H.M")!==-1) {
@@ -69,8 +76,8 @@ Item {
         }
 
         thirdImageUrl = screenLockImagePrefix.concat(timeSeparator).concat(screenLockImageSuffix)
-        fourthImageUrl = screenLockImagePrefix.concat(timeFormat === "HH24" ? Qt.formatTime(new Date(), "hh:mm").substring(3,4) : Qt.formatTime(new Date(), "hh:mm AP").substring(3,4)).concat(screenLockImageSuffix)
-        fifthImageUrl = screenLockImagePrefix.concat(timeFormat === "HH24" ? Qt.formatTime(new Date(), "hh:mm").substring(4,5) : Qt.formatTime(new Date(), "hh:mm AP").substring(4,5)).concat(screenLockImageSuffix)
+        fourthImageUrl = screenLockImagePrefix.concat(now.substring(3,4)).concat(screenLockImageSuffix)
+        fifthImageUrl = screenLockImagePrefix.concat(now.substring(4,5)).concat(screenLockImageSuffix)
     }
 
     Timer {
@@ -103,7 +110,7 @@ Item {
         Image {
             id: firstImage
             source: firstImageUrl
-            visible: (timeFormat === "HH24" && Qt.formatTime(new Date(), "hh:mm").substring(0,1) !== "0") || (timeFormat === "HH12" && Qt.formatTime(new Date(), "hh:mm AP").substring(0,1) !== "0")
+            visible: firstDigit !== "0"
             height: parent.height
             fillMode: Image.PreserveAspectFit
             mipmap: true
