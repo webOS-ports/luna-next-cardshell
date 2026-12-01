@@ -17,6 +17,7 @@
 * LICENSE@@@ */
 
 import QtQuick 2.0
+import QtQml 2.2
 import LunaNext.Common 0.1
 
 MenuListEntry {
@@ -26,10 +27,20 @@ MenuListEntry {
     // date each time the menu opens and, should it stay open over midnight,
     // when the day changes, rather than every 30 s whether open or not.
     onVisibleChanged: refresh()
+    onLocaleNameChanged: updateText()
+
+    // The user's locale ("en_us"). Qt 6 has no Qt.DefaultLocaleLongDate any
+    // more, which left the short date ("12/1/26"), and the shell runs with
+    // LANG=C, so the long date has to be asked of the locale the user chose.
+    property string localeName: typeof preferences !== "undefined" && preferences ? preferences.locale : ""
+
+    function updateText() {
+        dateText.text = Qt.formatDate(new Date, Qt.locale(localeName), Locale.LongFormat);
+    }
     Component.onCompleted: refresh()
 
     function refresh() {
-        dateText.text = Qt.formatDate(new Date, Qt.DefaultLocaleLongDate);
+        updateText();
         if (!visible) {
             updateTimer.stop();
             return;
