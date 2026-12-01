@@ -129,11 +129,14 @@ Item {
 
     /* Pinch to spread cards */
     PinchArea {
+        id: pinchArea
         anchors.fill: parent
         enabled: cardGroupListViewItem.interactiveList && !cardGroupListViewItem.draggedWindow
         property real _initialRatio: 0.1
         property bool _isCardAloneInGroup: true
+        property bool _pinching: false
         onPinchStarted: {
+            _pinching = true;
             var currentGroup = listCardGroupsModel.get(internalListView.currentIndex);
             _isCardAloneInGroup = (currentGroup.windowList.count === 1);
             if(_isCardAloneInGroup) {
@@ -144,7 +147,7 @@ Item {
                 _initialRatio = currentGroup.spreadRatio;
             }
         }
-        onPinchFinished: {}
+        onPinchFinished: _pinching = false
         onPinchUpdated: {
             var newRatio = _initialRatio*pinch.scale;
             if(_isCardAloneInGroup) {
@@ -169,7 +172,15 @@ Item {
             preferredHighlightEnd: width/2+currentGroupWidth/2
             highlightRangeMode: ListView.StrictlyEnforceRange
             highlightFollowsCurrentItem: true
-            highlightMoveDuration: 0
+            // Slid to the group it is given, 300 ms, as LunaSysMgr slid all
+            // the groups (slideAllGroups, cardSlideDuration), in webOS 2.2.4
+            // and LunaCE; it jumped there. Not while a pinch resizes the
+            // middle group, which it keeps in the middle as it goes. Nor to a
+            // new card, which opens from the middle as it did: LunaSysMgr
+            // brought that up from below the screen (CardLoading), and slid
+            // to, it opened from the side.
+            highlightMoveDuration: (AppTweaks.disableAnimations || pinchArea._pinching || _toNewCard) ? 0 : 300
+            property bool _toNewCard: false
             maximumFlickVelocity: width*10
             flickDeceleration: 0
 
@@ -180,6 +191,13 @@ Item {
             focus: true
             interactive: cardGroupListViewItem.interactiveList && !cardGroupListViewItem.draggedWindow
             snapMode: ListView.SnapOneItem
+
+            // The groups left close up in 300 ms, easing out, when one goes,
+            // as LunaSysMgr slid them together (removeCardFromGroup, then
+            // slideAllGroups); they jumped.
+            removeDisplaced: Transition {
+                NumberAnimation { property: "x"; duration: AppTweaks.disableAnimations ? 0 : 300; easing.type: Easing.OutQuart }
+            }
 
             onCurrentIndexChanged: {
                 if( internalListView.currentIndex>=0 )
@@ -198,7 +216,11 @@ Item {
                 running: false; repeat: false; interval: 10
                 onTriggered: {
                     if(!_windowToSelect) return;
-                    if(_windowToSelect.userData) cardGroupListViewItem.cardSelect(_windowToSelect);
+                    if(_windowToSelect.userData) {
+                        internalListView._toNewCard = true;
+                        cardGroupListViewItem.cardSelect(_windowToSelect);
+                        internalListView._toNewCard = false;
+                    }
                     else if(++_tries < 50) start();
                 }
                 property Item _windowToSelect
