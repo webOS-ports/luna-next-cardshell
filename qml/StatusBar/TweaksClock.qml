@@ -30,7 +30,43 @@ Item {
     property real fontSize: FontUtils.sizeToPixels("medium")
     signal triggered
 
-    function onTimeFormatChanged(response) {
+    /*
+     * Whether the clock has to keep up with the time. The status bar clears
+     * this while the display is off: a timer firing then only wakes the CPU.
+     * When it is set again the text is brought up to date at once, after a
+     * suspend too. The lock screen's date follows triggered(), so this stays
+     * set there even though the clock itself is hidden.
+     */
+    property bool ticking: true
+
+    onTickingChanged: refresh()
+    onTimeFormatChanged: titleText.updateClock()
+    Component.onCompleted: refresh()
+
+    Connections {
+        target: AppTweaks
+        function onDateTimeTweakValueChanged() { titleText.updateClock(); }
+    }
+
+    // Milliseconds until the next minute begins, plus a little so the timer
+    // never fires just before the minute changes and shows the old one.
+    function msToNextMinute() {
+        var now = new Date();
+        return 60000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 50;
+    }
+
+    function refresh() {
+        titleText.updateClock();
+        title.triggered();
+        if (ticking) {
+            clockTimer.interval = msToNextMinute();
+            clockTimer.restart();
+        } else {
+            clockTimer.stop();
+        }
+    }
+
+    function handleTimeFormat(response) {
         if (response.timeFormat !== undefined)
             timeFormat = response.timeFormat
     }
@@ -42,7 +78,7 @@ Item {
     SystemPreferences {
         clientName: "com.webos.surfacemanager.cardshell"
         keys: ["timeFormat"]
-        onUpdated: (response) => title.onTimeFormatChanged(response)
+        onUpdated: (response) => title.handleTimeFormat(response)
         onError: (message) => title.onTimeFormatError(message)
     }
 
@@ -56,16 +92,14 @@ Item {
         font.pixelSize: title.fontSize
         font.bold: true
 
-        //Set the default to Time in case no Tweaks option has been set yet.
+        // Fires once, just after the minute changes: the clock shows no
+        // seconds. It counts on a clock that stops while the device is
+        // suspended, so it is not left running then; refresh() starts it
+        // over from the wall-clock time.
         Timer {
             id: clockTimer
-            interval: 1000
-            running: true
-            repeat: true
-            onTriggered: {
-                titleText.updateClock()
-                title.triggered()
-            }
+            repeat: false
+            onTriggered: title.refresh()
         }
 
         function updateClock() {
@@ -78,8 +112,9 @@ Item {
             else if (AppTweaks.dateTimeTweakValue === "dateOnly")
                 titleText.text = Qt.formatDate(new Date(),
                                                    "dd-MMM-yyyy")
+            else  // no Tweaks option set yet: the time
+                titleText.text = timeFormat === "HH24" ? Qt.formatTime(new Date(), "h:mm") : Qt.formatTime(new Date(), "h:mm AP")
         }
-
-        text: timeFormat === "HH24" ? Qt.formatDateTime(new Date(), "h:mm") : Qt.formatDateTime(new Date(), "h:mm AP")
     }
+    property alias _clockTimer: clockTimer  // for the tests
 }

@@ -44,6 +44,7 @@ Item {
     property Item windowManagerInstance: windowManagerStandIn
     property QtObject orientationHelper: QtObject {
         property int orientationAngle: 0
+        property bool displayOn: true
         property real height: 1612
     }
     property QtObject lockScreen: QtObject {
