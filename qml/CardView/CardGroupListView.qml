@@ -15,7 +15,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>
  */
 
-import QtQuick 2.0
+import QtQuick 2.12
 import QtQml.Models 2.2
 
 import LunaNext.Common 0.1
@@ -192,6 +192,30 @@ Item {
             focus: true
             interactive: cardGroupListViewItem.interactiveList && !cardGroupListViewItem.draggedWindow
             snapMode: ListView.SnapOneItem
+
+            // On a phone, a tap on empty space beside the middle group moves
+            // one group that way, as on webOS 2.2.4 (CardWindowManager::
+            // handleTapGestureMinimized, outside CardGroup::withinColumn).
+            // LunaCE did nothing there, so neither does a tablet. Only empty
+            // space gets here: a card takes its own tap (CardWindowWrapper,
+            // groupSelect for a side group's), and the middle group's column
+            // is the middle card's to swipe, so a tap there does nothing, as
+            // it did on 2.2.4.
+            TapHandler {
+                id: besideGroupTap
+                enabled: !Settings.tabletUi && internalListView.interactive
+                gesturePolicy: TapHandler.DragThreshold
+                onTapped: (eventPoint) => {
+                    var group = internalListView.currentItem;
+                    if( !group ) return;
+                    // Declared in a ListView, it is the content item's:
+                    // the point and the group's x are both in its coordinates.
+                    var step = eventPoint.position.x < group.x + group.width / 2 ? -1 : 1;
+                    var to = internalListView.currentIndex + step;
+                    if( to >= 0 && to < internalListView.count )
+                        internalListView.currentIndex = to;
+                }
+            }
 
             // The groups left close up in 300 ms, easing out, when one goes,
             // as LunaSysMgr slid them together (removeCardFromGroup, then

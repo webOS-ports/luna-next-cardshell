@@ -152,6 +152,7 @@ FocusScope {
 
     MouseArea {
         id: dragMouseArea
+        objectName: "cardHoldArea"
         anchors.fill: cardWrapperItem
 
         enabled: windowState === WindowState.Carded
@@ -160,6 +161,11 @@ FocusScope {
                  slidingCardDelegate.windowUserData && slidingCardDelegate.windowUserData.windowState === WindowState.Carded
         */
         property bool held: false;
+
+        // How long a card is held before it lifts to be dragged: 500 ms on
+        // webOS 2.2.4 (Qt 4.6.1's tap-and-hold), 700 ms on LunaCE (Qt 4.8's
+        // default, never set). MouseArea's own is 800 ms.
+        pressAndHoldInterval: Settings.tabletUi ? 700 : 500
 
         drag.target: held ? cardWrapperItem : undefined
         drag.axis: Drag.XAndYAxis

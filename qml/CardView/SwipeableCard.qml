@@ -1,5 +1,6 @@
-import QtQuick 2.0
+import QtQuick 2.12
 import QtQml 2.15
+import LunaNext.Common 0.1
 
 import "../AppTweaks"
 
@@ -16,6 +17,7 @@ Item {
 
     signal requestDestruction()
     signal requestOpen()
+
 
     /*
      * Always a little wider than the card, and never seen or touched.
@@ -74,6 +76,20 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 sourceComponent: swipeableRoot.cardComponent
             }
+
+            // How far up the finger has come since it went down, for the
+            // flick that throws a card away. Over the card, as the card's
+            // MouseArea takes the press, and only passive, so the press goes
+            // on to it and the Flickable; in scene coordinates, as this moves.
+            Item {
+                anchors.fill: parent
+                PointHandler {
+                    id: finger
+                    property real distanceUp: 0
+                    onActiveChanged: if( active ) distanceUp = 0
+                    onPointChanged: if( active ) distanceUp = point.scenePressPosition.y - point.scenePosition.y
+                }
+            }
         }
 
         // Back into its place when it is not thrown away: 200 ms, easing
@@ -131,13 +147,26 @@ Item {
                 }
             }
         }
+        // Thrown away by a flick up that has come more than 50 px, faster
+        // than 500 px/s and than 55000/distance px/s, so a short flick has
+        // to be quicker than a long one, as LunaSysMgr did it, in webOS 2.2.4
+        // and LunaCE (CardWindowManager::handleFlickGestureMinimized). In
+        // Pre3 pixels, scaled as CardWindowDelegate scales the shadow. The
+        // distance is the finger's from where it went down, as LunaSysMgr
+        // measured it: the card only starts to follow past the drag
+        // threshold. Any other flick puts the card back.
+        readonly property real pre3Px: Units.gu(1) / 10
+        function throwsCard(distance, speed) {
+            return distance > 50 * pre3Px && speed > 500 * pre3Px
+                && speed * distance > 55000 * pre3Px * pre3Px;
+        }
         onFlickingChanged: {
             if(flicking && !swipeoutCard.running) {
-                if(verticalVelocity>1000)
+                if(throwsCard(finger.distanceUp, verticalVelocity))
                 {
                     swipeoutCard.swipeOut();
                 }
-                else if(verticalVelocity<0)
+                else
                 {
                     contentY = 0;
                 }

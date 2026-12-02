@@ -1,5 +1,6 @@
 import QtQuick 2.0
 import QtTest 1.0
+import LunaNext.Common 0.1
 import WebOSCoreCompositor 1.0
 
 import "../qml/CardView"
@@ -9,8 +10,8 @@ import "../qml/WindowStateStub.js" as WindowState
  * How a thrown card leaves, and how one that is not thrown goes back, as
  * LunaSysMgr did it, the same in webOS 2.2.4 and LunaCE: off the screen in
  * 300 ms easing out (cardDeleteDuration, OutCubic), back into its slot in
- * 200 ms easing out (slideAllGroups). A card pulled down and let go far
- * enough leaves downwards, not back up across the whole screen.
+ * 200 ms easing out (slideAllGroups). A card pulled down is not thrown
+ * away: it opens (tst_CardSwipeDown), as there was no downward throw.
  */
 TestCase {
     id: testCase
@@ -241,6 +242,62 @@ TestCase {
         return w.mapToItem(cardView, w.width / 2, w.height / 2);
     }
 
+    // Pre3 pixels in this screen's, as CardWindowDelegate scales the shadow
+    readonly property real k: Units.gu(1) / 10
+
+    //! A flick up by `dy` Pre3 px at `speed` Pre3 px/s, in 8 moves: the
+    //! events' clock is moved on by their delays, so the speed is exact.
+    function flickUp(p, dy, speed) {
+        var step = dy * k / 8, ms = Math.round(1000 * dy / speed / 8);
+        mousePress(cardView, p.x, p.y);
+        for (var i = 1; i <= 8; ++i)
+            mouseMove(cardView, p.x, p.y - step * i, ms);
+        mouseRelease(cardView, p.x, p.y - dy * k, Qt.LeftButton, Qt.NoModifier, 1);
+    }
+
+    function thrown(window) {
+        wait(800);
+        return slowCompositor.closeRequests.indexOf(window) >= 0;
+    }
+
+    // LunaSysMgr threw a card away on an upward flick that had come more
+    // than 50 px, faster than 500 px/s and than 55000/distance px/s
+    // (handleFlickGestureMinimized: cmn #50, cmn #500, movw #55000), in
+    // webOS 2.2.4 and LunaCE alike; a flick faster than 1000 px/s threw it
+    // however short, and a slower one never did.
+    function test_a_short_quick_flick_does_not_throw_a_card() {
+        var w = openCards(["a"]);
+        // fast enough that only the 50 px stops it
+        flickUp(centreOf(w["a"]), 45, 4000);
+        verify(!thrown(w["a"]), "a 45 px flick threw the card");
+    }
+
+    function test_a_long_slow_flick_does_not_throw_a_card() {
+        var w = openCards(["a"]);
+        // long enough that only the 500 px/s stops it
+        flickUp(centreOf(w["a"]), 200, 420);
+        verify(!thrown(w["a"]), "a 200 px flick at 420 px/s threw the card");
+    }
+
+    function test_a_longer_flick_throws_a_card_at_600_px_s() {
+        var w = openCards(["a"]);
+        flickUp(centreOf(w["a"]), 150, 600);
+        verify(thrown(w["a"]), "a 150 px flick at 600 px/s did not throw the card");
+    }
+
+    function test_a_flick_too_slow_for_its_length_does_not_throw_a_card() {
+        var w = openCards(["a"]);
+        // 55000/70 is 786 px/s
+        flickUp(centreOf(w["a"]), 70, 650);
+        verify(!thrown(w["a"]), "a 70 px flick at 650 px/s threw the card");
+    }
+
+    function test_a_flick_fast_enough_for_its_length_throws_a_card() {
+        var w = openCards(["a"]);
+        flickUp(centreOf(w["a"]), 70, 1000);
+        verify(thrown(w["a"]), "a 70 px flick at 1000 px/s did not throw the card");
+    }
+
     function test_a_card_thrown_up_leaves_in_300_ms() {
         var w = openCards(["a"]);
         var released = pull(centreOf(w["a"]), -640);
@@ -248,32 +305,6 @@ TestCase {
         var took = slowCompositor.closedAt - released;
         // the animation alone is 300 ms
         verify(took >= 290 && took < 800, "the card took " + took + " ms to leave");
-    }
-
-    function test_a_card_pulled_down_leaves_downwards() {
-        var w = openCards(["a"]);
-        var y0 = cardY(w["a"]);
-        var p = centreOf(w["a"]);
-        mousePress(cardView, p.x, p.y);
-        for (var i = 1; i <= 8; ++i) {
-            mouseMove(cardView, p.x, p.y + 100 * i);
-            wait(30);
-        }
-        wait(200);
-        var yLetGo = cardY(w["a"]);
-        verify(yLetGo > y0 + 300, "the card did not follow the finger down");
-        mouseRelease(cardView, p.x, p.y + 800, Qt.LeftButton, Qt.NoModifier, 300);
-        var lowest = yLetGo, highest = yLetGo;
-        var t0 = Date.now();
-        while (slowCompositor.closeRequests.indexOf(w["a"]) < 0 && Date.now() - t0 < 3000) {
-            var y = cardY(w["a"]);
-            lowest = Math.max(lowest, y);
-            highest = Math.min(highest, y);
-            wait(5);
-        }
-        verify(slowCompositor.closeRequests.indexOf(w["a"]) >= 0, "no close was asked for");
-        verify(highest >= yLetGo - 1, "the card went back up to " + highest.toFixed(0) + " from " + yLetGo.toFixed(0));
-        verify(lowest > yLetGo + 100, "the card did not leave downwards");
     }
 
     function test_a_card_not_thrown_goes_back_in_200_ms() {

@@ -9,6 +9,11 @@ import "../qml/WindowStateStub.js" as WindowState
  * A tap on a card of a group beside the one in the middle brings that group
  * to the middle and opens nothing, as LunaSysMgr did it, in webOS 2.2.4 and
  * LunaCE (CardWindowManager::handleTapGestureMinimized). It did nothing.
+ *
+ * On a phone, as on webOS 2.2.4, a tap on empty space beside the middle
+ * group's column moves one group that way too, and one inside the column does
+ * nothing (handleTapGestureMinimized: no hit, CardGroup::withinColumn).
+ * LunaCE did nothing there; a tablet's is tst_CardTapBesideGroupTablet.
  */
 TestCase {
     id: testCase
@@ -257,5 +262,76 @@ TestCase {
         mouseClick(cardView, p.x, p.y);
         tryCompare(cardView, "state", "maximizedCard");
         compare(cardView.currentActiveWindow(), w["b"]);
+    }
+
+    // Empty space above the cards: they span the middle of the view.
+    readonly property real emptyY: 80
+
+    function centreGroup(g) {
+        list.listView.currentIndex = g;
+        waitForCards();
+    }
+
+    function test_a_tap_beside_the_middle_group_moves_one_group_that_way() {
+        openCards(["a", "b", "c"]);
+        centreGroup(1);
+        mouseClick(cardView, 30, emptyY);
+        tryCompare(list.listView, "currentIndex", 0);
+        waitForCards();
+        mouseClick(cardView, cardView.width - 30, emptyY);
+        tryCompare(list.listView, "currentIndex", 1);
+        waitForCards();
+        mouseClick(cardView, cardView.width - 30, emptyY);
+        tryCompare(list.listView, "currentIndex", 2);
+        wait(300);
+        compare(cardView.state, "cardList");
+    }
+
+    function test_a_tap_in_the_middle_group_s_column_does_nothing() {
+        openCards(["a", "b", "c"]);
+        centreGroup(1);
+        var item = list.listView.currentItem;
+        var left = item.mapToItem(cardView, 0, 0).x;
+        mouseClick(cardView, left + 10, emptyY);
+        mouseClick(cardView, left + list.cardWindowWidth - 10, emptyY);
+        wait(500);
+        compare(list.listView.currentIndex, 1);
+        compare(cardView.state, "cardList");
+    }
+
+    function test_a_tap_beside_the_last_group_stays() {
+        openCards(["a", "b"]);
+        compare(list.listView.currentIndex, 1);
+        mouseClick(cardView, cardView.width - 30, emptyY);
+        wait(500);
+        compare(list.listView.currentIndex, 1);
+    }
+
+    // A side card's own tap is one step, not that and a tap beside the
+    // middle group as well.
+    function test_a_tap_on_a_side_card_moves_one_group_only() {
+        openCards(["a", "b", "c"]);
+        compare(list.listView.currentIndex, 2);
+        var p = edgeOf(1, true, 15);
+        verify(p.x > 0 && p.x < cardView.width, "group b is off the screen at " + p.x);
+        mouseClick(cardView, p.x, p.y);
+        tryCompare(list.listView, "currentIndex", 1);
+        wait(500);
+        compare(list.listView.currentIndex, 1);
+    }
+
+    function test_a_drag_beside_the_group_is_not_a_tap() {
+        openCards(["a", "b", "c"]);
+        centreGroup(1);
+        // down, on empty space: past a tap's threshold, and the strip does
+        // not follow a vertical drag
+        mousePress(cardView, 30, emptyY);
+        for (var i = 1; i <= 5; ++i) {
+            mouseMove(cardView, 30, emptyY + 8 * i);
+            wait(20);
+        }
+        mouseRelease(cardView, 30, emptyY + 40);
+        wait(500);
+        compare(list.listView.currentIndex, 1);
     }
 }
