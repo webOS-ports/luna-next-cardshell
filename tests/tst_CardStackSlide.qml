@@ -1,0 +1,277 @@
+import QtQuick 2.0
+import QtTest 1.0
+import WebOSCoreCompositor 1.0
+
+import "../qml/CardView"
+import "../qml/WindowStateStub.js" as WindowState
+
+/*
+ * How the stack moves, as LunaSysMgr moved it, the same in webOS 2.2.4 and
+ * LunaCE (CardWindowManager::slideAllGroups): the groups slide to the one
+ * given in 300 ms (cardSlideDuration), close up the same way when one goes,
+ * and a group's cards spread out in 200 ms, easing out. The list jumped to
+ * a group given by code and the groups left jumped together; the cards of a
+ * group moved at SmoothedAnimation's 200 px a second.
+ */
+TestCase {
+    id: testCase
+    name: "CardStackSlide"
+    width: 480
+    height: 800
+    // A TestCase is hidden by default, and a hidden MouseArea gets no input.
+    visible: true
+    when: windowShown
+
+    Compositor { id: compositor }
+
+    Item {
+        id: windowManager
+        property int nbRegisteredTapActionsBeforeTap: 0
+        signal switchToMaximize(Item window)
+        signal switchToFullscreen(Item window)
+        signal switchToCardView()
+        signal switchToLauncherView()
+        signal switchToLockscreen()
+        signal switchToDockMode()
+        function isScreenLocked() { return false; }
+    }
+
+    Item {
+        id: gestureArea
+        signal tapGesture()
+        signal swipeUpGesture(int modifiers)
+        signal swipeLeftGesture(int modifiers)
+        signal swipeDownGesture(int modifiers)
+    }
+
+    CardView {
+        id: cardView
+        width: 480
+        height: 800
+        compositorInstance: compositor
+        gestureAreaInstance: gestureArea
+        windowManagerInstance: windowManager
+    }
+
+    // The shape of the mock's FakeWindowBase, which its qmldir does not export.
+    Component {
+        id: earlyWindow
+        Item {
+            property string type: "_WEBOS_WINDOW_TYPE_CARD"
+            property string appId
+            property var windowProperties
+            property var userData
+            signal exposedChanged(bool exposed)
+            function takeFocus() { focus = true; }
+            function changeSize(size) { width = size.width; height = size.height; }
+        }
+    }
+
+    readonly property Item list: findChild(cardView, "cardGroupListView")
+    readonly property var groups: list ? list.cardGroupModel : null
+
+    function init() {
+        failOnWarning(/TypeError|ReferenceError|Unable to assign|Binding loop detected for property "cardSpread"/);
+    }
+
+    function cleanup() {
+        mouseRelease(cardView);
+        list.cancelCardDrag();
+        while (compositor.surfaceModel.count > 0)
+            compositor.closeWindow(compositor.surfaceModel.get(0).obj);
+        windowManager.switchToCardView();
+        list.enableDragnDrop = true;
+    }
+
+    function openCard(appId) {
+        compositor.createFakeWindow("DummyWindow", { id: appId });
+        var window = compositor.surfaceModel.get(compositor.surfaceModel.count - 1).obj;
+        // A new card is selected, and so opened, 10 ms after it is inserted.
+        tryVerify(function() { return cardView.currentActiveWindow() === window; }, 1000, appId + " did not come forward");
+        tryCompare(cardView, "state", "maximizedCard");
+        return window;
+    }
+
+    //! Open cards in order and leave the card view showing, the last one current
+    function openCards(appIds) {
+        var windows = {};
+        for (var i = 0; i < appIds.length; ++i)
+            windows[appIds[i]] = openCard(appIds[i]);
+        cardView.setCurrentCardState(WindowState.Carded);
+        compare(cardView.state, "cardList");
+        waitForCards();
+        return windows;
+    }
+
+    // Every card carded and done shrinking into its slot
+    function waitForCards() {
+        for (var i = 0; i < compositor.surfaceModel.count; ++i) {
+            var wrapper = compositor.surfaceModel.get(i).obj.userData;
+            tryCompare(wrapper, "windowState", WindowState.Carded);
+            tryCompare(wrapper, "width", list.cardWindowWidth);
+        }
+        // and done sliding into its place in the stack: a press on a card
+        // that moves under it is not a press-and-hold.
+        var last = "";
+        tryVerify(function() {
+            var now = [];
+            for (var i = 0; i < compositor.surfaceModel.count; ++i) {
+                var p = compositor.surfaceModel.get(i).obj.userData.mapToItem(cardView, 0, 0);
+                now.push(Math.round(p.x) + "," + Math.round(p.y));
+            }
+            now = now.join(" ");
+            var still = now === last;
+            last = now;
+            wait(50);
+            return still;
+        }, 5000, "the cards did not stop moving");
+        waitForRendering(cardView);
+    }
+
+    // The groups as a string: "a b | c", the current card of each in [].
+    function layout() {
+        var out = [];
+        for (var g = 0; g < groups.count; ++g) {
+            var group = groups.get(g), cards = [];
+            for (var c = 0; c < group.windowList.count; ++c) {
+                var n = group.windowList.get(c).window.appId;
+                cards.push(c === group.currentCardInGroup ? "[" + n + "]" : n);
+            }
+            out.push(cards.join(" "));
+        }
+        return out.join(" | ");
+    }
+
+    // Every card in one slot, the slot's shadow showing, nothing being dragged.
+    function checkSettled() {
+        compare(list.draggedWindow, null);
+        verify(list.listView.interactive, "the list is still frozen");
+        var inModel = 0;
+        for (var g = 0; g < groups.count; ++g)
+            inModel += groups.get(g).windowList.count;
+        compare(inModel, compositor.surfaceModel.count, "cards in the groups vs windows");
+
+        for (var i = 0; i < compositor.surfaceModel.count; ++i) {
+            var window = compositor.surfaceModel.get(i).obj;
+            var wrapper = window.userData;
+            verify(wrapper, window.appId + " has no wrapper");
+            verify(!wrapper.Drag.active, window.appId + " is still being dragged");
+            tryVerify(function() { return wrapper.parent && wrapper.parent.objectName === "cardSlot"; },
+                      1000, window.appId + " is not in a slot");
+            // The slot's delegate is the one for this window, and shows its shadow.
+            var delegate = wrapper.parent.parent;
+            compare(delegate.windowUserData, wrapper);
+            compare(delegate.anchorWindowUserData, true);
+            compare(wrapper.x, 0);
+            compare(wrapper.y, 0);
+        }
+    }
+
+    // Centre of card `card` of group `group`, in cardView's coordinates.
+    function cardCentre(group, card) {
+        var item = list.listView.itemAtIndex(group);
+        verify(item, "group " + group + " has no delegate");
+        var cardWidth = list.cardWindowWidth;
+        var x = item.cardSpread * cardWidth * card + cardWidth / 2;
+        return item.mapToItem(cardView, x, item.height / 2);
+    }
+
+    function holdAt(p) {
+        mousePress(cardView, p.x, p.y);
+        // Past the MouseArea's press-and-hold interval
+        wait(1000);
+        verify(list.draggedWindow !== null, "press and hold did not start a drag");
+    }
+
+    function dragTo(from, to) {
+        var steps = 12;
+        for (var i = 1; i <= steps; ++i) {
+            mouseMove(cardView, from.x + (to.x - from.x) * i / steps, from.y + (to.y - from.y) * i / steps);
+            wait(20);
+        }
+        // Let the reorder step settle and the last position be taken.
+        wait(500);
+        mouseMove(cardView, to.x, to.y);
+        wait(400);
+    }
+
+
+    //! Sample f() every frame until it stops changing for 100 ms: how long
+    //! it moved, and how many samples were well between its first and last
+    function follow(f, start) {
+        var from = f(), samples = [];
+        var t0 = Date.now(), lastChange = t0, last = from;
+        start();
+        while (Date.now() - lastChange < 100 && Date.now() - t0 < 3000) {
+            var v = f();
+            samples.push(v);
+            if (Math.abs(v - last) > 0.01) {
+                last = v;
+                lastChange = Date.now();
+            }
+            wait(5);
+        }
+        var to = last, between = 0;
+        for (var i = 0; i < samples.length; ++i) {
+            var share = (samples[i] - from) / (to - from);
+            if (share > 0.1 && share < 0.9)
+                ++between;
+        }
+        return { took: lastChange - t0, between: between, moved: Math.abs(to - from) };
+    }
+
+    function screenX(window) {
+        return window.userData.mapToItem(cardView, 0, 0).x;
+    }
+
+    function test_the_list_slides_to_a_group_given_by_code() {
+        var w = openCards(["a", "b", "c"]);
+        var r = follow(function() { return list.listView.contentX; },
+                       function() { list.listView.currentIndex = 0; });
+        verify(r.moved > 100, "the list moved " + r.moved + " px");
+        verify(r.between >= 3, "the list jumped (" + r.between + " frames on the way)");
+        verify(r.took >= 200 && r.took < 1000, "the slide took " + r.took + " ms");
+    }
+
+    // A new card opens in the middle, as it did: slid to, it opened from the
+    // side. LunaSysMgr brought it up from below the screen instead
+    // (CardLoading), which the card view does not do.
+    function test_a_new_card_is_not_slid_to() {
+        var w = openCards(["a", "b"]);
+        list.listView.currentIndex = 0;
+        waitForCards();
+        var r = follow(function() { return list.listView.contentX; },
+                       function() { compositor.createFakeWindow("DummyWindow", { id: "c" }); });
+        verify(r.moved > 100, "the list moved " + r.moved + " px");
+        compare(r.between, 0, "the list slid to the new card");
+        tryCompare(cardView, "state", "maximizedCard");
+    }
+
+    function test_the_groups_close_up_when_the_middle_one_goes() {
+        var w = openCards(["a", "b", "c"]);
+        list.listView.currentIndex = 1;
+        waitForCards();
+        var r = follow(function() { return screenX(w["c"]); },
+                       function() { compositor.closeWindow(w["b"]); });
+        verify(r.moved > 100, "the card on the right moved " + r.moved + " px");
+        verify(r.between >= 3, "the card on the right jumped (" + r.between + " frames on the way)");
+    }
+
+    function test_a_group_spreads_out_in_200_ms() {
+        var w = openCards(["a", "b", "c"]);
+        verify(groups.moveWindow(w["b"], 0, 1));
+        list.listView.currentIndex = 1;
+        waitForCards();
+        // The group of a and b comes to the middle, and spreads out: how
+        // far b's card is shifted along from a's
+        var card = w["b"].userData;
+        while (card && card.shiftX === undefined)
+            card = card.parent;
+        verify(card, "b's card has no shiftX");
+        var gap = function() { return card.shiftX; };
+        var before = gap();
+        var r = follow(gap, function() { list.listView.currentIndex = 0; });
+        verify(gap() > before + 5, "the cards did not spread out");
+        verify(r.took >= 150 && r.took < 700, "the cards took " + r.took + " ms to spread out");
+    }
+}
