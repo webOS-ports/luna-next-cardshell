@@ -81,6 +81,9 @@ Item {
                     // remove window
                     cardGroupDelegateItem.cardRemove(window);
                 }
+                // The card pulled down is the one opened, wherever it is in
+                // its group.
+                onRequestOpen: cardGroupDelegateItem.cardSelect(window)
 
                 cardComponent: CardWindowDelegate {
                     id: cardDelegateContainer

@@ -8,8 +8,14 @@ Item {
     property Component cardComponent
     property alias interactive: flickableArea.interactive
     property alias cardItem: cardLoader.item
+    //! How far the card is pulled down before it opens when let go: a
+    //! quarter of the card view's height, so about a quarter of the screen.
+    //! On LunaSysMgr a card dragged down into the gesture area went back into
+    //! place and was opened; there was no downward throw (webOS 2.2.4).
+    readonly property real openDistance: swipeableRoot.height * 0.25
 
     signal requestDestruction()
+    signal requestOpen()
 
     /*
      * Always a little wider than the card, and never seen or touched.
@@ -115,10 +121,13 @@ Item {
 
         onDraggingChanged: {
             if(!dragging && !swipeoutCard.running) {
-                if(contentY>(swipeableRoot.height*0.5) ||
-                   contentY<(-swipeableRoot.height*0.7))
+                if(contentY>(swipeableRoot.height*0.5))
                 {
                     swipeoutCard.swipeOut();
+                }
+                else if(contentY<-swipeableRoot.openDistance)
+                {
+                    swipeableRoot.requestOpen();
                 }
             }
         }

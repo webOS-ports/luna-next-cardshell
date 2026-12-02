@@ -36,6 +36,7 @@ TestCase {
         signal tapGesture()
         signal swipeUpGesture(int modifiers)
         signal swipeLeftGesture(int modifiers)
+        signal swipeDownGesture(int modifiers)
     }
 
     CardView {

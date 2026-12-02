@@ -343,6 +343,15 @@ Item {
                 cardViewItem.setCurrentCardState(WindowState.Carded);
             }
         }
+        // Down into the gesture area opens the card in the middle of the
+        // card view again, as on LunaSysMgr (Key_CoreNavi_SwipeDown in
+        // SystemUiController::handleKeyEvent, webOS 2.2.4 and LunaCE).
+        function onSwipeDownGesture(modifiers) {
+            if( cardViewItem.visible && !cardViewItem.isCurrentCardActive() &&
+                cardViewItem.currentActiveWindow() ) {
+                cardViewItem.setCurrentCardState(cardViewItem.__openState(cardViewItem.currentActiveWindow()));
+            }
+        }
         function onSwipeLeftGesture(modifiers) {
             if( cardViewItem.isCurrentCardActive() ) {
                 var seat = compositor.defaultSeat
