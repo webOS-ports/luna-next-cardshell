@@ -88,6 +88,9 @@ TestCase {
         // A new card is selected, and so opened, 10 ms after it is inserted.
         tryVerify(function() { return cardView.currentActiveWindow() === window; }, 1000, appId + " did not come forward");
         tryCompare(cardView, "state", "maximizedCard");
+        // opened itself, not only current while the one before is open
+        tryVerify(function() { return window.userData && window.userData.windowState === WindowState.Maximized; },
+                  1000, appId + " did not open");
         return window;
     }
 
@@ -170,9 +173,7 @@ TestCase {
     function cardCentre(group, card) {
         var item = list.listView.itemAtIndex(group);
         verify(item, "group " + group + " has no delegate");
-        var cardWidth = list.cardWindowWidth;
-        var x = item.cardSpread * cardWidth * card + cardWidth / 2;
-        return item.mapToItem(cardView, x, item.height / 2);
+        return item.mapToItem(cardView, item.cardCentreX(card), item.height / 2);
     }
 
     function holdAt(p) {
@@ -196,10 +197,12 @@ TestCase {
 
 
     // How far the middle of the current group is from the middle of the view
+    //! How far the current group's anchor card (a single card, or the one
+    //! its fan is laid out around) is from the middle of the view
     function offCentre() {
         var group = list.listView.currentItem;
         verify(group, "no current group");
-        var p = group.mapToItem(cardView, group.width / 2, 0);
+        var p = group.mapToItem(cardView, group.anchorX, 0);
         return p.x - cardView.width / 2;
     }
 
@@ -233,12 +236,15 @@ TestCase {
         }
     }
 
-    function test_a_stack_is_centred_as_a_whole() {
+    // Not the fan as a whole, which is lopsided on a phone: the card it is
+    // laid out around (LunaSysMgr's slideAllGroups centred the active group's
+    // anchor).
+    function test_a_fans_anchor_card_is_centred() {
         var w = openCards(["a", "b", "c"]);
         verify(groups.moveWindow(w["b"], 0, 1));
         verify(groups.moveWindow(w["c"], 0, 2));
         list.listView.currentIndex = 0;
-        checkCentred("a stack of three");
+        checkCentred("a fan of three");
     }
 
     function test_moving_to_another_group_centres_it() {

@@ -190,7 +190,11 @@ ListModel {
 
     function createNewGroup(window, insertAt) {
         // create a new group with only one window
-        insert(insertAt, {"windowList": [], "currentCardInGroup": 0, "spreadRatio": 0.1});
+        // spreadRatio: how far a pinch spread the group's cards, in card
+        // widths; 0 for the device's own step (CardGroupListView.fanStep).
+        // fanPosition: the card a phone's fan of five or more is laid out
+        // around after it was scrolled; -1 for around its current card.
+        insert(insertAt, {"windowList": [], "currentCardInGroup": 0, "spreadRatio": 0, "fanPosition": -1});
         get(insertAt).windowList.append( { "window":window } );
     }
 
