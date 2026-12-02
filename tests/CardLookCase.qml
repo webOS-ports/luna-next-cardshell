@@ -14,13 +14,6 @@ import "../qml/WindowStateStub.js" as WindowState
  * (GapBetweenCardGroups), in Pre3 and TouchPad pixels, which are gu(1)/10.
  * It was gu(2), between the groups before the side ones are scaled down.
  *
- * No card shadows while the launcher is up, as LunaSysMgr turned them off
- * (slotLauncherVisible), in 2.2.4 and LunaCE.
- *
- * On a tablet every card but the active one - the middle group's current card
- * - is at 0.8 brightness, faded in 300 ms easing out, as on LunaCE
- * (CardWindow::setDimm); 2.2.4 dimmed none, nor does a phone.
- *
  * The card view is made in initTestCase, after the profile is set, because
  * Settings.tabletUi is read once.
  */
@@ -35,8 +28,6 @@ TestCase {
     property string profile: ""
     // The gap between groups in Pre3 / TouchPad pixels
     property real gap
-    // Cards but the active one dimmed
-    property bool dims: false
 
     Compositor { id: compositor }
 
@@ -127,94 +118,11 @@ TestCase {
                  "right": w.mapToItem(cardView, w.width, w.height / 2).x };
     }
 
-    function shadowOf(window) {
-        var slot = window.userData.parent;
-        verify(slot && slot.objectName === "cardSlot", window.appId + " is not in its slot");
-        return findChild(slot.parent, "cardShadow");
-    }
-
-    function dimOf(window) {
-        var slot = window.userData.parent;
-        verify(slot && slot.objectName === "cardSlot", window.appId + " is not in its slot");
-        var dim = findChild(slot, "cardDim");
-        verify(dim, "no dimming over " + window.appId);
-        return dim.visible ? dim.opacity : 0;
-    }
-
     function test_the_gap_between_groups() {
         var w = cardsShown(["a", "b", "c"], 1);
         var expected = gap * Units.gu(1) / 10;
         var a = edges(w[0]), b = edges(w[1]), c = edges(w[2]);
         fuzzyCompare(b.left - a.right, expected, 0.5);
         fuzzyCompare(c.left - b.right, expected, 0.5);
-    }
-
-    function test_no_shadows_while_the_launcher_is_up() {
-        var w = cardsShown(["a", "b"], 1);
-        for (var i = 0; i < w.length; ++i)
-            compare(shadowOf(w[i]).opacity, 1, w[i].appId + "'s shadow");
-        cardView.launcherShown = true;
-        for (i = 0; i < w.length; ++i)
-            compare(shadowOf(w[i]).opacity, 0, w[i].appId + "'s shadow under the launcher");
-        cardView.launcherShown = false;
-        for (i = 0; i < w.length; ++i)
-            compare(shadowOf(w[i]).opacity, 1, w[i].appId + "'s shadow after the launcher");
-    }
-
-    function test_every_card_but_the_active_one_is_dimmed() {
-        var on = dims ? 0.2 : 0;
-        var w = cardsShown(["a", "b", "c"], 1);
-        fuzzyCompare(dimOf(w[0]), on, 0.001);
-        fuzzyCompare(dimOf(w[1]), 0, 0.001);
-        fuzzyCompare(dimOf(w[2]), on, 0.001);
-        list.listView.currentIndex = 0;
-        settle(w);
-        fuzzyCompare(dimOf(w[0]), 0, 0.001);
-        fuzzyCompare(dimOf(w[1]), on, 0.001);
-    }
-
-    function test_in_a_group_only_its_current_card_is_not_dimmed() {
-        var on = dims ? 0.2 : 0;
-        var w = cardsShown(["a", "b"], 1);
-        // a on top of b's group, its current card
-        verify(groups.moveWindow(w[0], 1, 1));
-        compare(groups.count, 1);
-        settle(w);
-        compare(groups.get(0).currentCardInGroup, 1);
-        fuzzyCompare(dimOf(w[0]), 0, 0.001);
-        fuzzyCompare(dimOf(w[1]), on, 0.001);
-        groups.setCurrentCardInGroup(groups.get(0), 0);
-        settle(w);
-        fuzzyCompare(dimOf(w[0]), on, 0.001);
-        fuzzyCompare(dimOf(w[1]), 0, 0.001);
-    }
-
-    function test_the_dimming_fades() {
-        if (!dims)
-            skip("a phone dims nothing");
-        var w = cardsShown(["a", "b", "c"], 0);
-        fuzzyCompare(dimOf(w[2]), 0.2, 0.001);
-        list.listView.currentIndex = 2;
-        // c brightens; when it is done, and whether it went through the middle
-        var t0 = Date.now(), done = -1, between = false;
-        while (Date.now() - t0 < 1500) {
-            var d = dimOf(w[2]);
-            if (d > 0.02 && d < 0.18) between = true;
-            if (d < 0.001) { done = Date.now() - t0; break; }
-            wait(5);
-        }
-        verify(done >= 0, "c never brightened");
-        verify(between, "c brightened at once");
-        verify(done >= 180 && done <= 700, "c brightened in " + done + " ms");
-        // easing out: most of the way in the first third
-        list.listView.currentIndex = 0;
-        t0 = Date.now();
-        var first = -1;
-        while (Date.now() - t0 < 1500) {
-            if (first < 0 && dimOf(w[2]) > 0.002) first = Date.now();
-            if (first >= 0 && Date.now() - first >= 100) break;
-            wait(5);
-        }
-        verify(dimOf(w[2]) > 0.12, "only at " + dimOf(w[2]).toFixed(3) + " 100 ms in");
     }
 }

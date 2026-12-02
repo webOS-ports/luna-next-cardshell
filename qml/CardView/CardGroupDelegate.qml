@@ -76,7 +76,7 @@ Item {
                     return (window && window.userData) || null;
                 }
 
-                scale: slidingCardDelegate.isCurrentItem ? 1.0 : 0.95
+                scale: slidingCardDelegate.isCurrentItem ? 1.0 : cardGroupListViewInstance.sideGroupScale
                 // Along with the slide of the groups, as LunaSysMgr scaled them
                 Behavior on scale { NumberAnimation { duration: AppTweaks.disableAnimations ? 0 : 300; easing.type: Easing.OutQuart } }
 

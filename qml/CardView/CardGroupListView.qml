@@ -47,6 +47,13 @@ Item {
     //! Goes up whenever a window gets or loses its wrapper (CardView), which
     //! its surface does not announce.
     property int wrapperCount: 0
+    //! A group beside the middle one is drawn a little smaller
+    readonly property real sideGroupScale: 0.95
+    //! The gap between the cards of two groups as they are drawn: 10 px on
+    //! webOS 2.2.4 (hard-coded in layoutGroups and slideAllGroups), 30 on
+    //! LunaCE's TouchPad (GapBetweenCardGroups), in Pre3 and TouchPad pixels,
+    //! scaled as the cards' shadows are. It was gu(2).
+    readonly property real groupGap: (Settings.tabletUi ? 30 : 10) * Units.gu(1) / 10
     property bool isCardedViewActive: false
 
     signal cardRemove(Item window);
@@ -201,7 +208,10 @@ Item {
             flickDeceleration: 0
 
             model: groupsDataModel
-            spacing: Units.gu(2)
+            // LunaSysMgr measured the gap between the cards as drawn; a group
+            // beside the middle one is scaled down about its centre, so its
+            // edge is in by that much of a card.
+            spacing: groupGap - (1 - sideGroupScale) / 2 * cardWindowWidth
             orientation: ListView.Horizontal
             smooth: !internalListView.moving
             focus: true
