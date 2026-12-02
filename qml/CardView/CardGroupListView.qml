@@ -54,6 +54,9 @@ Item {
     signal cardDragStart(Item window);
     signal currentCardChanged();
     signal loadingCardReplaced(Item loadingCard, Item window);
+    //! The window that took the place of a minimized loading card: it is
+    //! not brought forward.
+    property Item keepCarded: null
 
     focus: true
     Component.onCompleted: updateKeysForwardTo(false)
@@ -88,6 +91,10 @@ Item {
             onNewCardInserted: (group, index, newWindow) => {
                 // A new card ends any drag, as on LunaSysMgr, and comes forward
                 cardGroupListViewItem.cancelCardDrag();
+                if( newWindow === cardGroupListViewItem.keepCarded ) {
+                    cardGroupListViewItem.keepCarded = null;
+                    return;
+                }
                 internalListView.delayedCardSelect(newWindow);
             }
             onLoadingCardReplaced: (loadingCard, window) => cardGroupListViewItem.loadingCardReplaced(loadingCard, window)

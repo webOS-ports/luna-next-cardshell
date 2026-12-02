@@ -37,8 +37,11 @@ import "../DockMode"
  *     (cardSlideDuration, OutQuart), and waited there with the splash
  *     (addWindowTimedOutNormal), until the window was opened from it and
  *     the splash cross-faded away (CardLoading::finish).
- *   - Meanwhile every press on the card view was taken and did nothing
- *     (PreparingState, LoadingState).
+ *   - A press on the card view meanwhile, the gesture area's tap or swipe
+ *     up, or the launcher coming up, minimized the application instead
+ *     (PreparingState and LoadingState::mousePressEvent, SystemUiController
+ *     ::handleKeyEvent, slotLauncherShown): its card stayed in the stack as
+ *     any other, with the splash, and its window came up in it as a card.
  * Here the card slides up as soon as it is in the stack (slideInInterval
  * 0, not 750): on a Pre3 applications took seconds to draw and the card was
  * nearly always seen, while on today's phones their windows are up within
@@ -64,8 +67,7 @@ import "../DockMode"
  *
  * The card goes, with nothing put in its place, when the application turns
  * out to run without a window (SAM's "background" right after a launch is a
- * hidden launch) or stops, when the user goes elsewhere (the launcher, the
- * lock screen, dock mode, the gesture area's tap or swipe up), when the
+ * hidden launch) or stops, on the lock screen and dock mode, when the
  * application is in the foreground without a window having taken the card's
  * place, and after giveUpInterval: LunaSysMgr waited for ever, for a window
  * that was sure to come.
@@ -100,9 +102,13 @@ Item {
     readonly property Item loadingCard: __card
     // Whether the card is in its place in the stack, or on its way there.
     readonly property bool showing: !!__card && !!__card.userData && __card.userData.loadingOffset < 1
+    //! The user went elsewhere while it loaded: its card stays a card in the
+    //! stack, and so does its window when it comes (minimize()).
+    readonly property bool minimized: __minimized
 
     property string __appId: ""
     property string __splashBackground: ""
+    property bool __minimized: false
     property Item __card: null
     property real __cardAt: 0
     // Cards whose splash is held or fading over their application's card:
@@ -157,7 +163,20 @@ Item {
         giveUpTimer.restart();
     }
 
-    // Nothing is coming, or the user went elsewhere: take the card away.
+    //! The user pressed the card view, or went to the launcher or the
+    //! gesture area, while the card loaded: LunaSysMgr minimized the
+    //! application then, and its window came up as a card in the stack.
+    function minimize() {
+        if (__appId.length > 0)
+            __minimized = true;
+    }
+
+    //! Opened from the stack again: its window is opened when it comes.
+    function resume() {
+        __minimized = false;
+    }
+
+    // Nothing is coming: take the card away.
     function cancel() {
         if (__appId.length === 0)
             return;
@@ -173,12 +192,16 @@ Item {
         if (card !== __card)
             return;
         var shownFor = Date.now() - __cardAt;
+        // Minimized: the window stays a card where the loading card was.
+        if (__minimized && cardView)
+            cardView.keepCarded(window);
         __stop();
         __handOver(card, window, 0, Math.max(0, minimumShown - shownFor));
     }
 
     function __stop() {
         __appId = "";
+        __minimized = false;
         __card = null;
         prepareTimer.stop();
         slideInTimer.stop();
@@ -336,7 +359,7 @@ Item {
         target: cardLoading.windowManagerInstance
         ignoreUnknownSignals: true
 
-        function onSwitchToLauncherView() { cardLoading.cancel(); }
+        function onSwitchToLauncherView() { cardLoading.minimize(); }
         function onSwitchToLockscreen() { cardLoading.cancel(); }
         function onSwitchToDockMode() { cardLoading.cancel(); }
     }
@@ -345,8 +368,8 @@ Item {
         target: cardLoading.gestureArea
         ignoreUnknownSignals: true
 
-        function onTapGesture() { cardLoading.cancel(); }
-        function onSwipeUpGesture(modifiers) { cardLoading.cancel(); }
+        // The tap is the card view's (CardView), which minimizes it.
+        function onSwipeUpGesture(modifiers) { cardLoading.minimize(); }
     }
 
     // The splash icon (appinfo "splashicon", as legacy webOS apps have it)

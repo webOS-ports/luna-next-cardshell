@@ -306,7 +306,7 @@ Item {
 
         // ---- a loading card is left alone ----
 
-        // LunaSysMgr took every press on the card view while a card loaded.
+        // Not until its window is there.
         function test_card_cannot_be_opened_dragged_or_flicked() {
             var card = launchAndWaitForCard(app);
             tryCompare(card.userData, "loadingOffset", 0, 2000);
@@ -415,13 +415,10 @@ Item {
             }
         }
 
-        function test_going_elsewhere_takes_it_away() {
+        function test_lock_screen_and_dock_mode_take_it_away() {
             var leave = [
-                function() { windowManager.switchToLauncherView(); },
                 function() { windowManager.switchToLockscreen(); },
-                function() { windowManager.switchToDockMode(); },
-                function() { gestureStub.tapGesture(); },
-                function() { gestureStub.swipeUpGesture(0); }
+                function() { windowManager.switchToDockMode(); }
             ];
             for (var i = 0; i < leave.length; i++) {
                 windowManager.switchToCardView();
@@ -429,6 +426,86 @@ Item {
                 leave[i]();
                 checkGone(card, "way out " + i);
             }
+        }
+
+        // ---- the user goes elsewhere: minimized ----
+        //
+        // LunaSysMgr minimized an application that was loading on a press on
+        // the card view (PreparingState and LoadingState::mousePressEvent),
+        // the gesture area's tap and swipe up (SystemUiController::
+        // handleKeyEvent) and the launcher (slotLauncherShown): its card
+        // stayed in the stack, and its window came up there as a card.
+
+        function checkMinimized(card, what) {
+            verify(controller().minimized, what + ": not minimized");
+            compare(loadingCard(), card, what);
+            verify(groups().find(card), what + ": the card left the stack");
+            verify(listView().listView.interactive, what + ": the card view still takes no presses");
+        }
+
+        function test_a_press_on_the_card_view_minimizes_it() {
+            var card = launchAndWaitForCard(app);
+            var area = findChild(cardView, "loadingPressArea");
+            verify(area.enabled);
+            mousePress(cardView, 20, cardView.height / 2);
+            mouseRelease(cardView, 20, cardView.height / 2);
+            checkMinimized(card, "press");
+            verify(!area.enabled, "presses are still taken");
+        }
+
+        function test_going_elsewhere_minimizes_it() {
+            var leave = [
+                function() { windowManager.switchToLauncherView(); },
+                function() { gestureStub.tapGesture(); },
+                function() { gestureStub.swipeUpGesture(0); }
+            ];
+            for (var i = 0; i < leave.length; i++) {
+                windowManager.switchToCardView();
+                var card = launchAndWaitForCard(app);
+                leave[i]();
+                checkMinimized(card, "way out " + i);
+                controller().cancel();
+            }
+        }
+
+        // Its window comes up as a card where the loading card was, with the
+        // splash fading over it, and nothing is opened.
+        function test_minimized_window_comes_up_as_a_card() {
+            var card = launchAndWaitForCard(app);
+            tryCompare(card.userData, "loadingOffset", 0, 2000);
+            var slot = groups().find(card);
+            controller().minimize();
+
+            var window = openWindow(app);
+            compare(loadingCard(), null);
+            verify(!controller().minimized);
+            var pos = groups().find(window);
+            compare(pos.group, slot.group);
+            tryVerify(function() { return !!window.userData; }, 1000);
+            tryVerify(function() { return !!findChild(window.userData, "loadingCardContent"); }, 1000);
+            wait(300);
+            compare(cardView.state, "cardList");
+            compare(window.userData.windowState, WindowState.Carded);
+            tryVerify(function() { return !findChild(window.userData, "loadingCardContent"); }, 2000);
+
+            // The next new card is brought forward as ever.
+            var other = openWindow("org.test.other");
+            tryCompare(cardView, "state", "maximizedCard");
+            compare(cardView.currentActiveWindow(), other);
+        }
+
+        // Opened again from the stack, it waits as before, and its window is
+        // opened when it comes.
+        function test_minimized_card_opened_again_opens_its_window() {
+            var card = launchAndWaitForCard(app);
+            controller().minimize();
+            cardView.setCurrentCardState(WindowState.Maximized);
+            verify(!controller().minimized);
+            compare(cardView.state, "cardList");
+
+            var window = openWindow(app);
+            tryCompare(cardView, "state", "maximizedCard");
+            compare(cardView.currentActiveWindow(), window);
         }
 
         // The launcher closing on a launch is the card view, and must not.

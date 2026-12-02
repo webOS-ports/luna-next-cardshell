@@ -80,7 +80,7 @@ Item {
         maximizedCardTopMargin: cardViewItem.maximizedCardTopMargin
         isCardedViewActive: cardViewItem.state === "cardList"
 
-        loadingCardShown: cardLoading.loadingCard !== null
+        loadingCardShown: cardLoading.loadingCard !== null && !cardLoading.minimized
 
         onCardRemove: (window) => { cardViewItem.removeCard(window); }
         onLoadingCardReplaced: (loadingCard, window) => cardLoading.replaced(loadingCard, window)
@@ -138,6 +138,25 @@ Item {
         return loadingCard;
     }
 
+    // While an application loads, a press anywhere on the card view
+    // minimizes it, as on LunaSysMgr (PreparingState and LoadingState::
+    // mousePressEvent): its card stays in the stack, and the press goes no
+    // further.
+    MouseArea {
+        objectName: "loadingPressArea"
+        anchors.fill: cardGroupListViewInstance
+        z: 1
+        enabled: cardLoading.loadingAppId.length > 0 && !cardLoading.minimized &&
+                 cardViewItem.state === "cardList"
+        onPressed: cardLoading.minimize()
+    }
+
+    //! A loading card was minimized: its window, taking its place, stays a
+    //! card there instead of being opened.
+    function keepCarded(window) {
+        cardGroupListViewInstance.keepCarded = window;
+    }
+
     //! Take a loading card out of the stack and away.
     function removeLoadingCard(loadingCard) {
         cardGroupListViewInstance.removeLoadingCard(loadingCard);
@@ -190,8 +209,12 @@ Item {
         var lCurrentActiveWindow = cardViewItem.currentActiveWindow();
 
         // A loading card stays in the stack until its window takes its place.
-        if( lCurrentActiveWindow && lCurrentActiveWindow.loadingCard )
+        // A minimized one opened again has its window opened when it comes.
+        if( lCurrentActiveWindow && lCurrentActiveWindow.loadingCard ) {
+            if( windowState !== WindowState.Carded )
+                cardLoading.resume();
             return;
+        }
         if( !lCurrentActiveWindow ) {
             // no active window, force return to card view
             windowManagerInstance.switchToCardView();
@@ -406,6 +429,12 @@ Item {
         target: gestureAreaInstance
         function onTapGesture() {
             if( 0 === windowManagerInstance.nbRegisteredTapActionsBeforeTap ) {
+                // An application loading is minimized, and one minimized is
+                // opened again, as LunaSysMgr's Home key did.
+                if( cardLoading.loadingAppId.length > 0 && !cardLoading.minimized ) {
+                    cardLoading.minimize();
+                    return;
+                }
                 if( cardViewItem.isCurrentCardActive() ) {
                     cardViewItem.setCurrentCardState(WindowState.Carded);
                 }
