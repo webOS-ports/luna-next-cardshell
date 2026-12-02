@@ -374,7 +374,6 @@ WindowManager {
 
         compositorInstance: compositor
         gestureAreaInstance: gestureAreaInstance
-        swipingDownIntoGestureArea: swipeDownIntoGestureArea.comingIn
         windowManagerInstance: windowManager
         appLifeEvents: LS.applicationManager
 
@@ -963,16 +962,5 @@ WindowManager {
                  && cardViewInstance.state !== "fullscreenCard"
 
         z: 3 // the gesture area is in front of everything, like the fullscreen window
-    }
-
-    // A swipe down from the screen into the gesture area, as on the legacy
-    // phones, where both were one touch panel. It watches every touch, so it
-    // lies over everything; it takes none of them.
-    SwipeDownIntoGestureArea {
-        id: swipeDownIntoGestureArea
-        anchors.fill: parent
-        z: 10000
-        gestureArea: gestureAreaInstance
-        onSwipeDown: gestureAreaInstance.swipeDownGesture(0)
     }
 }

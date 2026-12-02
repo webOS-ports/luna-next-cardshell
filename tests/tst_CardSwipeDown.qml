@@ -3,7 +3,6 @@ import QtTest 1.0
 import WebOSCoreCompositor 1.0
 
 import "../qml/CardView"
-import "../qml/WindowManager"
 import "../qml/WindowStateStub.js" as WindowState
 
 /*
@@ -50,12 +49,8 @@ TestCase {
         function isScreenLocked() { return false; }
     }
 
-    // At the bottom of the screen, under the card view, as in CardsArea.
     Item {
         id: gestureArea
-        y: 760
-        width: 480
-        height: 40
         signal tapGesture()
         signal swipeUpGesture(int modifiers)
         signal swipeLeftGesture(int modifiers)
@@ -65,19 +60,10 @@ TestCase {
     CardView {
         id: cardView
         width: 480
-        height: 760
+        height: 800
         compositorInstance: slowCompositor
         gestureAreaInstance: gestureArea
-        swipingDownIntoGestureArea: swipeDownIntoGestureArea.comingIn
         windowManagerInstance: windowManager
-    }
-
-    // As CardsArea has it: over everything.
-    SwipeDownIntoGestureArea {
-        id: swipeDownIntoGestureArea
-        anchors.fill: parent
-        gestureArea: gestureArea
-        onSwipeDown: gestureArea.swipeDownGesture(0)
     }
 
     // The shape of the mock's FakeWindowBase, which its qmldir does not export.
@@ -240,41 +226,39 @@ TestCase {
         tryCompare(w["a"].userData, "windowState", WindowState.Maximized);
     }
 
-    // As on the legacy phones, where the screen and the gesture area were one
-    // touch panel: the swipe down came with any finger lifted in the area.
-    function test_a_swipe_down_from_the_screen_opens_the_card_in_the_middle() {
-        var w = openCards(["a", "b"]);
-        list.listView.currentIndex = 0;
-        waitForCards();
-        // Next to the cards, on nothing that moves.
-        mousePress(testCase, 20, 100);
-        for (var i = 1; i <= 8; ++i) {
-            mouseMove(testCase, 20, 100 + 85 * i);
-            wait(20);
-        }
-        mouseRelease(testCase, 20, 780, Qt.LeftButton, Qt.NoModifier, 300);
-        tryCompare(cardView, "state", "maximizedCard");
-        compare(cardView.currentActiveWindow(), w["a"]);
-        tryCompare(w["a"].userData, "windowState", WindowState.Maximized);
-    }
-
-    // LunaSysMgr had no downward throw: the card went back and was opened.
-    // The finger is taken past the bottom of the screen, the one place a
-    // card is pulled far enough down to be thrown here.
-    function test_a_card_dragged_down_into_the_area_opens_and_is_not_thrown_away() {
-        var w = openCards(["a"]);
-        var p = w["a"].userData.mapToItem(testCase, w["a"].userData.width / 2, w["a"].userData.height / 2);
-        mousePress(testCase, p.x, p.y);
-        for (var i = 1; i <= 8; ++i) {
-            mouseMove(testCase, p.x, p.y + 95 * i);
+    // Pull a card down from p by dy and let go, slowly enough not to flick.
+    function pullDown(p, dy) {
+        mousePress(cardView, p.x, p.y);
+        for (var i = 1; i <= 10; ++i) {
+            mouseMove(cardView, p.x, p.y + dy * i / 10);
             wait(30);
         }
-        verify(swipeDownIntoGestureArea.comingIn, "the finger is not on a swipe down");
-        mouseRelease(testCase, p.x, p.y + 760, Qt.LeftButton, Qt.NoModifier, 300);
+        wait(200);
+        mouseRelease(cardView, p.x, p.y + dy, Qt.LeftButton, Qt.NoModifier, 300);
+    }
+
+    // LunaSysMgr had no downward throw: a card dragged down into the gesture
+    // area went back into place and was opened.
+    function test_a_card_pulled_down_far_enough_opens_and_is_not_thrown_away() {
+        var w = openCards(["a"]);
+        // Far past the bottom of the card view: as far as the old code needed
+        // to throw it away downwards.
+        pullDown(cardCentre(0, 0), cardView.height);
+        tryCompare(cardView, "state", "maximizedCard");
         tryCompare(w["a"].userData, "windowState", WindowState.Maximized);
         wait(500);
         compare(slowCompositor.closeRequests.length, 0, "the card was thrown away");
         compare(compositor.surfaceModel.count, 1);
+    }
+
+    function test_a_card_pulled_down_a_little_goes_back() {
+        var w = openCards(["a"]);
+        pullDown(cardCentre(0, 0), cardView.height * 0.15);
+        wait(500);
+        compare(cardView.state, "cardList");
+        compare(w["a"].userData.windowState, WindowState.Carded);
+        compare(slowCompositor.closeRequests.length, 0, "the card was thrown away");
+        tryCompare(w["a"].userData, "y", 0);
     }
 
     // The card pulled down is the one opened, not the top one of its group.
@@ -287,14 +271,7 @@ TestCase {
         var group = list.listView.itemAtIndex(0);
         var step = group.cardSpread * list.cardWindowWidth;
         // On the strip of a that shows beside b
-        var p = group.mapToItem(testCase, step / 2, group.height / 2);
-        mousePress(testCase, p.x, p.y);
-        for (var i = 1; i <= 8; ++i) {
-            mouseMove(testCase, p.x, p.y + 95 * i);
-            wait(30);
-        }
-        verify(swipeDownIntoGestureArea.comingIn, "the finger is not on a swipe down");
-        mouseRelease(testCase, p.x, p.y + 760, Qt.LeftButton, Qt.NoModifier, 300);
+        pullDown(group.mapToItem(cardView, step / 2, group.height / 2), cardView.height * 0.4);
         tryCompare(cardView, "state", "maximizedCard");
         compare(cardView.currentActiveWindow().appId, "a");
         tryCompare(w["a"].userData, "windowState", WindowState.Maximized);

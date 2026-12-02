@@ -42,11 +42,6 @@ Item {
 
     property bool interactiveList: true
     property bool isCardedViewActive: false
-    //! A finger is on its way down into the gesture area: no card is thrown
-    //! away downwards (SwipeableCard.throwDown).
-    property bool swipingDownIntoGestureArea: false
-    //! The card the finger is pulling up or down, if any.
-    property Item pulledWindow: null
 
     signal cardRemove(Item window);
     signal cardSelect(Item window);

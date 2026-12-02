@@ -12,8 +12,6 @@ Item {
 
     property QtObject compositorInstance
     property Item gestureAreaInstance
-    //! A finger from the screen is over the gesture area, on a swipe down.
-    property bool swipingDownIntoGestureArea: false
     property Item windowManagerInstance
     // SAM's application life events (LS.applicationManager); see below.
     property QtObject appLifeEvents
@@ -81,7 +79,6 @@ Item {
         anchors.fill: cardViewItem
         maximizedCardTopMargin: cardViewItem.maximizedCardTopMargin
         isCardedViewActive: cardViewItem.state === "cardList"
-        swipingDownIntoGestureArea: cardViewItem.swipingDownIntoGestureArea
 
         onCardRemove: (window) => { cardViewItem.removeCard(window); }
         onCardSelect: (window) => {
@@ -348,17 +345,11 @@ Item {
         }
         // Down into the gesture area opens the card in the middle of the
         // card view again, as on LunaSysMgr (Key_CoreNavi_SwipeDown in
-        // SystemUiController::handleKeyEvent, webOS 2.2.4 and LunaCE),
-        // from the screen as well (SwipeDownIntoGestureArea).
-        // A card pulled down into it is the one opened, wherever it is in
-        // its group.
+        // SystemUiController::handleKeyEvent, webOS 2.2.4 and LunaCE).
         function onSwipeDownGesture(modifiers) {
-            if( !cardViewItem.visible || cardViewItem.isCurrentCardActive() )
-                return;
-            var window = cardGroupListViewInstance.pulledWindow || cardViewItem.currentActiveWindow();
-            if( window ) {
-                cardViewItem.setCurrentCard(window);
-                cardViewItem.setCurrentCardState(cardViewItem.__openState(window));
+            if( cardViewItem.visible && !cardViewItem.isCurrentCardActive() &&
+                cardViewItem.currentActiveWindow() ) {
+                cardViewItem.setCurrentCardState(cardViewItem.__openState(cardViewItem.currentActiveWindow()));
             }
         }
         function onSwipeLeftGesture(modifiers) {

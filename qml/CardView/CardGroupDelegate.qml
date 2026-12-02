@@ -67,21 +67,6 @@ Item {
                 scale: slidingCardDelegate.isCurrentItem ? 1.0 : 0.95
                 Behavior on scale { NumberAnimation { duration: 300 } }
 
-                throwDown: !cardGroupDelegateItem.cardGroupListViewInstance.swipingDownIntoGestureArea
-                // Which card a swipe down into the gesture area opens. Let go
-                // of only once the lift has been handled everywhere, as the
-                // swipe down can come after it.
-                onDraggingChanged: {
-                    var list = cardGroupDelegateItem.cardGroupListViewInstance;
-                    if( dragging ) {
-                        list.pulledWindow = window;
-                    }
-                    else {
-                        var pulled = window;
-                        Qt.callLater(function() { if( list.pulledWindow === pulled ) list.pulledWindow = null; });
-                    }
-                }
-
                 interactive: isCurrentItem &&
                              !!windowUserData && !windowUserData.Drag.active &&
                              isCarded
@@ -90,6 +75,9 @@ Item {
                     // remove window
                     cardGroupDelegateItem.cardRemove(window);
                 }
+                // The card pulled down is the one opened, wherever it is in
+                // its group.
+                onRequestOpen: cardGroupDelegateItem.cardSelect(window)
 
                 cardComponent: CardWindowDelegate {
                     id: cardDelegateContainer
