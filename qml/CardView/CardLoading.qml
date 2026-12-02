@@ -91,7 +91,7 @@ Item {
     // LunaSysMgr's cardAddMaxDuration was 750; see above.
     property int slideInInterval: 0
     property int slideDuration: 300      // cardSlideDuration
-    property int settleDuration: 100     // a card's way to maximized here
+    property int settleDuration: 300     // a card's way to maximized here
     property int minimumShown: 900       // see above; not in LunaSysMgr
     property int foregroundGrace: 1000
     property int giveUpInterval: 20000

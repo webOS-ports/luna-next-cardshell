@@ -117,7 +117,7 @@ Item {
             if (defaultSlideIn < 0)
                 defaultSlideIn = c.slideInInterval;
             c.slideInInterval = defaultSlideIn;
-            c.settleDuration = 100;
+            c.settleDuration = 300;
             c.minimumShown = 900;
             c.foregroundGrace = 1000;
             c.giveUpInterval = 20000;

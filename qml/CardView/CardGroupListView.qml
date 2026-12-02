@@ -544,7 +544,6 @@ Item {
     function addLoadingCard(loadingCard) {
         cancelCardDrag();
         var groupIndex = listCardGroupsModel.addLoadingCard(loadingCard);
-        groupSlideTimer.restart();
         internalListView.currentIndex = groupIndex;
     }
 
@@ -552,24 +551,9 @@ Item {
     function removeLoadingCard(loadingCard) {
         var pos = listCardGroupsModel.find(loadingCard);
         if( !pos ) return;
-        groupSlideTimer.restart();
         listCardGroupsModel.removeWindow(loadingCard);
         if( listCardGroupsModel.count > 0 )
             internalListView.currentIndex = Math.max(0, Math.min(pos.group - 1, listCardGroupsModel.count - 1));
-    }
-
-    // LunaSysMgr slid the groups over cardSlideDuration (slideAllGroups);
-    // the list otherwise jumps, which is what opening a card needs.
-    Timer {
-        id: groupSlideTimer
-        interval: 300
-    }
-    Binding {
-        target: internalListView
-        property: "highlightMoveDuration"
-        value: AppTweaks.disableAnimations ? 0 : 300
-        when: groupSlideTimer.running
-        restoreMode: Binding.RestoreBindingOrValue
     }
 
     function currentActiveWindow() {
