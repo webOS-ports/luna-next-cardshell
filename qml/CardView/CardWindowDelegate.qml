@@ -43,6 +43,9 @@ Item {
     property bool isCurrentCard
     //! The card's shadow is drawn
     property bool shadowShown: true
+    //! At 0.8 brightness, faded in and out in 300 ms easing out, as LunaCE
+    //! dimmed every card but the active one (CardWindow::setDimm)
+    property bool dimmed: false
 
     property real cornerRadius: 20
     // LunaSysMgr opened a card in 300 ms OutQuart and put it back in the
@@ -228,6 +231,22 @@ Item {
                 windowUserData.visible = true;
             }
         }
+        // Over the window: black at 0.2 takes it to 0.8 brightness. With
+        // the card's own corners, and only while the card is in its place.
+        Rectangle {
+            objectName: "cardDim"
+            anchors.fill: parent
+            z: 1
+            color: "black"
+            radius: cardDelegateContainer.windowUserData ? cardDelegateContainer.windowUserData.cornerRadius : 0
+            antialiasing: true
+            visible: cardDelegateContainer.anchorWindowUserData && opacity > 0
+            opacity: cardDelegateContainer.dimmed ? 0.2 : 0
+            Behavior on opacity {
+                NumberAnimation { duration: AppTweaks.disableAnimations ? 0 : 300; easing.type: Easing.OutCubic }
+            }
+        }
+
         Component.onDestruction: {
             if( windowUserData && windowUserData.parent === cardWindowWrapper )
             {

@@ -1,6 +1,7 @@
 import QtQuick 2.0
 import QtQml.Models 2.2
 
+import LunaNext.Common 0.1
 import WebOSCompositorBase 1.0
 
 import "../Utils"
@@ -21,6 +22,8 @@ Item {
     property CardGroupModel cardGroupModel
     property ListModel groupModel
     property bool delegateIsCurrent
+    //! The group's own current card
+    property int activeCardIndex: -1
 
     property alias visualGroupDataModel: groupDataModel
 
@@ -110,6 +113,11 @@ Item {
                     // them off while it was up (slotLauncherVisible), in
                     // webOS 2.2.4 and LunaCE.
                     shadowShown: !cardGroupListViewInstance.launcherShown
+                    // On a tablet every card but the active one is dimmed,
+                    // as on LunaCE (SystemUiController, CardWindow::setDimm);
+                    // webOS 2.2.4 dimmed none.
+                    dimmed: Settings.tabletUi &&
+                            !(slidingCardDelegate.isCurrentItem && index === cardGroupDelegateItem.activeCardIndex)
 
                     Connections {
                         target: windowUserData

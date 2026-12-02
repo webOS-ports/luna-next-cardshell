@@ -119,6 +119,7 @@ Item {
             cardGroupListViewInstance: cardGroupListViewItem
             cardGroupModel: listCardGroupsModel
             groupModel: windowList
+            activeCardIndex: model.currentCardInGroup
             cardSpread: {
                 // Not ListView.isCurrentItem: read in here, while a removed
                 // group's delegate is laid out on its way out, it re-ran this
