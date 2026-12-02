@@ -93,8 +93,10 @@ TestCase {
             wait(5);
         }
         var end = Date.now() - t0;
-        // Timed from the first frame it moved in: it starts on a frame.
-        var moved = samples.filter(function(s) { return s.v !== from; });
+        // Timed from the first frame it moved in: it starts on a frame. By
+        // more than half a pixel, as at the end: a first frame can move it
+        // by a hair, which is no start.
+        var moved = samples.filter(function(s) { return Math.abs(s.v - from) > 0.5; });
         var begin = moved.length ? moved[0].t : 0;
         var took = end - begin;
         var early = moved.filter(function(s) { return s.t - begin <= took * 0.5; });
