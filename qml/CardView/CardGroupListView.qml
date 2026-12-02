@@ -136,6 +136,7 @@ Item {
                 //listCardGroupsModel.setWindowInFront(window, index)
                 cardGroupListViewItem.cardSelect(window);
             }
+            onGroupSelect: internalListView.currentIndex = index
             onCardRemove: (window) => cardGroupListViewItem.throwAway(window)
             onCardDragStart: (window) => cardGroupListViewItem.startCardDrag(window)
             onCardDragStop: cardGroupListViewItem.endCardDrag()
@@ -144,11 +145,14 @@ Item {
 
     /* Pinch to spread cards */
     PinchArea {
+        id: pinchArea
         anchors.fill: parent
         enabled: cardGroupListViewItem.interactiveList && !cardGroupListViewItem.draggedWindow
         property real _initialRatio: 0.1
         property bool _isCardAloneInGroup: true
+        property bool _pinching: false
         onPinchStarted: {
+            _pinching = true;
             var currentGroup = listCardGroupsModel.get(internalListView.currentIndex);
             _isCardAloneInGroup = (currentGroup.windowList.count === 1);
             if(_isCardAloneInGroup) {
@@ -159,7 +163,7 @@ Item {
                 _initialRatio = currentGroup.spreadRatio;
             }
         }
-        onPinchFinished: {}
+        onPinchFinished: _pinching = false
         onPinchUpdated: {
             var newRatio = _initialRatio*pinch.scale;
             if(_isCardAloneInGroup) {
@@ -184,7 +188,15 @@ Item {
             preferredHighlightEnd: width/2+currentGroupWidth/2
             highlightRangeMode: ListView.StrictlyEnforceRange
             highlightFollowsCurrentItem: true
-            highlightMoveDuration: 0
+            // Slid to the group it is given, 300 ms, as LunaSysMgr slid all
+            // the groups (slideAllGroups, cardSlideDuration), in webOS 2.2.4
+            // and LunaCE; it jumped there. Not while a pinch resizes the
+            // middle group, which it keeps in the middle as it goes. Nor to a
+            // new card, which opens from the middle as it did: LunaSysMgr
+            // brought that up from below the screen (CardLoading), and slid
+            // to, it opened from the side.
+            highlightMoveDuration: (AppTweaks.disableAnimations || pinchArea._pinching || _toNewCard) ? 0 : 300
+            property bool _toNewCard: false
             maximumFlickVelocity: width*10
             flickDeceleration: 0
 
@@ -196,6 +208,13 @@ Item {
             interactive: cardGroupListViewItem.interactiveList && !cardGroupListViewItem.draggedWindow &&
                          !cardGroupListViewItem.loadingCardShown
             snapMode: ListView.SnapOneItem
+
+            // The groups left close up in 300 ms, easing out, when one goes,
+            // as LunaSysMgr slid them together (removeCardFromGroup, then
+            // slideAllGroups); they jumped.
+            removeDisplaced: Transition {
+                NumberAnimation { property: "x"; duration: AppTweaks.disableAnimations ? 0 : 300; easing.type: Easing.OutQuart }
+            }
 
             onCurrentIndexChanged: {
                 if( internalListView.currentIndex>=0 )
@@ -214,7 +233,11 @@ Item {
                 running: false; repeat: false; interval: 10
                 onTriggered: {
                     if(!_windowToSelect) return;
-                    if(_windowToSelect.userData) cardGroupListViewItem.cardSelect(_windowToSelect);
+                    if(_windowToSelect.userData) {
+                        internalListView._toNewCard = true;
+                        cardGroupListViewItem.cardSelect(_windowToSelect);
+                        internalListView._toNewCard = false;
+                    }
                     else if(++_tries < 50) start();
                 }
                 property Item _windowToSelect
@@ -284,51 +307,10 @@ Item {
             }
 
             DropArea {
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                anchors.left: leftDropArea.right
-                anchors.right: rightDropArea.left
+                anchors.fill: parent
 
                 onEntered: (drag) => cardGroupListViewItem.__dragMovedTo(mapToItem(internalListView, drag.x, drag.y))
                 onPositionChanged: (drag) => cardGroupListViewItem.__dragMovedTo(mapToItem(internalListView, drag.x, drag.y))
-            }
-            Timer {
-                id: scrollLeft
-                running: leftDropArea.containsDrag
-                interval: 10
-                repeat: true
-                onTriggered: {
-                    if( internalListView.atXBeginning )
-                        cardGroupListViewItem.__dragPastTheEnd(true);
-                    else
-                        internalListView.contentX -= 5;
-                }
-            }
-            DropArea {
-                id: leftDropArea
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                anchors.left: parent.left
-                width: parent.width*0.1
-            }
-            Timer {
-                id: scrollRight
-                running: rightDropArea.containsDrag
-                interval: 10
-                repeat: true
-                onTriggered: {
-                    if( internalListView.atXEnd )
-                        cardGroupListViewItem.__dragPastTheEnd(false);
-                    else
-                        internalListView.contentX += 5;
-                }
-            }
-            DropArea {
-                id: rightDropArea
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                anchors.right: parent.right
-                width: parent.width*0.1
             }
 
             function startDrag(window) {
@@ -351,16 +333,37 @@ Item {
     // exactly one place: whatever ends the drag - a release anywhere, a
     // cancelled touch, a card opening or closing, the card view going away -
     // the card goes back into that place, with its shadow.
+    //
+    // Where the card goes is LunaSysMgr's ReorderState, the same in webOS
+    // 2.2.4 and LunaCE, not wherever the finger is: the group the card is in
+    // is always the one in the middle, so a finger held still over the
+    // groups beside it would have found another group under it after each
+    // move and sent the card on, group after group.
+    //
+    // - In the middle three fifths of the view the card only changes its
+    //   place in its own group, to the one under the finger
+    //   (moveReorderSlotCenter).
+    // - In the outer fifth on either side (getReorderZone) it steps that way,
+    //   one place at a time, for as long as the finger stays there: up or
+    //   down its group, then out into a group of its own, then into the next
+    //   group at its near end (moveReorderSlotRight and Left). A step within
+    //   the group takes 350 ms (cardShuffleReorder) and a step between
+    //   groups 500 ms (cardGroupReorder) before the next one.
 
     //! The window being dragged, if any
     property Item draggedWindow: null
 
-    // LunaSysMgr's cardGroupReorder animation: the slots settle before the
-    // next step, so a card that moves under the finger does not bounce back.
+    //! The zone the finger is in: -1 left, 0 the middle, 1 right
+    property int __reorderZone: 0
+
     Timer {
         id: reorderStep
-        interval: 350
-        onTriggered: if( __pendingDragPoint ) cardGroupListViewItem.__dragMovedTo(__pendingDragPoint)
+        onTriggered: {
+            if( cardGroupListViewItem.__reorderZone !== 0 )
+                cardGroupListViewItem.__stepCard(cardGroupListViewItem.__reorderZone);
+            else if( __pendingDragPoint )
+                cardGroupListViewItem.__dragMovedTo(__pendingDragPoint);
+        }
         property var __pendingDragPoint: null
     }
 
@@ -386,6 +389,7 @@ Item {
         console.log("Entering drag'n'drop mode...");
         draggedWindow = window;
         reorderStep.__pendingDragPoint = null;
+        __reorderZone = 0;
         containerForDraggedCard.startDrag(window);
     }
 
@@ -396,6 +400,7 @@ Item {
         draggedWindow = null;
         reorderStep.stop();
         reorderStep.__pendingDragPoint = null;
+        __reorderZone = 0;
         containerForDraggedCard.stopDrag();
         // Ended from here rather than by the card: let go of it too, so that
         // its place takes it back.
@@ -421,54 +426,73 @@ Item {
     // point is in internalListView's coordinates
     function __dragMovedTo(point) {
         if( !draggedWindow ) return;
+
+        var edge = internalListView.width / 5;
+        var zone = point.x < edge ? -1 : (point.x > internalListView.width - edge ? 1 : 0);
+        if( zone !== __reorderZone ) {
+            __reorderZone = zone;
+            // Into an edge: a step at once, then one each time the last
+            // has settled.
+            if( zone !== 0 ) {
+                reorderStep.__pendingDragPoint = null;
+                __stepCard(zone);
+                return;
+            }
+        }
+        if( zone !== 0 ) return;
+
         if( reorderStep.running ) {
             reorderStep.__pendingDragPoint = point;
             return;
         }
         reorderStep.__pendingDragPoint = null;
 
-        var before = listCardGroupsModel.find(draggedWindow);
-        if( !before ) return;
-        before.groups = listCardGroupsModel.count;
-
-        var x = point.x + internalListView.contentX;
-        var y = point.y + internalListView.contentY;
-        var groupIndex = internalListView.indexAt(x, y);
-        if( groupIndex >= 0 ) {
-            // Over a group: above the topmost card under the finger
-            var group = internalListView.itemAt(x, y);
-            var local = group.mapFromItem(internalListView, point.x, point.y);
-            listCardGroupsModel.moveWindow(draggedWindow, groupIndex, group.slotAt(local.x));
-        }
-        else if( internalListView.currentIndex >= 0 ) {
-            // Between groups: a group of its own, on that side of the middle one
-            var middle = internalListView.currentIndex;
-            listCardGroupsModel.moveWindowToNewGroup(draggedWindow, point.x < internalListView.width/2 ? middle : middle + 1);
-        }
-
-        __dragSettled(before);
+        // In the middle: its place in its own group, under the finger
+        var pos = listCardGroupsModel.find(draggedWindow);
+        var group = pos ? internalListView.itemAtIndex(pos.group) : null;
+        if( !group ) return;
+        var local = group.mapFromItem(internalListView, point.x, point.y);
+        listCardGroupsModel.moveWindow(draggedWindow, pos.group, group.slotAt(local.x));
+        var after = listCardGroupsModel.find(draggedWindow);
+        if( after && after.card !== pos.card )
+            reorderStep.restart();
     }
 
-    // Held at either end of the list: a group of its own there
-    function __dragPastTheEnd(atStart) {
-        if( !draggedWindow || reorderStep.running ) return;
-        var before = listCardGroupsModel.find(draggedWindow);
-        if( !before ) return;
-        before.groups = listCardGroupsModel.count;
-        listCardGroupsModel.moveWindowToNewGroup(draggedWindow, atStart ? 0 : listCardGroupsModel.count);
-        __dragSettled(before);
-    }
+    //! One step of the dragged card to the right (1) or left (-1)
+    function __stepCard(direction) {
+        reorderStep.stop();
+        var pos = listCardGroupsModel.find(draggedWindow);
+        if( !pos ) return;
+        var size = listCardGroupsModel.get(pos.group).windowList.count;
+        var groups = listCardGroupsModel.count;
+        var withinGroup = direction > 0 ? pos.card < size - 1 : pos.card > 0;
 
-    function __dragSettled(before) {
+        if( withinGroup ) {
+            // Up or down its group
+            listCardGroupsModel.moveWindow(draggedWindow, pos.group,
+                                           direction > 0 ? pos.card + 2 : pos.card - 1);
+        }
+        else if( size > 1 ) {
+            // Out of its group, into one of its own on that side
+            listCardGroupsModel.moveWindowToNewGroup(draggedWindow,
+                                                     direction > 0 ? pos.group + 1 : pos.group);
+        }
+        else if( direction > 0 ? pos.group < groups - 1 : pos.group > 0 ) {
+            // Alone: into the next group, at the end it comes in by
+            var next = listCardGroupsModel.get(pos.group + direction);
+            listCardGroupsModel.moveWindow(draggedWindow, pos.group + direction,
+                                           direction > 0 ? 0 : next.windowList.count);
+        }
+        else {
+            // Alone at the end of the list: nowhere to go
+            return;
+        }
+
         var after = listCardGroupsModel.find(draggedWindow);
         if( !after ) return;
-        // A new group, or an emptied one gone, changes the count even when
-        // the card's indexes stay the same.
-        if( after.group !== before.group || after.card !== before.card ||
-            listCardGroupsModel.count !== before.groups ) {
-            internalListView.currentIndex = after.group;
-            reorderStep.restart();
-        }
+        internalListView.currentIndex = after.group;
+        reorderStep.interval = withinGroup ? 350 : 500;
+        reorderStep.restart();
     }
 
     ///////// Closing cards //////////

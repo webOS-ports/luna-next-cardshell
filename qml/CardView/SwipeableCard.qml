@@ -1,13 +1,21 @@
 import QtQuick 2.0
 import QtQml 2.15
 
+import "../AppTweaks"
+
 Item {
     id: swipeableRoot
     property Component cardComponent
     property alias interactive: flickableArea.interactive
     property alias cardItem: cardLoader.item
+    //! How far the card is pulled down before it opens when let go: a
+    //! quarter of the card view's height, so about a quarter of the screen.
+    //! On LunaSysMgr a card dragged down into the gesture area went back into
+    //! place and was opened; there was no downward throw (webOS 2.2.4).
+    readonly property real openDistance: swipeableRoot.height * 0.25
 
     signal requestDestruction()
+    signal requestOpen()
 
     /*
      * Always a little wider than the card, and never seen or touched.
@@ -68,9 +76,11 @@ Item {
             }
         }
 
-        // Smooth movement when resetting card position
+        // Back into its place when it is not thrown away: 200 ms, easing
+        // out, as LunaSysMgr slid it back (slideAllGroups, the same in webOS
+        // 2.2.4 and LunaCE).
         Behavior on contentY {
-            SmoothedAnimation { duration: 100 }
+            NumberAnimation { duration: AppTweaks.disableAnimations ? 0 : 200; easing.type: Easing.OutCubic }
         }
         // When nothing special is happening, always have the card centered
         Binding {
@@ -89,29 +99,35 @@ Item {
         }
         onHeightChanged: Qt.callLater(resetCardPosition)
 
-        // handling of card swipe-out, either by drag or by flick
-        SmoothedAnimation {
+        // handling of card swipe-out, either by drag or by flick: off the
+        // screen the way it was thrown, in 300 ms easing out, as LunaSysMgr
+        // threw a card away (cardDeleteDuration, OutCubic).
+        NumberAnimation {
             id: swipeoutCard
             target: flickableArea
             property: "contentY"
-            duration: 200
-            to: swipeableRoot.height
+            duration: AppTweaks.disableAnimations ? 0 : 300
+            easing.type: Easing.OutCubic
             onStopped: requestDestruction(); // delete card
 
             property bool triggered: false
 
             function swipeOut() {
                 triggered = true;
+                to = flickableArea.contentY < 0 ? -swipeableRoot.height : swipeableRoot.height;
                 start();
             }
         }
 
         onDraggingChanged: {
             if(!dragging && !swipeoutCard.running) {
-                if(contentY>(swipeableRoot.height*0.5) ||
-                   contentY<(-swipeableRoot.height*0.7))
+                if(contentY>(swipeableRoot.height*0.5))
                 {
                     swipeoutCard.swipeOut();
+                }
+                else if(contentY<-swipeableRoot.openDistance)
+                {
+                    swipeableRoot.requestOpen();
                 }
             }
         }

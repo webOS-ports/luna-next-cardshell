@@ -4,6 +4,7 @@ import QtQml.Models 2.2
 import WebOSCompositorBase 1.0
 
 import "../Utils"
+import "../AppTweaks"
 import "../WindowStateStub.js" as WindowState
 
 Item {
@@ -25,6 +26,7 @@ Item {
 
     signal cardRemove(Item window);
     signal cardSelect(Item window);
+    signal groupSelect();
     signal cardDragStart(Item window);
     signal cardDragStop();
 
@@ -54,8 +56,11 @@ Item {
                     }
                 ]
 
-                Behavior on shiftAngle { SmoothedAnimation { duration: 1000 } }
-                Behavior on shiftX { SmoothedAnimation { duration: 1000 } }
+                // The cards of a group spread out and close up in 200 ms,
+                // easing out, as LunaSysMgr laid out the middle group's cards
+                // (slideAllGroups' animateOpen(200, OutCubic)).
+                Behavior on shiftAngle { NumberAnimation { duration: AppTweaks.disableAnimations ? 0 : 200; easing.type: Easing.OutCubic } }
+                Behavior on shiftX { NumberAnimation { duration: AppTweaks.disableAnimations ? 0 : 200; easing.type: Easing.OutCubic } }
 
                 property bool isCurrentItem: cardGroupDelegateItem.delegateIsCurrent
                 property bool isCarded: !!windowUserData && windowUserData.windowState === WindowState.Carded
@@ -72,7 +77,8 @@ Item {
                 }
 
                 scale: slidingCardDelegate.isCurrentItem ? 1.0 : 0.95
-                Behavior on scale { NumberAnimation { duration: 300 } }
+                // Along with the slide of the groups, as LunaSysMgr scaled them
+                Behavior on scale { NumberAnimation { duration: AppTweaks.disableAnimations ? 0 : 300; easing.type: Easing.OutQuart } }
 
                 interactive: isCurrentItem &&
                              !!windowUserData && !windowUserData.Drag.active &&
@@ -82,6 +88,9 @@ Item {
                     // remove window
                     cardGroupDelegateItem.cardRemove(window);
                 }
+                // The card pulled down is the one opened, wherever it is in
+                // its group.
+                onRequestOpen: cardGroupDelegateItem.cardSelect(window)
 
                 cardComponent: CardWindowDelegate {
                     id: cardDelegateContainer
@@ -100,9 +109,15 @@ Item {
                     Connections {
                         target: windowUserData
                         function onClicked() {
-                            // maximize window (only if the group if the active one)
+                            // A card of the group in the middle opens; one of
+                            // a group beside it brings that group to the
+                            // middle, as LunaSysMgr did (CardWindowManager::
+                            // handleTapGestureMinimized).
                             if( isCurrentItem ) {
                                 cardGroupDelegateItem.cardSelect(window);
+                            }
+                            else {
+                                cardGroupDelegateItem.groupSelect();
                             }
                         }
                         function onStartDrag() {

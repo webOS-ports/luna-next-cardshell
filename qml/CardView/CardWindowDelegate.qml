@@ -43,7 +43,11 @@ Item {
     property bool isCurrentCard
 
     property real cornerRadius: 20
-    property real animationDuration: AppTweaks.disableAnimations ? 0 : 100
+    // LunaSysMgr opened a card in 300 ms OutQuart and put it back in the
+    // stack in 200 ms OutCubic, the same in webOS 2.2.4 and LunaCE
+    // (cardMaximizeDuration; slideAllGroups' animateOpen(200, OutCubic)).
+    property real openDuration: AppTweaks.disableAnimations ? 0 : 300
+    property real closeDuration: AppTweaks.disableAnimations ? 0 : 200
 
     /* Advertise the wrapped window that the screen size has changed.
      * Defer the sync so the new geometry has propagated down to the
@@ -94,9 +98,9 @@ Item {
         PropertyAction { targets: [windowUserData]; property: "useShaderCorner"; value: true }
         PropertyAction { targets: [cardShadow]; property: "visible"; value: true }
         ParallelAnimation {
-            PropertyAnimation { target: cardDelegateContainer; property: "y"; to: cardY; duration: animationDuration }
-            PropertyAnimation { target: cardDelegateContainer; property: "height"; to: cardHeight; duration: animationDuration }
-            PropertyAnimation { target: cardDelegateContainer; property: "width"; to: cardWidth; duration: animationDuration }
+            PropertyAnimation { target: cardDelegateContainer; property: "y"; to: cardY; duration: closeDuration; easing.type: Easing.OutCubic }
+            PropertyAnimation { target: cardDelegateContainer; property: "height"; to: cardHeight; duration: closeDuration; easing.type: Easing.OutCubic }
+            PropertyAnimation { target: cardDelegateContainer; property: "width"; to: cardWidth; duration: closeDuration; easing.type: Easing.OutCubic }
         }
         onStopped: {
             // set bindings properly
@@ -110,9 +114,9 @@ Item {
         id: toMaximizeAnimation
         running: false
         ParallelAnimation {
-            PropertyAnimation { target: cardDelegateContainer; property: "y"; to: maximizedY; duration: animationDuration }
-            PropertyAnimation { target: cardDelegateContainer; property: "height"; to: maximizedHeight; duration: animationDuration }
-            PropertyAnimation { target: cardDelegateContainer; property: "width"; to: fullWidth; duration: animationDuration }
+            PropertyAnimation { target: cardDelegateContainer; property: "y"; to: maximizedY; duration: openDuration; easing.type: Easing.OutQuart }
+            PropertyAnimation { target: cardDelegateContainer; property: "height"; to: maximizedHeight; duration: openDuration; easing.type: Easing.OutQuart }
+            PropertyAnimation { target: cardDelegateContainer; property: "width"; to: fullWidth; duration: openDuration; easing.type: Easing.OutQuart }
         }
         PropertyAction { targets: [cardShadow]; property: "visible"; value: false }
         PropertyAction { targets: [windowUserData]; property: "useShaderCorner"; value: false }
@@ -127,10 +131,11 @@ Item {
     SequentialAnimation {
         id: toFullscreenAnimation
         running: false
-        SequentialAnimation {
-            PropertyAnimation { target: cardDelegateContainer; property: "y"; to: fullscreenY; duration: animationDuration }
-            PropertyAnimation { target: cardDelegateContainer; property: "height"; to: fullscreenHeight; duration: animationDuration }
-            PropertyAnimation { target: cardDelegateContainer; property: "width"; to: fullWidth; duration: animationDuration }
+        // One move, as a maximize: LunaSysMgr only gave it the screen's bounds.
+        ParallelAnimation {
+            PropertyAnimation { target: cardDelegateContainer; property: "y"; to: fullscreenY; duration: openDuration; easing.type: Easing.OutQuart }
+            PropertyAnimation { target: cardDelegateContainer; property: "height"; to: fullscreenHeight; duration: openDuration; easing.type: Easing.OutQuart }
+            PropertyAnimation { target: cardDelegateContainer; property: "width"; to: fullWidth; duration: openDuration; easing.type: Easing.OutQuart }
         }
         PropertyAction { targets: [cardShadow]; property: "visible"; value: false }
         PropertyAction { targets: [windowUserData]; property: "useShaderCorner"; value: false }
