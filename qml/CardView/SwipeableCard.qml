@@ -6,6 +6,13 @@ Item {
     property Component cardComponent
     property alias interactive: flickableArea.interactive
     property alias cardItem: cardLoader.item
+    //! Dragged far enough down and let go, it is thrown away downwards. Not
+    //! while the finger is on a swipe down into the gesture area, which opens
+    //! the card instead: LunaSysMgr had no downward throw, and the swipe down
+    //! came with any finger lifted there (webOS 2.2.4).
+    property bool throwDown: true
+    //! The finger is pulling the card up or down.
+    readonly property bool dragging: flickableArea.dragging
 
     signal requestDestruction()
 
@@ -109,7 +116,7 @@ Item {
         onDraggingChanged: {
             if(!dragging && !swipeoutCard.running) {
                 if(contentY>(swipeableRoot.height*0.5) ||
-                   contentY<(-swipeableRoot.height*0.7))
+                   (swipeableRoot.throwDown && contentY<(-swipeableRoot.height*0.7)))
                 {
                     swipeoutCard.swipeOut();
                 }
