@@ -197,6 +197,26 @@ TestCase {
         wait(400);
     }
 
+    // Where the finger is, in the outer fifth of the view on the left
+    function leftEdge(y) { return Qt.point(cardView.width / 10, y); }
+
+    //! The layouts the groups go through over `ms`, each one once
+    function watchLayouts(ms) {
+        var seen = [layout()], at = [Date.now()];
+        var t0 = Date.now();
+        while (Date.now() - t0 < ms) {
+            wait(10);
+            var now = layout();
+            if (now !== seen[seen.length - 1]) {
+                seen.push(now);
+                at.push(Date.now());
+            }
+        }
+        return { "layouts": seen, "at": at };
+    }
+
+    // Into the left edge and straight back: one step, into the group on
+    // the left, on top of it (LunaSysMgr's moveReorderSlotLeft).
     function test_drag_card_onto_a_neighbour_joins_its_group() {
         openCards(["a", "b", "c"]);
         compare(layout(), "[a] | [b] | [c]");
@@ -204,38 +224,79 @@ TestCase {
 
         var from = cardCentre(2, 0);
         holdAt(from);
-        // Onto the part of b's card that shows left of c, clear of the
-        // edge where the list scrolls.
-        var over = cardCentre(1, 0);
-        var bRight = over.x + list.cardWindowWidth / 2;
-        verify(bRight > cardView.width * 0.1 + 10, "b is not in view");
-        dragTo(from, Qt.point((cardView.width * 0.1 + bRight) / 2, from.y));
+        mouseMove(cardView, from.x - 40, from.y);
+        wait(20);
+        var edge = leftEdge(from.y);
+        mouseMove(cardView, edge.x, edge.y);
+        wait(20);
+        mouseMove(cardView, cardView.width / 2, from.y);
+        compare(layout(), "[a] | b [c]");
+        // It stays there, the finger held still: the group it went into came
+        // to the middle, under the finger, and that is no reason to move on.
+        var seen = watchLayouts(1500);
+        compare(seen.layouts.join(" / "), "[a] | b [c]");
         mouseRelease(cardView);
 
         compare(layout(), "[a] | b [c]");
         checkSettled();
     }
 
+    // Held at the edge it goes on, a step at a time: down its group, out of
+    // it, into the next one, until it is alone at the start of the list.
+    // A step within a group waits 350 ms, one between groups 500 ms.
+    function test_held_at_the_edge_the_card_steps_place_by_place() {
+        openCards(["a", "b", "c"]);
+        var from = cardCentre(2, 0);
+        holdAt(from);
+        mouseMove(cardView, from.x - 40, from.y);
+        wait(20);
+        var edge = leftEdge(from.y);
+        mouseMove(cardView, edge.x, edge.y);
+        var seen = watchLayouts(3500);
+        mouseRelease(cardView);
+
+        compare(seen.layouts.join(" / "),
+                "[a] | [b] | [c] / [a] | b [c] / [a] | [c] b / [a] | [c] | [b] / a [c] | [b] / [c] a | [b] / [c] | [a] | [b]");
+        var waits = [500, 350, 500, 500, 350];
+        for (var i = 0; i < waits.length; ++i) {
+            var took = seen.at[i + 2] - seen.at[i + 1];
+            verify(took >= waits[i] - 20 && took < waits[i] + 250,
+                   "step " + (i + 2) + " came " + took + " ms after the one before, not " + waits[i]);
+        }
+        compare(layout(), "[c] | [a] | [b]");
+        checkSettled();
+    }
+
+    // In the middle of the view the card only changes its place in its own
+    // group, to the one under the finger (moveReorderSlotCenter).
     function test_drag_within_a_group_changes_its_place() {
-        var w = openCards(["a", "b", "c"]);
-        // One group "a b c", c on top
-        verify(groups.moveWindow(w["b"], 0, 1));
-        verify(groups.moveWindow(w["c"], 0, 2));
-        compare(layout(), "a b [c]");
+        // One group "a b c d", d on top. Grouped before the card view shows,
+        // so that no card is off the screen, its delegate gone, mid-shrink.
+        var w = {};
+        var ids = ["a", "b", "c", "d"];
+        for (var i = 0; i < ids.length; ++i) {
+            w[ids[i]] = openCard(ids[i]);
+            if (i > 0)
+                verify(groups.moveWindow(w[ids[i]], 0, i));
+        }
+        compare(layout(), "a b c [d]");
         list.listView.currentIndex = 0;
+        cardView.setCurrentCardState(WindowState.Carded);
+        compare(cardView.state, "cardList");
         waitForCards();
 
-        // Hold c, the top card, and move it left to where a is the only
-        // card: c goes right above a.
+        // Hold d, the top card, and move it to where b is the top card under
+        // the finger: d goes right above b.
         var group = list.listView.itemAtIndex(0);
         var step = group.cardSpread * list.cardWindowWidth;
-        var from = cardCentre(0, 2);
-        var to = group.mapToItem(cardView, step / 2, group.height / 2);
+        var from = cardCentre(0, 3);
+        var to = group.mapToItem(cardView, step * 1.75, group.height / 2);
+        verify(to.x > cardView.width / 5, "the place above b is in the left edge");
         holdAt(from);
         dragTo(from, to);
         mouseRelease(cardView);
 
-        compare(layout(), "a [c] b");
+        compare(layout(), "a b [d] c");
         checkSettled();
     }
 
