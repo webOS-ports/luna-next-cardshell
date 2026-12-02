@@ -41,12 +41,19 @@ Item {
     property real cardWindowHeight: height*cardScale
 
     property bool interactiveList: true
+    //! A card is loading: LunaSysMgr took every press on the card view then
+    //! and did nothing with it (PreparingState, LoadingState).
+    property bool loadingCardShown: false
+    //! Goes up whenever a window gets or loses its wrapper (CardView), which
+    //! its surface does not announce.
+    property int wrapperCount: 0
     property bool isCardedViewActive: false
 
     signal cardRemove(Item window);
     signal cardSelect(Item window);
     signal cardDragStart(Item window);
     signal currentCardChanged();
+    signal loadingCardReplaced(Item loadingCard, Item window);
 
     focus: true
     Component.onCompleted: updateKeysForwardTo(false)
@@ -83,6 +90,7 @@ Item {
                 cardGroupListViewItem.cancelCardDrag();
                 internalListView.delayedCardSelect(newWindow);
             }
+            onLoadingCardReplaced: (loadingCard, window) => cardGroupListViewItem.loadingCardReplaced(loadingCard, window)
             onCardRemoved: (window) => {
                 updateKeysForwardTo(false);
                 if( window === cardGroupListViewItem.draggedWindow )
@@ -178,7 +186,8 @@ Item {
             orientation: ListView.Horizontal
             smooth: !internalListView.moving
             focus: true
-            interactive: cardGroupListViewItem.interactiveList && !cardGroupListViewItem.draggedWindow
+            interactive: cardGroupListViewItem.interactiveList && !cardGroupListViewItem.draggedWindow &&
+                         !cardGroupListViewItem.loadingCardShown
             snapMode: ListView.SnapOneItem
 
             onCurrentIndexChanged: {
@@ -497,6 +506,39 @@ Item {
             console.log("Card " + stillThere[j] + " was thrown away but did not close; putting it back");
             listCardGroupsModel.restoreWindow(stillThere[j]);
         }
+    }
+
+    //! The card of an application that is starting, in the middle of the
+    //! card view; the other groups slide aside for it, as on LunaSysMgr.
+    function addLoadingCard(loadingCard) {
+        cancelCardDrag();
+        var groupIndex = listCardGroupsModel.addLoadingCard(loadingCard);
+        groupSlideTimer.restart();
+        internalListView.currentIndex = groupIndex;
+    }
+
+    //! Take a loading card out again; the group before it is the current one.
+    function removeLoadingCard(loadingCard) {
+        var pos = listCardGroupsModel.find(loadingCard);
+        if( !pos ) return;
+        groupSlideTimer.restart();
+        listCardGroupsModel.removeWindow(loadingCard);
+        if( listCardGroupsModel.count > 0 )
+            internalListView.currentIndex = Math.max(0, Math.min(pos.group - 1, listCardGroupsModel.count - 1));
+    }
+
+    // LunaSysMgr slid the groups over cardSlideDuration (slideAllGroups);
+    // the list otherwise jumps, which is what opening a card needs.
+    Timer {
+        id: groupSlideTimer
+        interval: 300
+    }
+    Binding {
+        target: internalListView
+        property: "highlightMoveDuration"
+        value: AppTweaks.disableAnimations ? 0 : 300
+        when: groupSlideTimer.running
+        restoreMode: Binding.RestoreBindingOrValue
     }
 
     function currentActiveWindow() {

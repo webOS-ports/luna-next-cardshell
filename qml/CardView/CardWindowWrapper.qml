@@ -42,6 +42,14 @@ FocusScope {
 
     property bool isFullScreenMode: false
 
+    //! The card of an application that is still starting (LoadingCardWindow):
+    //! it cannot be opened, dragged or thrown away.
+    readonly property bool loadingCard: !!wrappedWindow && wrappedWindow.loadingCard === true
+    //! How far the card is below its place, from 0 (in it) to 1 (just off
+    //! the bottom of the screen): where LunaSysMgr kept a new card until it
+    //! was shown (CardWindowManager::setActiveCardOffScreen).
+    property real loadingOffset: 0
+
     // this is the radius that should be applied to the corners of this window container:
     // the card view's, shrunk with the card as LunaSysMgr's did, so a card has
     // the same corners as the window it is a picture of
@@ -56,22 +64,6 @@ FocusScope {
     // Drag management
     Drag.active: false
     Drag.source: cardWrapperItem
-/*
-    CardWindowSplash {
-        id: splash
-        appIcon: wrappedWindow !== null ? wrappedWindow.customImageFilePath : ""
-        anchors.fill: parent;
-        state: "hidden"
-        z: 10
-    }
-*/
-    function windowVisibleChanged() {
-        if(wrappedWindow.exposed) {
-            splash.state = "hidden";
-            wrappedWindow.mappedChanged.disconnect(windowVisibleChanged);
-        }
-    }
-
     // A simple container, to facilite the wrapping
     Item {
         id: childWrapper
@@ -85,9 +77,6 @@ FocusScope {
             childWrapper.children = [ window ];
 
             if( window ) {
-                if (window.mapped)
-                    splash.state = "hidden";
-
                 window.parent = childWrapper;
 
                 /* This resizes only the quick item which contains the child surface but
@@ -96,8 +85,6 @@ FocusScope {
 
                 /* Resize the real client window to have the right size */
                 window.changeSize(Qt.size(cardView.defaultWindowWidth, cardView.defaultWindowHeight));
-
-                window.exposedChanged.connect(windowVisibleChanged);
             }
         }
     }
@@ -154,7 +141,7 @@ FocusScope {
         id: dragMouseArea
         anchors.fill: cardWrapperItem
 
-        enabled: windowState === WindowState.Carded
+        enabled: cardWrapperItem.windowState === WindowState.Carded && !cardWrapperItem.loadingCard
         /*
         enabled: slidingCardDelegate.isCurrentItem &&
                  slidingCardDelegate.windowUserData && slidingCardDelegate.windowUserData.windowState === WindowState.Carded
@@ -251,7 +238,10 @@ FocusScope {
     function setWrappedWindow(window) {
         childWrapper.setWrappedChild(window);
         if( window ) {
-            window.userData = this
+            if( window.loadingCard )
+                window.setUserData(cardWrapperItem); // see LoadingCardWindow
+            else
+                window.userData = this
             // The property was read before there was a userData to set.
             if (fullScreenProperty === "true")
                 cardView.setFullScreenMode(window, true);

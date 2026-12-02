@@ -80,7 +80,10 @@ Item {
         maximizedCardTopMargin: cardViewItem.maximizedCardTopMargin
         isCardedViewActive: cardViewItem.state === "cardList"
 
+        loadingCardShown: cardLoading.loadingCard !== null
+
         onCardRemove: (window) => { cardViewItem.removeCard(window); }
+        onLoadingCardReplaced: (loadingCard, window) => cardLoading.replaced(loadingCard, window)
         onCardSelect: (window) => {
             setCurrentCard(window);
             setCurrentCardState(cardViewItem.__openState(window));
@@ -93,6 +96,65 @@ Item {
 
     function currentActiveWindow() {
         return cardGroupListViewInstance.currentActiveWindow();
+    }
+
+    // The card an application launched from the shell loads into.
+    CardLoading {
+        id: cardLoading
+        appLifeEvents: cardViewItem.appLifeEvents
+        compositorInstance: cardViewItem.compositorInstance
+        windowManagerInstance: cardViewItem.windowManagerInstance
+        gestureArea: cardViewItem.gestureAreaInstance
+        cardView: cardViewItem
+    }
+
+    //! The shell launched appId (the launcher, the launch bar, a hardware key).
+    function expectLaunch(appId) {
+        cardLoading.expectLaunch(appId);
+    }
+
+    //! The application a loading card is shown or about to be shown for, or "".
+    readonly property string loadingAppId: cardLoading.loadingAppId
+
+    Component {
+        id: loadingCardComponent
+        LoadingCardWindow {}
+    }
+
+    //! Put a loading card for appId in the middle of the card view, below
+    //! the screen (CardLoading slides it in). Returns it.
+    function addLoadingCard(appId, splashBackground) {
+        if( state !== "cardList" )
+            windowManagerInstance.switchToCardView();
+
+        var loadingCard = loadingCardComponent.createObject(cardViewItem, { "appId": appId,
+                                                                           "splashBackground": splashBackground,
+                                                                           "visible": false });
+        var wrapper = Qt.createComponent("CardWindowWrapper.qml").createObject(cardViewItem, { "cardView": cardViewItem });
+        wrapper.setWrappedWindow(loadingCard);
+        loadingCard.visible = true;
+        wrapper.loadingOffset = 1;
+        cardGroupListViewInstance.addLoadingCard(loadingCard);
+        return loadingCard;
+    }
+
+    //! Take a loading card out of the stack and away.
+    function removeLoadingCard(loadingCard) {
+        cardGroupListViewInstance.removeLoadingCard(loadingCard);
+        __dropLoadingCard(loadingCard);
+    }
+
+    //! The wrapper of a loading card that is no longer in the stack, and the
+    //! card itself unless its splash is fading over the application's card.
+    function __dropLoadingCard(loadingCard) {
+        var wrapper = loadingCard.userData;
+        if( wrapper ) {
+            loadingCard.setUserData(null);
+            wrapper.setWrappedWindow(null);
+            wrapper.destroy();
+        }
+        if( !loadingCard.fading )
+            loadingCard.destroy();
     }
 
     function isCurrentCardActive() {
@@ -126,6 +188,10 @@ Item {
 
     function setCurrentCardState(windowState) {
         var lCurrentActiveWindow = cardViewItem.currentActiveWindow();
+
+        // A loading card stays in the stack until its window takes its place.
+        if( lCurrentActiveWindow && lCurrentActiveWindow.loadingCard )
+            return;
         if( !lCurrentActiveWindow ) {
             // no active window, force return to card view
             windowManagerInstance.switchToCardView();
@@ -202,6 +268,16 @@ Item {
             }
         }
 
+        return false;
+    }
+
+    //! Whether appId has a card, carded or not.
+    function hasCard(appId) {
+        for (var i = 0; i < cardsModel.count; i++) {
+            var window = cardsModel.get(i);
+            if (window && window.appId === appId)
+                return true;
+        }
         return false;
     }
 
@@ -386,6 +462,7 @@ Item {
                                                                                    "cardView": cardViewItem});
             // Bind the container with its app window
             windowWrapper.setWrappedWindow(window);
+            cardGroupListViewInstance.wrapperCount++;
         }
     }
 
@@ -440,13 +517,14 @@ Item {
     }
 
     function __publishWindowState(window, state) {
-        if (!window || typeof window.state === "undefined")
+        if (!window || window.loadingCard || typeof window.state === "undefined")
             return;
         if (window.state !== state)
             window.state = state;
     }
 
     function __setToMaximized(window) {
+        if( window.loadingCard ) return;
         __clearStage(window);
         // set the card as the active one
         __setCurrentActiveWindow(window);
@@ -460,6 +538,7 @@ Item {
             window.changeSize(Qt.size(cardViewItem.width, cardViewItem.height - maximizedCardTopMargin));
     }
     function __setToFullscreen(window) {
+        if( window.loadingCard ) return;
         __clearStage(window);
         // set the card as the active one
         __setCurrentActiveWindow(window);

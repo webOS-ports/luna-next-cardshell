@@ -59,6 +59,10 @@ Item {
 
     property ListModel appsModel: LunaSysAPI.ApplicationModel {}
 
+    //! Emitted for every application the launcher, launch bar or Just Type
+    //! starts, before the launch request goes out (CardLoading waits for it).
+    signal launchingApplication(string appId)
+
     property QtObject appLauncher: AppLauncher {
         id: appLauncher
         clientName: "com.webos.surfacemanager.cardshell"
@@ -259,6 +263,7 @@ Item {
     function launchApplication(id, params, successCB) {
         console.log("launching app " + id + " with params " + JSON.stringify(params));
         state = "launchbar";
+        launchingApplication(id);
         appLauncher.launch(id, params, successCB, handleLaunchAppError)
     }
 

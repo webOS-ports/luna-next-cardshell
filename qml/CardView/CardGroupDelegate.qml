@@ -62,14 +62,21 @@ Item {
                 // A binding: the card's wrapper is made when the surface is
                 // mapped, which can come after the card is in the model.
                 // window goes null with its window, and so does this.
-                property CardWindowWrapper windowUserData: (window && window.userData) || null
+                // A surface's userData is a plain property the card view puts
+                // on it, which tells no-one when it is set: wrapperCount is
+                // what does (a loading card's slot is handed the window before
+                // the window is wrapped; seen on brax3).
+                property CardWindowWrapper windowUserData: {
+                    cardGroupListViewInstance.wrapperCount;
+                    return (window && window.userData) || null;
+                }
 
                 scale: slidingCardDelegate.isCurrentItem ? 1.0 : 0.95
                 Behavior on scale { NumberAnimation { duration: 300 } }
 
                 interactive: isCurrentItem &&
                              !!windowUserData && !windowUserData.Drag.active &&
-                             isCarded
+                             isCarded && !windowUserData.loadingCard
 
                 onRequestDestruction: {
                     // remove window
