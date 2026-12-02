@@ -31,6 +31,10 @@ import QtQuick 2.0
  * Swiping up for the launcher, or into Just Type, does not go through this
  * area at all - those collapse it too, rather than leave the notifications
  * expanded under the launcher.
+ *
+ * So does a card opening, maximized or fullscreen, as LunaSysMgr closed the
+ * dashboard whenever a card was maximized (SystemUiController::
+ * setCardWindowMaximized, signalCloseDashboard), in webOS 2.2.4 and LunaCE.
  */
 MouseArea {
     id: dismissArea
@@ -39,6 +43,8 @@ MouseArea {
     property Item notificationArea: null
     // the Launcher, for fullLauncherVisible and justTypeLauncherActive
     property Item launcher: null
+    // the WindowManager, for a card opening
+    property Item windowManagerInstance: null
 
     // Item.visible reads as false while the Loader holding the area is hidden
     // (under the lock screen).
@@ -64,5 +70,11 @@ MouseArea {
             if (dismissArea.launcher.justTypeLauncherActive)
                 dismissArea.collapse();
         }
+    }
+
+    Connections {
+        target: dismissArea.windowManagerInstance
+        function onSwitchToMaximize(window) { dismissArea.collapse(); }
+        function onSwitchToFullscreen(window) { dismissArea.collapse(); }
     }
 }

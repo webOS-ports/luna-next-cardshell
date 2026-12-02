@@ -510,6 +510,7 @@ WindowManager {
         notificationArea: NotificationLayout.atTop ? statusBarInstance.notificationArea
                                                    : notificationAreaInstance.item
         launcher: launcherInstance
+        windowManagerInstance: windowManager
     }
 
     // While an alert is up, a press anywhere outside it closes it, as a tap
