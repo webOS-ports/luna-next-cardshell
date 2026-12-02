@@ -1,6 +1,8 @@
 import QtQuick 2.0
 import QtQml 2.15
 
+import "../AppTweaks"
+
 Item {
     id: swipeableRoot
     property Component cardComponent
@@ -68,9 +70,11 @@ Item {
             }
         }
 
-        // Smooth movement when resetting card position
+        // Back into its place when it is not thrown away: 200 ms, easing
+        // out, as LunaSysMgr slid it back (slideAllGroups, the same in webOS
+        // 2.2.4 and LunaCE).
         Behavior on contentY {
-            SmoothedAnimation { duration: 100 }
+            NumberAnimation { duration: AppTweaks.disableAnimations ? 0 : 200; easing.type: Easing.OutCubic }
         }
         // When nothing special is happening, always have the card centered
         Binding {
@@ -89,19 +93,22 @@ Item {
         }
         onHeightChanged: Qt.callLater(resetCardPosition)
 
-        // handling of card swipe-out, either by drag or by flick
-        SmoothedAnimation {
+        // handling of card swipe-out, either by drag or by flick: off the
+        // screen the way it was thrown, in 300 ms easing out, as LunaSysMgr
+        // threw a card away (cardDeleteDuration, OutCubic).
+        NumberAnimation {
             id: swipeoutCard
             target: flickableArea
             property: "contentY"
-            duration: 200
-            to: swipeableRoot.height
+            duration: AppTweaks.disableAnimations ? 0 : 300
+            easing.type: Easing.OutCubic
             onStopped: requestDestruction(); // delete card
 
             property bool triggered: false
 
             function swipeOut() {
                 triggered = true;
+                to = flickableArea.contentY < 0 ? -swipeableRoot.height : swipeableRoot.height;
                 start();
             }
         }
