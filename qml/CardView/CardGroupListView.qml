@@ -121,6 +121,7 @@ Item {
                 //listCardGroupsModel.setWindowInFront(window, index)
                 cardGroupListViewItem.cardSelect(window);
             }
+            onGroupSelect: internalListView.currentIndex = index
             onCardRemove: (window) => cardGroupListViewItem.throwAway(window)
             onCardDragStart: (window) => cardGroupListViewItem.startCardDrag(window)
             onCardDragStop: cardGroupListViewItem.endCardDrag()
