@@ -41,6 +41,8 @@ Item {
     property real fullscreenHeight
 
     property bool isCurrentCard
+    //! The card's shadow is drawn
+    property bool shadowShown: true
 
     property real cornerRadius: 20
     // LunaSysMgr opened a card in 300 ms OutQuart and put it back in the
@@ -205,7 +207,7 @@ Item {
         scale: tileScale
         // Only under the card it belongs to: not while the card is being
         // dragged elsewhere, nor before its window is there.
-        opacity: cardDelegateContainer.anchorWindowUserData ? 1 : 0
+        opacity: cardDelegateContainer.anchorWindowUserData && cardDelegateContainer.shadowShown ? 1 : 0
 
         border { left: 43; top: 43; right: 43; bottom: 43 }
         horizontalTileMode: BorderImage.Stretch

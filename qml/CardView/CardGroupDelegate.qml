@@ -106,6 +106,11 @@ Item {
                     fullscreenHeight: cardGroupListViewInstance.height
                     fullWidth: cardGroupListViewInstance.width
 
+                    // No shadows under the launcher, as LunaSysMgr turned
+                    // them off while it was up (slotLauncherVisible), in
+                    // webOS 2.2.4 and LunaCE.
+                    shadowShown: !cardGroupListViewInstance.launcherShown
+
                     Connections {
                         target: windowUserData
                         function onClicked() {

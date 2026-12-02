@@ -14,6 +14,9 @@ import "../qml/WindowStateStub.js" as WindowState
  * (GapBetweenCardGroups), in Pre3 and TouchPad pixels, which are gu(1)/10.
  * It was gu(2), between the groups before the side ones are scaled down.
  *
+ * No card shadows while the launcher is up, as LunaSysMgr turned them off
+ * (slotLauncherVisible), in 2.2.4 and LunaCE.
+ *
  * The card view is made in initTestCase, after the profile is set, because
  * Settings.tabletUi is read once.
  */
@@ -118,11 +121,29 @@ TestCase {
                  "right": w.mapToItem(cardView, w.width, w.height / 2).x };
     }
 
+    function shadowOf(window) {
+        var slot = window.userData.parent;
+        verify(slot && slot.objectName === "cardSlot", window.appId + " is not in its slot");
+        return findChild(slot.parent, "cardShadow");
+    }
+
     function test_the_gap_between_groups() {
         var w = cardsShown(["a", "b", "c"], 1);
         var expected = gap * Units.gu(1) / 10;
         var a = edges(w[0]), b = edges(w[1]), c = edges(w[2]);
         fuzzyCompare(b.left - a.right, expected, 0.5);
         fuzzyCompare(c.left - b.right, expected, 0.5);
+    }
+
+    function test_no_shadows_while_the_launcher_is_up() {
+        var w = cardsShown(["a", "b"], 1);
+        for (var i = 0; i < w.length; ++i)
+            compare(shadowOf(w[i]).opacity, 1, w[i].appId + "'s shadow");
+        cardView.launcherShown = true;
+        for (i = 0; i < w.length; ++i)
+            compare(shadowOf(w[i]).opacity, 0, w[i].appId + "'s shadow under the launcher");
+        cardView.launcherShown = false;
+        for (i = 0; i < w.length; ++i)
+            compare(shadowOf(w[i]).opacity, 1, w[i].appId + "'s shadow after the launcher");
     }
 }

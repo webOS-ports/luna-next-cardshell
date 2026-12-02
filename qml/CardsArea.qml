@@ -376,6 +376,7 @@ WindowManager {
         gestureAreaInstance: gestureAreaInstance
         windowManagerInstance: windowManager
         appLifeEvents: LS.applicationManager
+        launcherShown: launcherInstance.fullLauncherVisible
 
         maximizedCardTopMargin: cardViewInstance.state === "fullscreenCard" ? 0 : statusBarInstance.y + statusBarInstance.height
 

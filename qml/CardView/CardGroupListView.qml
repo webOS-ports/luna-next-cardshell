@@ -47,6 +47,8 @@ Item {
     //! Goes up whenever a window gets or loses its wrapper (CardView), which
     //! its surface does not announce.
     property int wrapperCount: 0
+    //! The launcher is up over the card view: the cards drop their shadows
+    property bool launcherShown: false
     //! A group beside the middle one is drawn a little smaller
     readonly property real sideGroupScale: 0.95
     //! The gap between the cards of two groups as they are drawn: 10 px on
