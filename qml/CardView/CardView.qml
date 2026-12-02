@@ -38,6 +38,14 @@ Item {
     //! to. It goes back to null by itself when the window is destroyed.
     property Item stageWindow: null
 
+    //! The card left open under the launcher, or null. The launcher opened
+    //! over an open card (its key, Just Type) and the card stayed maximized
+    //! behind it, without the keyboard; closing the launcher opens it again,
+    //! as LunaSysMgr did (OverlayWindowManager::slotLauncherOpened and
+    //! slotLauncherClosed, focusMaximizedCardWindow), in webOS 2.2.4 and
+    //! LunaCE. It went back to the card view.
+    property Item behindLauncher: null
+
     // The corner radius of a window at full size. LunaSysMgr clipped a card to
     // a rounded rect of 25 px in window pixels (CardWindow.cpp, on devices with
     // a grid unit of 10) and its screen corners were 24 px, so 2.5 grid units;
@@ -209,6 +217,8 @@ Item {
     }
 
     function setCurrentCardState(windowState) {
+        // Asked for a state: the card under the launcher is not put back
+        behindLauncher = null;
         var lCurrentActiveWindow = cardViewItem.currentActiveWindow();
 
         // A loading card stays in the stack until its window takes its place.
@@ -407,12 +417,28 @@ Item {
         }
         function onSwitchToCardView() {
             gestureAreaConnections.target = gestureAreaInstance
+            // The launcher closed over an open card: it is opened again, once
+            // everyone else has heard of the card view.
+            var open = cardViewItem.behindLauncher;
+            cardViewItem.behindLauncher = null;
+            if( open && cardViewItem.__isStillOpen(open) ) {
+                Qt.callLater(cardViewItem.__reopenFromLauncher, open);
+                __showCardView();
+                return;
+            }
             cardViewItem.state = "cardList"
             __showCardView();
         }
         function onSwitchToLauncherView() {
             gestureAreaConnections.target = null
-            cardViewItem.state = "cardList"
+            // An open card stays open under the launcher, without the keyboard
+            if( cardViewItem.isCurrentCardActive() ) {
+                cardViewItem.behindLauncher = cardViewItem.currentActiveWindow();
+                cardViewItem.behindLauncher.userData.loseFocus();
+            }
+            else {
+                cardViewItem.state = "cardList"
+            }
             __showCardView();
         }
         function onSwitchToLockscreen() {
@@ -601,6 +627,24 @@ Item {
         __publishWindowState(window, Qt.WindowMinimized);
         if (stageWindow === window)
             stageWindow = null;
+    }
+
+    function __isStillOpen(window) {
+        return !!window && window === currentActiveWindow() && !!window.userData &&
+               window.userData.windowState !== WindowState.Carded;
+    }
+    function __reopenFromLauncher(window) {
+        // Nothing else happened to it in the meantime
+        if( behindLauncher || !__isStillOpen(window) )
+            return;
+        if( window.userData.windowState === WindowState.Fullscreen ) {
+            windowManagerInstance.switchToFullscreen(window);
+            __setToFullscreen(window);
+        }
+        else {
+            windowManagerInstance.switchToMaximize(window);
+            __setToMaximized(window);
+        }
     }
 
     // The state a card opens in: maximized, or fullscreen if its app asked.

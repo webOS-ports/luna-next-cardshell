@@ -387,17 +387,12 @@ WindowManager {
         anchors.left: parent.left
         anchors.right: parent.right
 
-        onStateChanged: {
-            if( cardViewInstance.state === "cardList" ) {
-                cardViewInstance.z = 0;   // cardlist under all the rest
-            }
-            else if( cardViewInstance.state === "maximizedCard" ) {
-                cardViewInstance.z = 2;   // active card over justtype and launcher, under dashboard and statusbar
-            }
-            else {
-                cardViewInstance.z = 3;   // active card over everything
-            }
-        }
+        // The card list under all the rest; an open card over Just Type and
+        // the launcher, under the dashboard and the status bar, or over
+        // everything when fullscreen - but under the launcher while that is
+        // open over it (CardView.behindLauncher).
+        z: cardViewInstance.state === "cardList" || launcherInstance.launcherActive ? 0
+         : cardViewInstance.state === "maximizedCard" ? 2 : 3
     }
 
     //! A hardware key launched appId; the launcher reports its own launches.
