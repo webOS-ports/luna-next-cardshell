@@ -1,5 +1,6 @@
 import QtQuick 2.0
 import QtTest 1.0
+import LunaNext.Common 0.1
 import WebOSCoreCompositor 1.0
 
 import "../qml/CardView"
@@ -239,6 +240,62 @@ TestCase {
     function centreOf(window) {
         var w = window.userData;
         return w.mapToItem(cardView, w.width / 2, w.height / 2);
+    }
+
+    // Pre3 pixels in this screen's, as CardWindowDelegate scales the shadow
+    readonly property real k: Units.gu(1) / 10
+
+    //! A flick up by `dy` Pre3 px at `speed` Pre3 px/s, in 8 moves: the
+    //! events' clock is moved on by their delays, so the speed is exact.
+    function flickUp(p, dy, speed) {
+        var step = dy * k / 8, ms = Math.round(1000 * dy / speed / 8);
+        mousePress(cardView, p.x, p.y);
+        for (var i = 1; i <= 8; ++i)
+            mouseMove(cardView, p.x, p.y - step * i, ms);
+        mouseRelease(cardView, p.x, p.y - dy * k, Qt.LeftButton, Qt.NoModifier, 1);
+    }
+
+    function thrown(window) {
+        wait(800);
+        return slowCompositor.closeRequests.indexOf(window) >= 0;
+    }
+
+    // LunaSysMgr threw a card away on an upward flick that had come more
+    // than 50 px, faster than 500 px/s and than 55000/distance px/s
+    // (handleFlickGestureMinimized: cmn #50, cmn #500, movw #55000), in
+    // webOS 2.2.4 and LunaCE alike; a flick faster than 1000 px/s threw it
+    // however short, and a slower one never did.
+    function test_a_short_quick_flick_does_not_throw_a_card() {
+        var w = openCards(["a"]);
+        // fast enough that only the 50 px stops it
+        flickUp(centreOf(w["a"]), 45, 4000);
+        verify(!thrown(w["a"]), "a 45 px flick threw the card");
+    }
+
+    function test_a_long_slow_flick_does_not_throw_a_card() {
+        var w = openCards(["a"]);
+        // long enough that only the 500 px/s stops it
+        flickUp(centreOf(w["a"]), 200, 420);
+        verify(!thrown(w["a"]), "a 200 px flick at 420 px/s threw the card");
+    }
+
+    function test_a_longer_flick_throws_a_card_at_600_px_s() {
+        var w = openCards(["a"]);
+        flickUp(centreOf(w["a"]), 150, 600);
+        verify(thrown(w["a"]), "a 150 px flick at 600 px/s did not throw the card");
+    }
+
+    function test_a_flick_too_slow_for_its_length_does_not_throw_a_card() {
+        var w = openCards(["a"]);
+        // 55000/70 is 786 px/s
+        flickUp(centreOf(w["a"]), 70, 650);
+        verify(!thrown(w["a"]), "a 70 px flick at 650 px/s threw the card");
+    }
+
+    function test_a_flick_fast_enough_for_its_length_throws_a_card() {
+        var w = openCards(["a"]);
+        flickUp(centreOf(w["a"]), 70, 1000);
+        verify(thrown(w["a"]), "a 70 px flick at 1000 px/s did not throw the card");
     }
 
     function test_a_card_thrown_up_leaves_in_300_ms() {
