@@ -328,6 +328,51 @@ TestCase {
         checkSettled();
     }
 
+    // LunaSysMgr slid a card let go of back into its place, 300 ms easing
+    // out (handleMouseReleaseReorder, slideAllGroups at cardSlideDuration,
+    // OutQuart), in webOS 2.2.4 and LunaCE alike. It jumped there.
+    function test_a_card_let_go_slides_back_into_its_place() {
+        var w = openCards(["a", "b"]);
+        var card = w["b"].userData;
+        var from = cardCentre(1, 0);
+        var home = card.mapToItem(cardView, 0, 0).y;
+        holdAt(from);
+        dragTo(from, Qt.point(from.x, from.y - 150));
+        var away = card.mapToItem(cardView, 0, 0).y;
+        verify(away < home - 100, "the card did not follow the finger up");
+        mouseRelease(cardView, from.x, from.y - 150);
+
+        var t0 = Date.now(), samples = [], arrived = -1, shadowOff = 0;
+        while (Date.now() - t0 < 1500) {
+            var y = card.mapToItem(cardView, 0, 0).y;
+            // its shadow with it, not waiting in its place
+            var shadow = card.parent && card.parent.objectName === "cardSlot"
+                       ? findChild(card.parent.parent, "cardShadow") : null;
+            if (shadow) {
+                var c = shadow.mapToItem(cardView, shadow.width / 2, shadow.height / 2).y;
+                var off = Math.abs(c - card.mapToItem(cardView, 0, card.height / 2).y);
+                shadowOff = Math.max(shadowOff, off);
+            }
+            samples.push({ t: Date.now() - t0, p: (y - away) / (home - away) });
+            if (Math.abs(y - home) < 0.5) { arrived = Date.now() - t0; break; }
+            wait(5);
+        }
+        var trace = samples.map(function(s) { return s.t + ":" + s.p.toFixed(2); }).join(" ");
+        verify(arrived >= 0, "never back in its place: " + trace);
+        verify(shadowOff < 20, "the shadow was " + shadowOff.toFixed(0) + " px from the card");
+        // Within half a pixel, which OutQuart is about 85 % of the way in
+        verify(arrived > 180, "back after " + arrived + " ms, a jump: " + trace);
+        verify(arrived < 600, "back after " + arrived + " ms: " + trace);
+        // easing out: well ahead of a straight line early on, timed from
+        // the frame it first moved in (it starts on a frame)
+        var moved = samples.filter(function(s) { return s.p > 0.005; });
+        verify(moved.length > 0, "it never moved: " + trace);
+        var begin = moved[0].t, took = arrived - begin;
+        var early = moved.filter(function(s) { return s.t - begin <= took / 3; });
+        verify(early.every(function(s) { return s.p > (s.t - begin) / took + 0.1; }), "it did not ease out: " + trace);
+        checkSettled();
+    }
+
     function test_closing_the_dragged_card_ends_the_drag() {
         var w = openCards(["a", "b", "c"]);
         var from = cardCentre(2, 0);

@@ -64,10 +64,38 @@ Item {
 
     onAnchorWindowUserDataChanged: {
         if( anchorWindowUserData ) {
+            // Let go of after a drag, it is still where the finger left it:
+            // it slides back from there, 300 ms easing out, with its shadow,
+            // as LunaSysMgr slid it (handleMouseReleaseReorder, then
+            // slideAllGroups at cardSlideDuration, OutQuart), in webOS 2.2.4
+            // and LunaCE. It jumped.
+            var dragged = !!windowUserData.parent && windowUserData.parent !== cardWindowWrapper;
+            var from = dragged ? windowUserData.mapToItem(cardDelegateContainer, 0, 0) : null;
+
             windowUserData.parent = cardWindowWrapper;
             windowUserData.anchors.fill = cardWindowWrapper;
             windowUserData.visible = true;
+
+            if( from && !AppTweaks.disableAnimations ) {
+                dropSlide.stop();
+                letGoAt.x = from.x;
+                letGoAt.y = from.y;
+                dropSlide.start();
+            }
         }
+    }
+
+    // On the shadow and the slot rather than on this item, whose transform
+    // is the loading card's (CardLoading).
+    QtObject {
+        id: letGoAt
+        property real x: 0
+        property real y: 0
+    }
+    ParallelAnimation {
+        id: dropSlide
+        NumberAnimation { target: letGoAt; property: "x"; to: 0; duration: 300; easing.type: Easing.OutQuart }
+        NumberAnimation { target: letGoAt; property: "y"; to: 0; duration: 300; easing.type: Easing.OutQuart }
     }
 
     Connections {
@@ -153,6 +181,7 @@ Item {
 
     BorderImage {
         id: cardShadow
+        transform: Translate { x: letGoAt.x; y: letGoAt.y }
         objectName: "cardShadow"
         source: Qt.resolvedUrl("../images/card-shadow-tile.png");
 
@@ -179,6 +208,7 @@ Item {
     Item {
         id: cardWindowWrapper
         objectName: "cardSlot"
+        transform: Translate { x: letGoAt.x; y: letGoAt.y }
 
         anchors.fill: parent
 
