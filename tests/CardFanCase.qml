@@ -109,7 +109,7 @@ TestCase {
     readonly property var groups: list ? list.cardGroupModel : null
 
     function init() {
-        failOnWarning(/TypeError|ReferenceError|Unable to assign|Binding loop/);
+        failOnWarning(/TypeError|ReferenceError|Unable to assign|Binding loop|is not declared/);
     }
 
     //! n cards in one group, the active-th the group's current card, in the
@@ -212,6 +212,22 @@ TestCase {
     }
 
     // A pinched spread is the step, wider or closer than the device's own
+    // Two fingers going apart on a group spread it, through the view's own
+    // PinchArea, its handler given the pinch as a declared parameter
+    // (injected, it warned on every pinch).
+    function test_two_fingers_spread_a_group() {
+        oneGroup(3, 2);
+        var c = Qt.point(cardView.width / 2, cardView.height / 2);
+        var t = touchEvent(cardView);
+        t.press(0, cardView, c.x - 40, c.y).press(1, cardView, c.x + 40, c.y).commit();
+        for (var k = 1; k <= 10; ++k) {
+            t.move(0, cardView, c.x - 40 - k * 6, c.y).move(1, cardView, c.x + 40 + k * 6, c.y).commit();
+            wait(16);
+        }
+        t.release(0, cardView, c.x - 100, c.y).release(1, cardView, c.x + 100, c.y).commit();
+        verify(groups.get(0).spreadRatio > ownStep, "the pinch did not spread the group: " + groups.get(0).spreadRatio);
+    }
+
     function test_a_pinch_spreads_the_fan_wider() {
         var w = oneGroup(2, 1);
         var cardWidth = list.cardWindowWidth;

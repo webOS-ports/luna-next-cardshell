@@ -496,10 +496,10 @@ Item {
                     width: fullLauncher.cellWidth
                     height: fullLauncher.cellHeight
 
-                    onStartLaunchApplication: {
+                    onStartLaunchApplication: (appId, appParams) => {
                         if( !fullLauncher.isEditionActive ) fullLauncher.startLaunchApplication(appId, appParams);
                     }
-                    onRemoveAppLauncher:  {
+                    onRemoveAppLauncher: (appId) => {
                         if( fullLauncher.isEditionActive ) fullLauncher.removeApplication(appId);
                     }
                 }

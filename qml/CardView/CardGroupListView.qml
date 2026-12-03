@@ -348,7 +348,7 @@ Item {
             }
         }
         onPinchFinished: _pinching = false
-        onPinchUpdated: {
+        onPinchUpdated: (pinch) => {
             var newRatio = _initialRatio*pinch.scale;
             if(_isCardAloneInGroup) {
                 // pinch to zoom
