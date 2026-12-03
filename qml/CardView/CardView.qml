@@ -80,7 +80,10 @@ Item {
         maximizedCardTopMargin: cardViewItem.maximizedCardTopMargin
         isCardedViewActive: cardViewItem.state === "cardList"
 
+        loadingCardShown: cardLoading.loadingCard !== null && !cardLoading.minimized
+
         onCardRemove: (window) => { cardViewItem.removeCard(window); }
+        onLoadingCardReplaced: (loadingCard, window) => cardLoading.replaced(loadingCard, window)
         onCardSelect: (window) => {
             setCurrentCard(window);
             setCurrentCardState(cardViewItem.__openState(window));
@@ -93,6 +96,84 @@ Item {
 
     function currentActiveWindow() {
         return cardGroupListViewInstance.currentActiveWindow();
+    }
+
+    // The card an application launched from the shell loads into.
+    CardLoading {
+        id: cardLoading
+        appLifeEvents: cardViewItem.appLifeEvents
+        compositorInstance: cardViewItem.compositorInstance
+        windowManagerInstance: cardViewItem.windowManagerInstance
+        gestureArea: cardViewItem.gestureAreaInstance
+        cardView: cardViewItem
+    }
+
+    //! The shell launched appId (the launcher, the launch bar, a hardware key).
+    function expectLaunch(appId) {
+        cardLoading.expectLaunch(appId);
+    }
+
+    //! The application a loading card is shown or about to be shown for, or "".
+    readonly property string loadingAppId: cardLoading.loadingAppId
+
+    Component {
+        id: loadingCardComponent
+        LoadingCardWindow {}
+    }
+
+    //! Put a loading card for appId in the middle of the card view, below
+    //! the screen (CardLoading slides it in). Returns it.
+    function addLoadingCard(appId, splashBackground) {
+        if( state !== "cardList" )
+            windowManagerInstance.switchToCardView();
+
+        var loadingCard = loadingCardComponent.createObject(cardViewItem, { "appId": appId,
+                                                                           "splashBackground": splashBackground,
+                                                                           "visible": false });
+        var wrapper = Qt.createComponent("CardWindowWrapper.qml").createObject(cardViewItem, { "cardView": cardViewItem });
+        wrapper.setWrappedWindow(loadingCard);
+        loadingCard.visible = true;
+        wrapper.loadingOffset = 1;
+        cardGroupListViewInstance.addLoadingCard(loadingCard);
+        return loadingCard;
+    }
+
+    // While an application loads, a press anywhere on the card view
+    // minimizes it, as on LunaSysMgr (PreparingState and LoadingState::
+    // mousePressEvent): its card stays in the stack, and the press goes no
+    // further.
+    MouseArea {
+        objectName: "loadingPressArea"
+        anchors.fill: cardGroupListViewInstance
+        z: 1
+        enabled: cardLoading.loadingAppId.length > 0 && !cardLoading.minimized &&
+                 cardViewItem.state === "cardList"
+        onPressed: cardLoading.minimize()
+    }
+
+    //! A loading card was minimized: its window, taking its place, stays a
+    //! card there instead of being opened.
+    function keepCarded(window) {
+        cardGroupListViewInstance.keepCarded = window;
+    }
+
+    //! Take a loading card out of the stack and away.
+    function removeLoadingCard(loadingCard) {
+        cardGroupListViewInstance.removeLoadingCard(loadingCard);
+        __dropLoadingCard(loadingCard);
+    }
+
+    //! The wrapper of a loading card that is no longer in the stack, and the
+    //! card itself unless its splash is fading over the application's card.
+    function __dropLoadingCard(loadingCard) {
+        var wrapper = loadingCard.userData;
+        if( wrapper ) {
+            loadingCard.setUserData(null);
+            wrapper.setWrappedWindow(null);
+            wrapper.destroy();
+        }
+        if( !loadingCard.fading )
+            loadingCard.destroy();
     }
 
     function isCurrentCardActive() {
@@ -126,6 +207,14 @@ Item {
 
     function setCurrentCardState(windowState) {
         var lCurrentActiveWindow = cardViewItem.currentActiveWindow();
+
+        // A loading card stays in the stack until its window takes its place.
+        // A minimized one opened again has its window opened when it comes.
+        if( lCurrentActiveWindow && lCurrentActiveWindow.loadingCard ) {
+            if( windowState !== WindowState.Carded )
+                cardLoading.resume();
+            return;
+        }
         if( !lCurrentActiveWindow ) {
             // no active window, force return to card view
             windowManagerInstance.switchToCardView();
@@ -202,6 +291,16 @@ Item {
             }
         }
 
+        return false;
+    }
+
+    //! Whether appId has a card, carded or not.
+    function hasCard(appId) {
+        for (var i = 0; i < cardsModel.count; i++) {
+            var window = cardsModel.get(i);
+            if (window && window.appId === appId)
+                return true;
+        }
         return false;
     }
 
@@ -330,6 +429,12 @@ Item {
         target: gestureAreaInstance
         function onTapGesture() {
             if( 0 === windowManagerInstance.nbRegisteredTapActionsBeforeTap ) {
+                // An application loading is minimized, and one minimized is
+                // opened again, as LunaSysMgr's Home key did.
+                if( cardLoading.loadingAppId.length > 0 && !cardLoading.minimized ) {
+                    cardLoading.minimize();
+                    return;
+                }
                 if( cardViewItem.isCurrentCardActive() ) {
                     cardViewItem.setCurrentCardState(WindowState.Carded);
                 }
@@ -395,6 +500,7 @@ Item {
                                                                                    "cardView": cardViewItem});
             // Bind the container with its app window
             windowWrapper.setWrappedWindow(window);
+            cardGroupListViewInstance.wrapperCount++;
         }
     }
 
@@ -449,13 +555,14 @@ Item {
     }
 
     function __publishWindowState(window, state) {
-        if (!window || typeof window.state === "undefined")
+        if (!window || window.loadingCard || typeof window.state === "undefined")
             return;
         if (window.state !== state)
             window.state = state;
     }
 
     function __setToMaximized(window) {
+        if( window.loadingCard ) return;
         __clearStage(window);
         // set the card as the active one
         __setCurrentActiveWindow(window);
@@ -469,6 +576,7 @@ Item {
             window.changeSize(Qt.size(cardViewItem.width, cardViewItem.height - maximizedCardTopMargin));
     }
     function __setToFullscreen(window) {
+        if( window.loadingCard ) return;
         __clearStage(window);
         // set the card as the active one
         __setCurrentActiveWindow(window);

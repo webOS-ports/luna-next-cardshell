@@ -178,6 +178,13 @@ Item {
 
     Behavior on scale  { NumberAnimation { duration: 100 } }
 
+    // A card on its way into the stack from below the screen (CardLoading).
+    transform: Translate {
+        y: cardDelegateContainer.windowUserData
+           ? cardDelegateContainer.windowUserData.loadingOffset * (cardDelegateContainer.fullscreenHeight - cardDelegateContainer.cardY)
+           : 0
+    }
+
 
     BorderImage {
         id: cardShadow

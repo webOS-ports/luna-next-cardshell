@@ -281,6 +281,7 @@ Rectangle {
                          AppTweaks.hardwareKeyActionsTweakValue : ""
 
         onLauncherToggleRequested: cardsArea.toggleLauncher()
+        onAppLaunchRequested: (appId) => cardsArea.expectLaunch(appId)
     }
 
     KeyboardService {

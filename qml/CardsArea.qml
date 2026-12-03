@@ -399,6 +399,12 @@ WindowManager {
         }
     }
 
+    //! A hardware key launched appId; the launcher reports its own launches.
+    //! The card view puts a card in the stack for it while it starts.
+    function expectLaunch(appId) {
+        cardViewInstance.expectLaunch(appId);
+    }
+
     Launcher {
         id: launcherInstance
 
@@ -419,6 +425,8 @@ WindowManager {
         visible: !lockScreen.visible
 
         z: 1 // on top of cardview when no card is active
+
+        onLaunchingApplication: (appId) => cardViewInstance.expectLaunch(appId)
     }
 
     Loader {

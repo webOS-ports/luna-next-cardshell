@@ -41,12 +41,22 @@ Item {
     property real cardWindowHeight: height*cardScale
 
     property bool interactiveList: true
+    //! A card is loading: LunaSysMgr took every press on the card view then
+    //! and did nothing with it (PreparingState, LoadingState).
+    property bool loadingCardShown: false
+    //! Goes up whenever a window gets or loses its wrapper (CardView), which
+    //! its surface does not announce.
+    property int wrapperCount: 0
     property bool isCardedViewActive: false
 
     signal cardRemove(Item window);
     signal cardSelect(Item window);
     signal cardDragStart(Item window);
     signal currentCardChanged();
+    signal loadingCardReplaced(Item loadingCard, Item window);
+    //! The window that took the place of a minimized loading card: it is
+    //! not brought forward.
+    property Item keepCarded: null
 
     focus: true
     Component.onCompleted: updateKeysForwardTo(false)
@@ -81,8 +91,13 @@ Item {
             onNewCardInserted: (group, index, newWindow) => {
                 // A new card ends any drag, as on LunaSysMgr, and comes forward
                 cardGroupListViewItem.cancelCardDrag();
+                if( newWindow === cardGroupListViewItem.keepCarded ) {
+                    cardGroupListViewItem.keepCarded = null;
+                    return;
+                }
                 internalListView.delayedCardSelect(newWindow);
             }
+            onLoadingCardReplaced: (loadingCard, window) => cardGroupListViewItem.loadingCardReplaced(loadingCard, window)
             onCardRemoved: (window) => {
                 updateKeysForwardTo(false);
                 if( window === cardGroupListViewItem.draggedWindow )
@@ -190,7 +205,8 @@ Item {
             orientation: ListView.Horizontal
             smooth: !internalListView.moving
             focus: true
-            interactive: cardGroupListViewItem.interactiveList && !cardGroupListViewItem.draggedWindow
+            interactive: cardGroupListViewItem.interactiveList && !cardGroupListViewItem.draggedWindow &&
+                         !cardGroupListViewItem.loadingCardShown
             snapMode: ListView.SnapOneItem
 
             // On a phone, a tap on empty space beside the middle group moves
@@ -545,6 +561,23 @@ Item {
             console.log("Card " + stillThere[j] + " was thrown away but did not close; putting it back");
             listCardGroupsModel.restoreWindow(stillThere[j]);
         }
+    }
+
+    //! The card of an application that is starting, in the middle of the
+    //! card view; the other groups slide aside for it, as on LunaSysMgr.
+    function addLoadingCard(loadingCard) {
+        cancelCardDrag();
+        var groupIndex = listCardGroupsModel.addLoadingCard(loadingCard);
+        internalListView.currentIndex = groupIndex;
+    }
+
+    //! Take a loading card out again; the group before it is the current one.
+    function removeLoadingCard(loadingCard) {
+        var pos = listCardGroupsModel.find(loadingCard);
+        if( !pos ) return;
+        listCardGroupsModel.removeWindow(loadingCard);
+        if( listCardGroupsModel.count > 0 )
+            internalListView.currentIndex = Math.max(0, Math.min(pos.group - 1, listCardGroupsModel.count - 1));
     }
 
     function currentActiveWindow() {

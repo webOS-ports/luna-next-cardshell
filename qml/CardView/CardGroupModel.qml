@@ -17,6 +17,8 @@ ListModel {
 
     signal newCardInserted(int group, int index, Item newWindow)
     signal cardRemoved(Item window)
+    //! The application's window took the place of its loading card.
+    signal loadingCardReplaced(Item loadingCard, Item window)
 
     //! The group the card view has in the middle, if any: a new card's group
     //! goes right after it, as LunaSysMgr's did (CardWindowManager::
@@ -78,6 +80,26 @@ ListModel {
     function addWindow(newWindow) {
         if( !newWindow || find(newWindow) ) return;
 
+        // The application's first window goes where its loading card is,
+        // as on LunaSysMgr, where the two were the same card.
+        //
+        // In a new group of its own, made as any new card's is, and not into
+        // the loading card's: a window is listed before the card view has
+        // wrapped it (CardView.__handleWindowAdded, on surfaceMapped), and
+        // userData is no notifying property of a surface, so a card delegate
+        // made at once never sees the wrapper - the window is opened with
+        // no card on the screen (seen on brax3). The list makes a new group's
+        // delegate later, when the wrapper is there.
+        var loading = __loadingCardFor(newWindow);
+        if( loading ) {
+            var loadingCard = get(loading.group).windowList.get(loading.card).window;
+            createNewGroup(newWindow, loading.group);
+            __takeWindow({ "group": loading.group + 1, "card": loading.card });
+            loadingCardReplaced(loadingCard, newWindow);
+            newCardInserted(loading.group, 0, newWindow);
+            return;
+        }
+
         var groupIndex = -1;
         // A child window joins its parent's group, on top of it.
         if( newWindow.parentWinId ) {
@@ -105,6 +127,32 @@ ListModel {
         }
 
         newCardInserted(groupIndex, cardIndex, newWindow);
+    }
+
+    //! Put the card of an application that is still starting where its
+    //! window will go: a group of its own after the one in the middle, as
+    //! LunaSysMgr's prepareAddWindowSibling. Returns the group's index.
+    function addLoadingCard(loadingCard) {
+        var groupIndex = (activeGroupIndex >= 0 && activeGroupIndex < count) ? activeGroupIndex + 1 : count;
+        createNewGroup(loadingCard, groupIndex);
+        return groupIndex;
+    }
+
+    //! { group, card } of the loading card newWindow replaces, or null: the
+    //! one of its application, or - a window's appId can arrive after the
+    //! window - any, for a top-level window that has none yet.
+    function __loadingCardFor(newWindow) {
+        if( newWindow.loadingCard ) return null;
+        for( var g = 0; g < count; ++g ) {
+            var windowList = get(g).windowList;
+            for( var c = 0; c < windowList.count; ++c ) {
+                var window = windowList.get(c).window;
+                if( window && window.loadingCard &&
+                    (window.appId === newWindow.appId || (!newWindow.appId && !newWindow.parentWinId)) )
+                    return { "group": g, "card": c };
+            }
+        }
+        return null;
     }
 
     //! Put a window that is in no group back, in a group of its own, without
