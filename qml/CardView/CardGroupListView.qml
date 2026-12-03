@@ -47,6 +47,15 @@ Item {
     //! Goes up whenever a window gets or loses its wrapper (CardView), which
     //! its surface does not announce.
     property int wrapperCount: 0
+    //! The launcher is up over the card view: the cards drop their shadows
+    property bool launcherShown: false
+    //! A group beside the middle one is drawn a little smaller
+    readonly property real sideGroupScale: 0.95
+    //! The gap between the cards of two groups as they are drawn: 10 px on
+    //! webOS 2.2.4 (hard-coded in layoutGroups and slideAllGroups), 30 on
+    //! LunaCE's TouchPad (GapBetweenCardGroups), in Pre3 and TouchPad pixels,
+    //! scaled as the cards' shadows are. It was gu(2).
+    readonly property real groupGap: (Settings.tabletUi ? 30 : 10) * Units.gu(1) / 10
     property bool isCardedViewActive: false
 
     signal cardRemove(Item window);
@@ -110,6 +119,7 @@ Item {
             cardGroupListViewInstance: cardGroupListViewItem
             cardGroupModel: listCardGroupsModel
             groupModel: windowList
+            activeCardIndex: model.currentCardInGroup
             cardSpread: {
                 // Not ListView.isCurrentItem: read in here, while a removed
                 // group's delegate is laid out on its way out, it re-ran this
@@ -201,7 +211,10 @@ Item {
             flickDeceleration: 0
 
             model: groupsDataModel
-            spacing: Units.gu(2)
+            // LunaSysMgr measured the gap between the cards as drawn; a group
+            // beside the middle one is scaled down about its centre, so its
+            // edge is in by that much of a card.
+            spacing: groupGap - (1 - sideGroupScale) / 2 * cardWindowWidth
             orientation: ListView.Horizontal
             smooth: !internalListView.moving
             focus: true
@@ -217,19 +230,30 @@ Item {
             // groupSelect for a side group's), and the middle group's column
             // is the middle card's to swipe, so a tap there does nothing, as
             // it did on 2.2.4.
+            //
+            // Held there, on a phone or a tablet, it moves one group that way
+            // too, after the hold time cards have (CardWindowWrapper), as on
+            // webOS 2.2.4 and LunaCE (handleTapAndHoldGestureMinimized: a
+            // hold not on a card of the middle group).
             TapHandler {
                 id: besideGroupTap
-                enabled: !Settings.tabletUi && internalListView.interactive
+                objectName: "besideGroupTap"
+                enabled: internalListView.interactive
                 gesturePolicy: TapHandler.DragThreshold
-                onTapped: (eventPoint) => {
+                longPressThreshold: Settings.tabletUi ? 0.7 : 0.5
+                // Declared in a ListView, it is the content item's: the point
+                // and the group's x are both in its coordinates.
+                function sideOf(x) {
                     var group = internalListView.currentItem;
-                    if( !group ) return;
-                    // Declared in a ListView, it is the content item's:
-                    // the point and the group's x are both in its coordinates.
-                    var step = eventPoint.position.x < group.x + group.width / 2 ? -1 : 1;
-                    var to = internalListView.currentIndex + step;
-                    if( to >= 0 && to < internalListView.count )
-                        internalListView.currentIndex = to;
+                    return x < group.x + group.width / 2 ? -1 : 1;
+                }
+                onTapped: (eventPoint) => {
+                    if( !Settings.tabletUi && internalListView.currentItem )
+                        cardGroupListViewItem.stepGroup(sideOf(eventPoint.position.x));
+                }
+                onLongPressed: {
+                    if( internalListView.currentItem )
+                        cardGroupListViewItem.stepGroup(sideOf(point.position.x));
                 }
             }
 
@@ -391,9 +415,28 @@ Item {
         property var __pendingDragPoint: null
     }
 
+    //! One group to the left (-1) or to the right (1), not past either end
+    function stepGroup(step) {
+        var to = internalListView.currentIndex + step;
+        if( to >= 0 && to < internalListView.count )
+            internalListView.currentIndex = to;
+    }
+
     function startCardDrag(window) {
         var wrapper = window ? window.userData : null;
         if( !wrapper ) return;
+
+        // A card held in a group beside the middle one is not lifted: the
+        // strip moves one group that way, as on webOS 2.2.4 and LunaCE
+        // (handleTapAndHoldGestureMinimized: a hold not on a card of the
+        // middle group).
+        var held = listCardGroupsModel.find(window);
+        if( held && held.group !== internalListView.currentIndex &&
+            isCardedViewActive && visible && !draggedWindow ) {
+            wrapper.cancelDrag();
+            stepGroup(held.group < internalListView.currentIndex ? -1 : 1);
+            return;
+        }
 
         var refusal = "";
         if( !enableDragnDrop )

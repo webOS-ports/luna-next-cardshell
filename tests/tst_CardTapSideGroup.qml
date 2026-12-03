@@ -14,6 +14,10 @@ import "../qml/WindowStateStub.js" as WindowState
  * group's column moves one group that way too, and one inside the column does
  * nothing (handleTapGestureMinimized: no hit, CardGroup::withinColumn).
  * LunaCE did nothing there; a tablet's is tst_CardTapBesideGroupTablet.
+ *
+ * Held there for the 500 ms a card is held to lift it, or held on a card of a
+ * group beside the middle one, it moves one group that way, and lifts no card,
+ * as on webOS 2.2.4 and LunaCE (handleTapAndHoldGestureMinimized).
  */
 TestCase {
     id: testCase
@@ -332,6 +336,80 @@ TestCase {
         }
         mouseRelease(cardView, 30, emptyY + 40);
         wait(500);
+        compare(list.listView.currentIndex, 1);
+    }
+
+    //! Hold the mouse down at p until the middle group is not `from` any
+    //! more, and say after how long, or -1 if it had not moved by `upTo` ms
+    function holdUntilMoved(p, from, upTo) {
+        mousePress(cardView, p.x, p.y);
+        var t0 = Date.now();
+        while (Date.now() - t0 < upTo) {
+            if (list.listView.currentIndex !== from)
+                return Date.now() - t0;
+            wait(5);
+        }
+        return -1;
+    }
+
+    function test_the_hold_time_beside_the_group() {
+        compare(findChild(list, "besideGroupTap").longPressThreshold, 0.5);
+    }
+
+    function test_a_hold_beside_the_middle_group_moves_one_group_that_way() {
+        openCards(["a", "b", "c"]);
+        centreGroup(1);
+        // before the finger is lifted: it is the hold, not a tap
+        var after = holdUntilMoved(Qt.point(30, emptyY), 1, 1500);
+        verify(after >= 350 && after <= 650, "moved after " + after + " ms");
+        compare(list.listView.currentIndex, 0);
+        mouseRelease(cardView, 30, emptyY);
+        wait(500);
+        compare(list.listView.currentIndex, 0, "the release moved it again");
+        waitForCards();
+        after = holdUntilMoved(Qt.point(cardView.width - 30, emptyY), 0, 1500);
+        verify(after >= 350 && after <= 650, "moved after " + after + " ms");
+        mouseRelease(cardView, cardView.width - 30, emptyY);
+        wait(500);
+        compare(list.listView.currentIndex, 1);
+        compare(cardView.state, "cardList");
+    }
+
+    function test_a_hold_beside_the_last_group_stays() {
+        openCards(["a", "b"]);
+        compare(list.listView.currentIndex, 1);
+        mousePress(cardView, cardView.width - 30, emptyY);
+        wait(900);
+        mouseRelease(cardView, cardView.width - 30, emptyY);
+        wait(300);
+        compare(list.listView.currentIndex, 1);
+    }
+
+    function test_a_card_held_in_a_side_group_moves_one_group_and_is_not_lifted() {
+        var w = openCards(["a", "b", "c"]);
+        compare(list.listView.currentIndex, 2);
+        var p = edgeOf(1, true, 15);
+        verify(p.x > 0 && p.x < cardView.width, "group b is off the screen at " + p.x);
+        var after = holdUntilMoved(p, 2, 1500);
+        verify(after >= 0, "a hold on a side card did not move the strip");
+        compare(list.listView.currentIndex, 1);
+        compare(list.draggedWindow, null);
+        verify(!w["b"].userData.Drag.active, "b was lifted");
+        wait(300);
+        mouseRelease(cardView, p.x, p.y);
+        wait(500);
+        compare(list.listView.currentIndex, 1, "the release moved it again");
+        compare(cardView.state, "cardList");
+        waitForCards();
+        checkSettled();
+        compare(layout(), "[a] | [b] | [c]");
+    }
+
+    function test_a_card_held_in_the_middle_group_still_lifts() {
+        var w = openCards(["a", "b"]);
+        var c = w["b"].userData;
+        holdAt(c.mapToItem(cardView, c.width / 2, c.height / 2));
+        compare(list.draggedWindow, w["b"]);
         compare(list.listView.currentIndex, 1);
     }
 }

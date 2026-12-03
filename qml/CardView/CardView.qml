@@ -30,6 +30,8 @@ Item {
     }
 
     property bool keepCurrentCardMaximized: false
+    //! The launcher is up over the card view
+    property bool launcherShown: false
 
     //! The card that holds the stage - maximized or fullscreen - or null while
     //! every card is carded. Unlike currentActiveWindow(), this can be bound
@@ -79,6 +81,7 @@ Item {
         anchors.fill: cardViewItem
         maximizedCardTopMargin: cardViewItem.maximizedCardTopMargin
         isCardedViewActive: cardViewItem.state === "cardList"
+        launcherShown: cardViewItem.launcherShown
 
         loadingCardShown: cardLoading.loadingCard !== null && !cardLoading.minimized
 
