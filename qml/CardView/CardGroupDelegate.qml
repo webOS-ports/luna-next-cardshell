@@ -12,9 +12,24 @@ Item {
     id: cardGroupDelegateItem
 
     height: cardGroupListViewInstance.height
-    // As wide as its cards as they are drawn, turned and all: LunaSysMgr
-    // kept the gap between the cards of two groups (m_leftWidth/m_rightWidth)
-    width: fan.width
+    // One card wide to the list, every group, the card the group is laid
+    // out around in its middle: the list keeps that card in the middle of
+    // the screen, with a range that never changes. Wide as the fan was, the
+    // range followed the middle group's width, took in the group beside it
+    // and made that one current, and back (a binding loop on
+    // currentGroupWidth). The cards reach past either side by reachLeft and
+    // reachRight, and the groups beside move out of their way by that much
+    // (groupShift), as LunaSysMgr kept the gap between the cards of two
+    // groups (m_leftWidth/m_rightWidth).
+    width: cardGroupListViewInstance.cardWindowWidth
+
+    //! How far this group is drawn off its place in the list, to make room
+    //! for the groups between it and the middle one (CardGroupListView.
+    //! groupShift), sliding with them as LunaSysMgr slid all the groups
+    //! (slideAllGroups, 300 ms OutQuart)
+    property real groupShift: 0
+    Behavior on groupShift { NumberAnimation { duration: AppTweaks.disableAnimations ? 0 : 300; easing.type: Easing.OutQuart } }
+    transform: Translate { x: cardGroupDelegateItem.groupShift }
 
     //! The pinch's spread, as a share of a card: widens the fan past its own
     //! step (CardGroupListView's PinchArea), LuneOS's own
@@ -58,7 +73,7 @@ Item {
     // Worked out after the change that asks for it, not bound: the group's
     // width lays the list out again, in the middle of a card moving between
     // groups (a binding loop on fan).
-    property var fan: ({ "x": [], "y": [], "angle": [], "left": 0, "width": 0, "anchorX": 0 })
+    property var fan: ({ "x": [], "y": [], "angle": [], "reachLeft": 0, "reachRight": 0 })
     readonly property string __fanInputs: [groupPathViewGroupCards.count, fanned, isCurrentGroup, activeCardIndex, fanPosition,
                                            cardSpread, cardGroupListViewInstance.cardWindowWidth,
                                            cardGroupListViewInstance.cardWindowHeight,
@@ -69,12 +84,17 @@ Item {
     Timer { id: fanLayOut; interval: 1; onTriggered: cardGroupDelegateItem.__layOut() }
     Component.onCompleted: __layOut()
     function __layOut() {
-        fan = __fan(groupPathViewGroupCards.count, fanned, isCurrentGroup, activeCardIndex, fanPosition, cardSpread,
+        fan = __fan(groupPathViewGroupCards.count, fanned, activeCardIndex, fanPosition, cardSpread,
                     cardGroupListViewInstance.cardWindowWidth, cardGroupListViewInstance.cardWindowHeight,
                     cardGroupListViewInstance.width);
     }
     //! Where in this item the card in the middle of the screen is centred
-    readonly property real anchorX: fan.anchorX
+    readonly property real anchorX: width / 2
+    //! How far the cards reach past this item's left and right edges, at
+    //! most to the screen's: a fan going past the edges goes under the next
+    //! group there
+    readonly property real reachLeft: fan.reachLeft !== undefined ? fan.reachLeft : 0
+    readonly property real reachRight: fan.reachRight !== undefined ? fan.reachRight : 0
 
     readonly property real pre3Px: Units.gu(1) / 10
 
@@ -90,7 +110,7 @@ Item {
         return Math.max(1, Math.min(n - 3, pos >= 0 ? pos : active));
     }
 
-    function __fan(n, fanned, current, active, pos, spread, w, h, viewWidth) {
+    function __fan(n, fanned, active, pos, spread, w, h, viewWidth) {
         var xs = [], ys = [], angles = [];
         var i, x;
         if( fanned ) {
@@ -132,19 +152,9 @@ Item {
             left = Math.min(left, xs[i] - half);
             right = Math.max(right, xs[i] + half);
         }
-        // The current group as wide on either side of its anchor, which the
-        // list puts in the middle by putting the group's middle there; next
-        // to a lopsided fan the gap on its short side is that much wider.
-        // At most as wide as the screen: the list's range then starts on it,
-        // where it would otherwise find the group before and make that one
-        // current. A fan going past the edges goes under the next group there.
-        if( current ) {
-            var side = Math.min(Math.max(-left, right), viewWidth / 2);
-            left = -side;
-            right = side;
-        }
-        return { "x": xs, "y": ys, "angle": angles, "left": left, "anchor": fanned ? c : 0,
-                 "width": right - left, "anchorX": -left };
+        var most = Math.max(0, viewWidth / 2 - w / 2);
+        return { "x": xs, "y": ys, "angle": angles, "anchor": fanned ? c : 0,
+                 "reachLeft": Math.min(most, -left - w / 2), "reachRight": Math.min(most, right - w / 2) };
     }
 
     //! Where card i's centre is, across this item
@@ -165,7 +175,7 @@ Item {
     }
 
     function cardCentreX(i) {
-        return fan.x[i] !== undefined ? fan.x[i] - fan.left : anchorX;
+        return fan.x[i] !== undefined ? fan.x[i] + anchorX : anchorX;
     }
 
     property Item cardGroupListViewInstance

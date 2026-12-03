@@ -93,8 +93,12 @@ Item {
 
     //! The middle group scrolls inside itself
     //! Not under the launcher: its pages do not take a touch on its press,
-    //! and this drag took their swipes.
+    //! and this drag took their swipes. Not while the list itself moves: a
+    //! drag from a smaller group made the big one the middle group half
+    //! way, this came on, the list let go of the touch and stopped between
+    //! the two, and the fan took the rest of the drag.
     readonly property bool fanScrolls: !Settings.tabletUi && isCardedViewActive && !draggedWindow && !launcherShown &&
+                                       !internalListView.moving &&
                                        !!internalListView.currentItem && internalListView.currentItem.cardCount >= 5
 
     //! A drag is moving the middle group's fan, or the groups for it
@@ -156,14 +160,9 @@ Item {
             to = startIndex + (vx < 0 ? 1 : -1);
         }
         else {
-            // the group in the middle of the screen, or beside the one it was
-            // on if the middle is between two (LunaSysMgr took the group
-            // nearest the centre)
-            var group = internalListView.currentItem;
-            var middle = internalListView.contentX + internalListView.width / 2 - stripOffset;
-            to = group ? internalListView.indexAt(middle, group.y + group.height / 2) : -1;
-            if( to < 0 && group )
-                to = middle < group.x ? startIndex - 1 : middle > group.x + group.width ? startIndex + 1 : startIndex;
+            // the group nearest the middle of the screen, as LunaSysMgr took
+            // it, where the groups are drawn (groupShift)
+            to = __groupNearest(internalListView.contentX + internalListView.width / 2 - stripOffset, startIndex);
         }
         to = Math.max(0, Math.min(internalListView.count - 1, to));
         if( to !== internalListView.currentIndex ) {
@@ -179,6 +178,43 @@ Item {
         // to the group, 300 ms OutQuart, as LunaSysMgr slid all the groups
         // (slideAllGroups, cardSlideDuration)
         stripBack.restart();
+    }
+
+    //! The group drawn nearest x, across the list's content: its own place
+    //! there and its groupShift
+    function __groupNearest(x, otherwise) {
+        var items = internalListView.contentItem.children, best = otherwise, bestDistance = Infinity;
+        for( var k = 0; k < items.length; ++k ) {
+            var item = items[k];
+            if( item.groupIndex === undefined || item.groupIndex < 0 || !item.visible ) continue;
+            var d = Math.abs(item.x + item.width / 2 + item.groupShift - x);
+            if( d < bestDistance ) { bestDistance = d; best = item.groupIndex; }
+        }
+        return best;
+    }
+
+    //! How far group i is drawn off its place in the list, one card wide
+    //! there, so that the cards of the groups between it and the middle one
+    //! keep the gap between groups: the middle group's reach on that side,
+    //! and that of the piles in between, a pile's cards 10 Pre3 pixels apart
+    function groupShift(i) {
+        var c = internalListView.currentIndex, middle = internalListView.currentItem;
+        if( i === c || c < 0 || !middle ) return 0;
+        var shift = 0, j;
+        if( i > c ) {
+            shift = middle.reachRight;
+            for( j = c + 1; j < i; ++j ) shift += __pileReach(j);
+        }
+        else {
+            shift = -middle.reachLeft;
+            for( j = i; j < c; ++j ) shift -= __pileReach(j);
+        }
+        return shift;
+    }
+    function __pileReach(j) {
+        var group = j >= 0 && j < listCardGroupsModel.count ? listCardGroupsModel.get(j) : null;
+        var n = group && group.windowList ? group.windowList.count : 1;
+        return Math.max(0, n - 1) * Units.gu(1);
     }
 
     NumberAnimation {
@@ -275,6 +311,7 @@ Item {
             // A new current card: the fan is laid out around it again
             onActiveCardIndexChanged: cardGroupListViewItem.setFanPosition(index, -1)
             fanned: isCurrentGroup && cardGroupListViewItem.isCardedViewActive
+            groupShift: cardGroupListViewItem.groupShift(index)
 
             y: 0
             z: ListView.isCurrentItem ? 1 : 0
@@ -330,14 +367,13 @@ Item {
             // fanScroll's drag of the groups (stripOffset)
             transform: Translate { x: cardGroupListViewItem.stripOffset }
 
-            // The current group in the middle, as a whole: LunaSysMgr slid
-            // the active group to the centre of the screen (slideAllGroups).
-            // A range one card wide centred a stack's first card instead.
-            // The current group is as wide on either side of the card that
-            // goes in the middle (CardGroupDelegate.fan), so that card is.
-            readonly property real currentGroupWidth: currentItem ? currentItem.width : cardWindowWidth
-            preferredHighlightBegin: width/2-currentGroupWidth/2
-            preferredHighlightEnd: width/2+currentGroupWidth/2
+            // The current group in the middle: LunaSysMgr slid the active
+            // group to the centre of the screen (slideAllGroups). Every
+            // group is one card wide to the list, the card it is laid out
+            // around in its middle (CardGroupDelegate), so a range one card
+            // wide puts that card in the middle of the screen.
+            preferredHighlightBegin: width/2-cardWindowWidth/2
+            preferredHighlightEnd: width/2+cardWindowWidth/2
             highlightRangeMode: ListView.StrictlyEnforceRange
             highlightFollowsCurrentItem: true
             // Slid to the group it is given, 300 ms, as LunaSysMgr slid all
@@ -480,6 +516,7 @@ Item {
                 if( internalListView.currentIndex>=0 )
                     cardGroupListViewItem.currentCardChanged()
             }
+
 
             function delayedCardSelect(windowToSelect) {
                 cardSelectTimer._windowToSelect = windowToSelect;

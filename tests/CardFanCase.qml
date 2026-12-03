@@ -391,6 +391,92 @@ TestCase {
         fuzzyCompare(list.stripOffset, 0, 0.5, "the groups did not slide into place");
     }
 
+    // A drag from a lone card to a big fan beside it moves the groups all
+    // the way, and the fan stays as it is. Half way the list made the fan
+    // the middle group, the fan's own scroll came on and took the touch:
+    // the list stopped between the two and the fan spread and closed
+    // under the finger.
+    function test_a_drag_from_a_lone_card_to_a_big_fan_data() {
+        return [ { tag: "to the fan after", dir: -1 }, { tag: "to the fan before", dir: 1 } ];
+    }
+    function test_a_drag_from_a_lone_card_to_a_big_fan(data) {
+        var w = [];
+        for (var i = 0; i < 6; ++i)
+            w.push(openCard("app" + i));
+        cardView.setCurrentCardState(WindowState.Carded);
+        // [app0] [app1 .. app5] or [app0 .. app4] [app5]
+        var lone = data.dir < 0 ? 0 : 1, fan = 1 - lone;
+        for (i = 1; i < 5; ++i)
+            verify(groups.moveWindow(data.dir < 0 ? w[i + 1] : w[i], fan, i));
+        compare(groups.count, 2);
+        groups.setCurrentCardInGroup(groups.get(fan), 2);
+        list.listView.currentIndex = lone;
+        settle(w);
+        compare(list.fanScrolls, false);
+        var fanAt = groups.get(fan).fanPosition;
+        var at = onTheFan(), x0 = at.x - data.dir * cardView.width * 0.4;
+        mousePress(cardView, x0, at.y);
+        for (var k = 1; k <= 40; ++k) {
+            mouseMove(cardView, x0 + data.dir * k * cardView.width * 0.8 / 40, at.y, 16);
+            compare(groups.get(fan).fanPosition, fanAt, "the fan moved under the drag at step " + k);
+            verify(list.listView.interactive && !list.fanScrolls, "the fan's own scroll came on under the drag at step " + k);
+        }
+        mouseRelease(cardView, x0 + data.dir * cardView.width * 0.8, at.y, Qt.LeftButton, Qt.NoModifier, 16);
+        settle(w);
+        compare(list.listView.currentIndex, fan, "the drag did not bring the fan to the middle");
+        compare(groups.get(fan).fanPosition, fanAt, "the fan moved");
+        var g = list.listView.currentItem;
+        fuzzyCompare(g.mapToItem(cardView, g.width / 2, 0).x, cardView.width / 2, 1, "the fan is not in the middle");
+    }
+
+    //! The left and right of card w as drawn, turned and scaled, across the view
+    function edges(window) {
+        var u = window.userData, xs = [];
+        [[0, 0], [u.width, 0], [0, u.height], [u.width, u.height]].forEach(function(p) {
+            xs.push(u.mapToItem(cardView, p[0], p[1]).x);
+        });
+        return { "left": Math.min.apply(null, xs), "right": Math.max.apply(null, xs) };
+    }
+    function spanOf(windows) {
+        var left = Infinity, right = -Infinity;
+        windows.forEach(function(w) { var e = edges(w); left = Math.min(left, e.left); right = Math.max(right, e.right); });
+        return { "left": left, "right": right };
+    }
+
+    // The groups beside the middle one keep the gap between groups from its
+    // cards as they are drawn, on either side, piles and all (LunaSysMgr's
+    // m_leftWidth/m_rightWidth). A fan wider than the screen goes under the
+    // groups beside it at the screen's edges.
+    function test_the_groups_beside_keep_the_gap_data() {
+        return [ { tag: "a fan of two between piles of three", side: 3, middle: 2 },
+                 { tag: "a fan of six between lone cards", side: 1, middle: 6 } ];
+    }
+    function test_the_groups_beside_keep_the_gap(data) {
+        var n = 2 * data.side + data.middle, w = [], i;
+        for (i = 0; i < n; ++i)
+            w.push(openCard("app" + i));
+        cardView.setCurrentCardState(WindowState.Carded);
+        // [left pile] [fan] [right pile], each group from its first card on
+        var left = w.slice(0, data.side), fan = w.slice(data.side, data.side + data.middle),
+            right = w.slice(data.side + data.middle);
+        for (i = 1; i < data.side; ++i) verify(groups.moveWindow(left[i], 0, i));
+        for (i = 1; i < data.middle; ++i) verify(groups.moveWindow(fan[i], 1, i));
+        for (i = 1; i < data.side; ++i) verify(groups.moveWindow(right[i], 2, i));
+        compare(groups.count, 3);
+        list.listView.currentIndex = 1;
+        groups.setCurrentCardInGroup(groups.get(1), 0);
+        settle(w);
+        var f = spanOf(fan), l = spanOf(left), r = spanOf(right);
+        if (f.left >= 0)
+            fuzzyCompare(f.left - l.right, list.groupGap, 1, "the gap on the left");
+        else
+            fuzzyCompare(l.right, -list.groupGap, 1, "the group on the left is not just off the screen");
+        if (f.right <= cardView.width)
+            fuzzyCompare(r.left - f.right, list.groupGap, 1, "the gap on the right");
+        else
+            fuzzyCompare(r.left, cardView.width + list.groupGap, 1, "the group on the right is not just off the screen");
+    }
+
     // Groups of four or fewer have no scroll: the drag moves the groups.
     function test_a_drag_on_a_small_group_moves_the_groups() {
         var w = [];
