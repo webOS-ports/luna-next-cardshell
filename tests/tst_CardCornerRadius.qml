@@ -68,7 +68,8 @@ TestCase {
         // Carded, it is a scaled-down picture of the window.
         cardView.setCurrentCardState(WindowState.Carded);
         tryVerify(function() { return wrapper.width < cardView.width; });
-        tryVerify(function() { return wrapper.width === cardView.width * 0.6; });
-        fuzzyCompare(wrapper.cornerRadius, Units.gu(2.5) * 0.6, 0.001);
+        var scale = findChild(cardView, "cardGroupListView").cardScale;
+        tryVerify(function() { return wrapper.width === cardView.width * scale; });
+        fuzzyCompare(wrapper.cornerRadius, Units.gu(2.5) * scale, 0.001);
     }
 }

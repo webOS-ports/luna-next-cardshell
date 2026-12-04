@@ -37,6 +37,10 @@ TestCase {
     property real gap
     // Cards but the active one dimmed
     property bool dims: false
+    // A card's width and height as drawn, as a share of the view's: the
+    // middle group's, and a side group's
+    property real activeScale
+    property real sideScale
 
     Compositor { id: compositor }
 
@@ -150,6 +154,16 @@ TestCase {
         var a = edges(w[0]), b = edges(w[1]), c = edges(w[2]);
         fuzzyCompare(b.left - a.right, expected, 0.5);
         fuzzyCompare(c.left - b.right, expected, 0.5);
+    }
+
+    function test_the_cards_size() {
+        var w = cardsShown(["a", "b", "c"], 1);
+        var middle = edges(w[1]), side = edges(w[0]);
+        fuzzyCompare(middle.right - middle.left, list.width * activeScale, 0.5, "the middle group's card");
+        fuzzyCompare(side.right - side.left, list.width * sideScale, 0.5, "a side group's card");
+        var card = w[1].userData;
+        var top = card.mapToItem(cardView, 0, 0).y, bottom = card.mapToItem(cardView, 0, card.height).y;
+        fuzzyCompare(bottom - top, list.height * activeScale, 0.5, "the middle group's card's height");
     }
 
     function test_no_shadows_while_the_launcher_is_up() {

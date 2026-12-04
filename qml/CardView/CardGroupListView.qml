@@ -36,7 +36,10 @@ Item {
 
     property real maximizedCardTopMargin;
 
-    property real cardScale: 0.6
+    //! A card's size, as a share of the view, before any pinch: 0.617 on
+    //! webOS 2.2.4's Pre3, 0.5145 on LunaCE's TouchPad (kActiveScale, from
+    //! the positive space and ActiveCardWindowRatio). It was 0.6.
+    property real cardScale: Settings.tabletUi ? 0.5145 : 0.617
     property real cardWindowWidth: width*cardScale
     property real cardWindowHeight: height*cardScale
 
@@ -49,8 +52,10 @@ Item {
     property int wrapperCount: 0
     //! The launcher is up over the card view: the cards drop their shadows
     property bool launcherShown: false
-    //! A group beside the middle one is drawn a little smaller
-    readonly property real sideGroupScale: 0.95
+    //! A group beside the middle one is drawn a little smaller: at 0.571 of
+    //! the screen against the middle group's 0.617 on the Pre3, 0.4677
+    //! against 0.5145 on the TouchPad (kNonActiveScale). It was 0.95.
+    readonly property real sideGroupScale: Settings.tabletUi ? 0.4677 / 0.5145 : 0.571 / 0.617
     //! The gap between the cards of two groups as they are drawn: 10 px on
     //! webOS 2.2.4 (hard-coded in layoutGroups and slideAllGroups), 30 on
     //! LunaCE's TouchPad (GapBetweenCardGroups), in Pre3 and TouchPad pixels,

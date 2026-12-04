@@ -87,7 +87,8 @@ TestCase {
         compareMargins(wrapper.parent, 1);
 
         cardView.setCurrentCardState(WindowState.Carded);
-        tryVerify(function() { return wrapper.width === cardView.width * 0.6; });
-        compareMargins(wrapper.parent, 0.6);
+        var scale = findChild(cardView, "cardGroupListView").cardScale;
+        tryVerify(function() { return wrapper.width === cardView.width * scale; });
+        compareMargins(wrapper.parent, scale);
     }
 }
