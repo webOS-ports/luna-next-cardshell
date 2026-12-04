@@ -36,7 +36,10 @@ Item {
 
     property real maximizedCardTopMargin;
 
-    property real cardScale: 0.6
+    //! A card's size, as a share of the view, before any pinch: 0.617 on
+    //! webOS 2.2.4's Pre3, 0.5145 on LunaCE's TouchPad (kActiveScale, from
+    //! the positive space and ActiveCardWindowRatio). It was 0.6.
+    property real cardScale: Settings.tabletUi ? 0.5145 : 0.617
     property real cardWindowWidth: width*cardScale
     property real cardWindowHeight: height*cardScale
 
@@ -49,8 +52,10 @@ Item {
     property int wrapperCount: 0
     //! The launcher is up over the card view: the cards drop their shadows
     property bool launcherShown: false
-    //! A group beside the middle one is drawn a little smaller
-    readonly property real sideGroupScale: 0.95
+    //! A group beside the middle one is drawn a little smaller: at 0.571 of
+    //! the screen against the middle group's 0.617 on the Pre3, 0.4677
+    //! against 0.5145 on the TouchPad (kNonActiveScale). It was 0.95.
+    readonly property real sideGroupScale: Settings.tabletUi ? 0.4677 / 0.5145 : 0.571 / 0.617
     //! The gap between the cards of two groups as they are drawn: 10 px on
     //! webOS 2.2.4 (hard-coded in layoutGroups and slideAllGroups), 30 on
     //! LunaCE's TouchPad (GapBetweenCardGroups), in Pre3 and TouchPad pixels,
@@ -103,6 +108,16 @@ Item {
 
     //! A drag is moving the middle group's fan, or the groups for it
     readonly property bool fanDragging: fanScroll.active
+
+    //! A finger is moving the groups: the list's own drag, or the drag
+    //! past a big fan's end. webOS 2.2.4 closed every group's fan into a
+    //! pile on each move of such a drag (handleMouseMoveMinimized:
+    //! animateClose, 300 ms OutQuart) and opened the middle group's once
+    //! the finger let go (slideAllGroups: animateOpen, 200 ms OutCubic).
+    //! Fanned as the current group, the group passing the middle spread out
+    //! under the moving finger.
+    readonly property bool stripTracked: internalListView.dragging
+                                         || (fanScroll.active && fanScroll.locked && !fanScroll.inGroup)
 
     function setFanPosition(groupIndex, position) {
         if( groupIndex >= 0 && groupIndex < listCardGroupsModel.count )
@@ -310,7 +325,7 @@ Item {
             fanPosition: model.fanPosition !== undefined ? model.fanPosition : -1
             // A new current card: the fan is laid out around it again
             onActiveCardIndexChanged: cardGroupListViewItem.setFanPosition(index, -1)
-            fanned: isCurrentGroup && cardGroupListViewItem.isCardedViewActive
+            fanned: isCurrentGroup && cardGroupListViewItem.isCardedViewActive && !cardGroupListViewItem.stripTracked
             groupShift: cardGroupListViewItem.groupShift(index)
 
             y: 0
@@ -587,6 +602,28 @@ Item {
 
                 anchors.fill: parent
 
+                // On a tablet the held card keeps its shadow, as on LunaCE,
+                // whose shadow was the card's own (CardWindow's
+                // CardDropShadowEffect, left on by enterReorder). webOS 2.2.4
+                // lifted it without one. As CardWindowDelegate's.
+                BorderImage {
+                    id: draggedCardShadow
+                    objectName: "draggedCardShadow"
+                    readonly property Item card: cardGroupListViewItem.draggedWindow ? cardGroupListViewItem.draggedWindow.userData : null
+                    visible: Settings.tabletUi && !!card && card.parent === cardWindowWrapper
+                    source: Qt.resolvedUrl("../images/card-shadow-tile.png")
+                    readonly property real tileScale: card && card.width > 0 && cardGroupListViewItem.width > 0
+                                                      ? Units.gu(1) / 10 * card.width / cardGroupListViewItem.width : 1
+                    width: card ? card.width / tileScale + 2*20 : 0
+                    height: card ? card.height / tileScale + 2*20 : 0
+                    x: card ? card.x + (card.width - width) / 2 : 0
+                    y: card ? card.y + (card.height - height) / 2 + 5 * tileScale : 0
+                    scale: tileScale
+                    border { left: 43; top: 43; right: 43; bottom: 43 }
+                    horizontalTileMode: BorderImage.Stretch
+                    verticalTileMode: BorderImage.Stretch
+                }
+
                 function setDraggedWindow(windowUserData) {
                     // Where the finger holds it: a card turned in its fan
                     // comes out straight, as LunaSysMgr lifted it (rot 0,
@@ -642,10 +679,12 @@ Item {
     // groups beside it would have found another group under it after each
     // move and sent the card on, group after group.
     //
-    // - In the middle three fifths of the view the card only changes its
+    // - In the middle of the view (three fifths; a card wide on a tablet)
+    //   the card only changes its
     //   place in its own group, to the one under the finger
     //   (moveReorderSlotCenter).
-    // - In the outer fifth on either side (getReorderZone) it steps that way,
+    // - In the outer fifth on either side (getReorderZone; on a tablet what
+    //   is left beside a card in the middle) it steps that way,
     //   one place at a time, for as long as the finger stays there: up or
     //   down its group, then out into a group of its own, then into the next
     //   group at its near end (moveReorderSlotRight and Left). A step within
@@ -761,7 +800,12 @@ Item {
     function __dragMovedTo(point) {
         if( !draggedWindow ) return;
 
-        var edge = internalListView.width / 5;
+        // The outer fifths on webOS 2.2.4 (getReorderZone: w/5). LunaCE
+        // made the middle zone the active card's width (width * kActiveScale
+        // * miniScale, the pinch included), which leaves about 24 % on
+        // either side of a TouchPad.
+        var edge = Settings.tabletUi ? (internalListView.width - cardWindowWidth) / 2
+                                     : internalListView.width / 5;
         var zone = point.x < edge ? -1 : (point.x > internalListView.width - edge ? 1 : 0);
         if( zone !== __reorderZone ) {
             __reorderZone = zone;

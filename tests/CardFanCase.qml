@@ -168,6 +168,63 @@ TestCase {
         }
     }
 
+    //! Each group's cards' centres across the view, by group
+    function groupLayouts(ws) {
+        var out = [];
+        for (var g = 0; g < ws.length; ++g)
+            out.push(ws[g].map(function(w) { return Math.round(drawn(w).x); }).join(","));
+        return out;
+    }
+
+    // While a finger moves the groups no group is fanned out, the one
+    // passing the middle included; the middle one fans out once the finger
+    // lets go. webOS 2.2.4 closed every fan on each move of the drag
+    // (handleMouseMoveMinimized: animateClose) and opened the middle one
+    // after it (slideAllGroups: animateOpen).
+    function test_a_swipe_spreads_no_group_data() {
+        return [ { tag: "to the group after", dir: -1 }, { tag: "to the group before", dir: 1 } ];
+    }
+    function test_a_swipe_spreads_no_group(data) {
+        var w = [];
+        for (var i = 0; i < 9; ++i)
+            w.push(openCard("app" + i));
+        cardView.setCurrentCardState(WindowState.Carded);
+        // [app0 app1 app2] [app3 app4 app5] [app6 app7 app8]
+        for (var g = 0; g < 3; ++g)
+            for (i = 1; i < 3; ++i)
+                verify(groups.moveWindow(w[g * 3 + i], g, i));
+        compare(groups.count, 3);
+        list.listView.currentIndex = 1;
+        settle(w);
+        var byGroup = [w.slice(0, 3), w.slice(3, 6), w.slice(6, 9)];
+        verify(list.listView.currentItem.fanned, "the middle group is not fanned at rest");
+        var fannedAt = groupLayouts([byGroup[1]])[0];
+
+        var at = onTheFan(), x0 = at.x - data.dir * cardView.width * 0.3;
+        mousePress(cardView, x0, at.y);
+        var seenOther = false;
+        for (var k = 1; k <= 30; ++k) {
+            mouseMove(cardView, x0 + data.dir * k * cardView.width * 0.6 / 30, at.y, 16);
+            if (!list.stripTracked) continue;
+            for (g = 0; g < 3; ++g) {
+                var item = list.listView.itemAtIndex(g);
+                verify(!item || !item.fanned, "group " + g + " fanned out under the finger at step " + k);
+            }
+            if (list.listView.currentIndex !== 1) seenOther = true;
+        }
+        verify(seenOther, "the middle group did not change under the finger");
+        wait(400);
+        // closed up: the middle group's cards a pile
+        var pile = groupLayouts([byGroup[list.listView.currentIndex]])[0].split(",").map(Number);
+        verify(Math.abs(pile[2] - pile[0]) < list.cardWindowWidth / 6, "the group under the finger is not a pile: " + pile);
+        mouseRelease(cardView, x0 + data.dir * cardView.width * 0.6, at.y, Qt.LeftButton, Qt.NoModifier, 16);
+        settle(w);
+        var middle = list.listView.currentIndex;
+        compare(middle, 1 - data.dir, "the swipe did not move one group");
+        verify(list.listView.currentItem.fanned, "the new middle group did not fan out");
+        compare(groupLayouts([byGroup[middle]])[0], fannedAt, "the new middle group is not fanned as the old one was");
+    }
+
     function test_other_groups_are_a_pile() {
         var w = [];
         for (var i = 0; i < 3; ++i)
@@ -289,16 +346,18 @@ TestCase {
 
     function anchorNow() { return list.listView.currentItem.fanAnchor; }
     //! A drag that comes to rest before it lets go: not a flick
-    function slowDrag(x, y, dx) {
+    function slowDrag(x, y, dx, eachMove) {
         mousePress(cardView, x, y);
         var dir = dx < 0 ? -1 : 1, done = 0, last = Math.abs(dx) - 3;
         while (done < last) {
             done = Math.min(last, done + 8);
             mouseMove(cardView, x + dir * done, y, 16);
+            if (eachMove) eachMove(done);
         }
         for (var i = 0; i < 3; ++i) {
             done += 1;
             mouseMove(cardView, x + dir * done, y, 150);
+            if (eachMove) eachMove(done);
         }
         mouseRelease(cardView, x + dir * done, y, Qt.LeftButton, Qt.NoModifier, 150);
     }
@@ -316,7 +375,11 @@ TestCase {
         compare(list.listView.interactive, !scrolls);
         var groupX = list.listView.currentItem.mapToItem(cardView, 0, 0).x;
         var at = onTheFan();
-        slowDrag(at.x, at.y, cardView.width / 3);
+        // A drag that only scrolls the fan leaves it fanned
+        var big = list.listView.currentItem;
+        slowDrag(at.x, at.y, cardView.width / 3, function(done) {
+            if (scrolls) verify(big.fanned, "the fan closed up as it scrolled, at " + done + " px");
+        });
         settle(w);
         fuzzyCompare(anchorNow(), scrolls ? 2 : 2.5, 0.03, "the fan did not move a card's place for a third of the screen");
         fuzzyCompare(list.listView.currentItem.mapToItem(cardView, 0, 0).x, groupX, 0.5, "the group moved");
@@ -358,10 +421,12 @@ TestCase {
     }
 
     // While a drag moves the groups past a big fan's end the fan stays the
-    // middle group and spread, the groups follow the finger, and letting
-    // go moves nothing at once. Set from the drag, the list's own position
-    // made the next group current half way, the fan collapsed and spread
-    // again on every move, and the cards flickered.
+    // middle group, closes up once (as every fan did while webOS 2.2.4's
+    // groups moved) and does not spread again under the finger, the groups
+    // follow the finger, and letting go moves nothing at once. Set from the
+    // drag, the list's own position made the next group current half way,
+    // the fan collapsed and spread again on every move, and the cards
+    // flickered.
     function test_the_groups_follow_the_finger_without_flicker_data() {
         return [ { tag: "to the group after", dir: -1 }, { tag: "to the group before", dir: 1 } ];
     }
@@ -381,14 +446,16 @@ TestCase {
         settle(w);
         var big = list.listView.currentItem;
         var at = onTheFan(), x0 = at.x - data.dir * cardView.width * 0.4;
-        var before = w[3].userData.mapToItem(cardView, 0, 0).x;
+        // The group, not a card of it: its cards close up as it goes
+        var before = big.mapToItem(cardView, 0, 0).x;
         mousePress(cardView, x0, at.y);
-        var lastX = before;
+        var lastX = before, wasFanned = big.fanned, changes = 0;
         for (var k = 1; k <= 40; ++k) {
             mouseMove(cardView, x0 + data.dir * k * 8, at.y, 16);
             compare(list.listView.currentIndex, 1, "the middle group changed at " + (k * 8) + " px");
-            verify(big.fanned, "the fan collapsed at " + (k * 8) + " px");
-            var x = w[3].userData.mapToItem(cardView, 0, 0).x;
+            if (big.fanned !== wasFanned) { ++changes; wasFanned = big.fanned; }
+            verify(changes <= 1, "the fan closed and spread again at " + (k * 8) + " px");
+            var x = big.mapToItem(cardView, 0, 0).x;
             verify((x - lastX) * data.dir >= -0.5, "the cards went back at " + (k * 8) + " px");
             lastX = x;
         }
@@ -399,8 +466,9 @@ TestCase {
         verify(!!next.parent && next.visible, "the group coming in is not drawn");
         var nx = next.mapToItem(cardView, next.width / 2, 0).x;
         verify(nx > 0 && nx < cardView.width, "the group coming in is off the screen, at " + nx);
+        verify(!big.fanned, "the fan is still spread while the groups move");
         mouseRelease(cardView, x0 + data.dir * 320, at.y, Qt.LeftButton, Qt.NoModifier, 200);
-        var justAfter = w[3].userData.mapToItem(cardView, 0, 0).x;
+        var justAfter = big.mapToItem(cardView, 0, 0).x;
         fuzzyCompare(justAfter, lastX, 8, "letting go jumped the cards");
         settle(w);
         compare(list.listView.currentIndex, 1 - data.dir, "not the group the finger brought to the middle");
