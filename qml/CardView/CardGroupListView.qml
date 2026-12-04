@@ -602,6 +602,28 @@ Item {
 
                 anchors.fill: parent
 
+                // On a tablet the held card keeps its shadow, as on LunaCE,
+                // whose shadow was the card's own (CardWindow's
+                // CardDropShadowEffect, left on by enterReorder). webOS 2.2.4
+                // lifted it without one. As CardWindowDelegate's.
+                BorderImage {
+                    id: draggedCardShadow
+                    objectName: "draggedCardShadow"
+                    readonly property Item card: cardGroupListViewItem.draggedWindow ? cardGroupListViewItem.draggedWindow.userData : null
+                    visible: Settings.tabletUi && !!card && card.parent === cardWindowWrapper
+                    source: Qt.resolvedUrl("../images/card-shadow-tile.png")
+                    readonly property real tileScale: card && card.width > 0 && cardGroupListViewItem.width > 0
+                                                      ? Units.gu(1) / 10 * card.width / cardGroupListViewItem.width : 1
+                    width: card ? card.width / tileScale + 2*20 : 0
+                    height: card ? card.height / tileScale + 2*20 : 0
+                    x: card ? card.x + (card.width - width) / 2 : 0
+                    y: card ? card.y + (card.height - height) / 2 + 5 * tileScale : 0
+                    scale: tileScale
+                    border { left: 43; top: 43; right: 43; bottom: 43 }
+                    horizontalTileMode: BorderImage.Stretch
+                    verticalTileMode: BorderImage.Stretch
+                }
+
                 function setDraggedWindow(windowUserData) {
                     // Where the finger holds it: a card turned in its fan
                     // comes out straight, as LunaSysMgr lifted it (rot 0,
@@ -657,10 +679,12 @@ Item {
     // groups beside it would have found another group under it after each
     // move and sent the card on, group after group.
     //
-    // - In the middle three fifths of the view the card only changes its
+    // - In the middle of the view (three fifths; a card wide on a tablet)
+    //   the card only changes its
     //   place in its own group, to the one under the finger
     //   (moveReorderSlotCenter).
-    // - In the outer fifth on either side (getReorderZone) it steps that way,
+    // - In the outer fifth on either side (getReorderZone; on a tablet what
+    //   is left beside a card in the middle) it steps that way,
     //   one place at a time, for as long as the finger stays there: up or
     //   down its group, then out into a group of its own, then into the next
     //   group at its near end (moveReorderSlotRight and Left). A step within
@@ -776,7 +800,12 @@ Item {
     function __dragMovedTo(point) {
         if( !draggedWindow ) return;
 
-        var edge = internalListView.width / 5;
+        // The outer fifths on webOS 2.2.4 (getReorderZone: w/5). LunaCE
+        // made the middle zone the active card's width (width * kActiveScale
+        // * miniScale, the pinch included), which leaves about 24 % on
+        // either side of a TouchPad.
+        var edge = Settings.tabletUi ? (internalListView.width - cardWindowWidth) / 2
+                                     : internalListView.width / 5;
         var zone = point.x < edge ? -1 : (point.x > internalListView.width - edge ? 1 : 0);
         if( zone !== __reorderZone ) {
             __reorderZone = zone;

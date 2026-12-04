@@ -12,6 +12,8 @@ CardLookCase {
     profile: "tp"
     activeScale: 0.5145
     sideScale: 0.4677
+    reorderEdge: (1 - 0.5145) / 2
+    heldShadow: true
     gap: 30
     dims: true
 }

@@ -9,5 +9,6 @@ CardLookCase {
     name: "CardLook"
     activeScale: 0.617
     sideScale: 0.571
+    reorderEdge: 0.2
     gap: 10
 }

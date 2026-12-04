@@ -41,6 +41,10 @@ TestCase {
     // middle group's, and a side group's
     property real activeScale
     property real sideScale
+    // A held card keeps its shadow (LunaCE)
+    property bool heldShadow: false
+    // Where the reorder edges start, as a share of the view's width
+    property real reorderEdge
 
     Compositor { id: compositor }
 
@@ -164,6 +168,56 @@ TestCase {
         var card = w[1].userData;
         var top = card.mapToItem(cardView, 0, 0).y, bottom = card.mapToItem(cardView, 0, card.height).y;
         fuzzyCompare(bottom - top, list.height * activeScale, 0.5, "the middle group's card's height");
+    }
+
+    function holdMiddleCard(w) {
+        var card = w[1].userData;
+        var at = card.mapToItem(cardView, card.width / 2, card.height / 2);
+        mousePress(cardView, at.x, at.y);
+        tryVerify(function() { return list.draggedWindow === w[1]; }, 2000, "the hold lifted no card");
+        mouseMove(cardView, at.x - 20, at.y);
+        return at;
+    }
+
+    function test_the_held_card_s_shadow() {
+        var w = cardsShown(["a", "b", "c"], 1);
+        holdMiddleCard(w);
+        var shadow = findChild(cardView, "draggedCardShadow");
+        verify(shadow);
+        compare(shadow.visible, heldShadow, "a shadow under the held card");
+        if (heldShadow) {
+            var card = w[1].userData;
+            var tl = shadow.mapToItem(card, 0, 0), br = shadow.mapToItem(card, shadow.width, shadow.height);
+            var scale = card.width / cardView.width;
+            var around = Units.gu(2) * scale, down = Units.gu(0.5) * scale;
+            fuzzyCompare(-tl.x, around, 0.01, "left");
+            fuzzyCompare(br.x - card.width, around, 0.01, "right");
+            fuzzyCompare(-tl.y, around - down, 0.01, "top");
+            fuzzyCompare(br.y - card.height, around + down, 0.01, "bottom");
+        }
+        mouseRelease(cardView);
+        verify(!shadow.visible, "the shadow went with the drag");
+    }
+
+    // Just inside the edge, and just outside it
+    function test_the_reorder_edges() {
+        var w = cardsShown(["a", "b", "c"], 1);
+        var at = holdMiddleCard(w);
+        var edge = list.width * reorderEdge;
+        var moveTo = function(x) {
+            for (var i = 1; i <= 5; ++i) {
+                mouseMove(cardView, at.x + (x - at.x) * i / 5, at.y);
+                wait(20);
+            }
+            at = Qt.point(x, at.y);
+        };
+        moveTo(edge + 3);
+        compare(list.__reorderZone, 0, "a little right of the left edge");
+        moveTo(list.width - edge - 3);
+        compare(list.__reorderZone, 0, "a little left of the right edge");
+        moveTo(list.width - edge + 3);
+        compare(list.__reorderZone, 1, "in the right edge");
+        mouseRelease(cardView);
     }
 
     function test_no_shadows_while_the_launcher_is_up() {
