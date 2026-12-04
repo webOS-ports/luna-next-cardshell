@@ -223,6 +223,12 @@ Rectangle {
         z: 950
     }
 
+    /* A SIM taken out where a new one needs a restart: see SimRestartPromptArea. */
+    SimRestartPromptArea {
+        id: simRestartPrompt
+        z: 950
+    }
+
     /* Over everything, the lock screen included: see CellBroadcastAlert. */
     CellBroadcastAlert {
         id: cellBroadcastAlert
