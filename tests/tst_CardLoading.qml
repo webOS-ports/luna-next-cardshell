@@ -251,7 +251,10 @@ Item {
         // A window that is up at once still shows the splash for
         // minimumShown after the card came, then the fade.
         function test_splash_stays_for_the_minimum_time() {
-            launchAndWaitForCard(app);
+            var card = launchAndWaitForCard(app);
+            // seen: a window that comes before the card's first frame on
+            // the screen is opened from below the screen, with no splash
+            tryVerify(function() { return !!card.userData && card.userData.loadingOffset < 1; }, 1000);
             var window = openWindow(app);
             tryVerify(function() { return !!window.userData && !!findChild(window.userData, "loadingCardContent"); }, 1000);
             var content = findChild(window.userData, "loadingCardContent");
