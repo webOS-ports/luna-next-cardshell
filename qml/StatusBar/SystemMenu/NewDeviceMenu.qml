@@ -583,12 +583,12 @@ Item {
                     NewMenuSliderEntry {
                         id: ringtoneVolumeEntry
                         label: "Ringtone"
-                        onAdjusted: {
+                        onAdjusted: function(value, done) {
                             service.call("luna://com.palm.audio/ringtone/setVolume",
                                          JSON.stringify({"volume": Math.floor(value * 100)}),
                                          function(message) { }, function(error) { });
                         }
-                        onFlickOverride: flickableOverride = override
+                        onFlickOverride: function(override) { flickableOverride = override; }
                     }
 
                     MenuDivider { widthOffset: dividerWidthOffset }
@@ -596,14 +596,14 @@ Item {
                     NewMenuSliderEntry {
                         id: mediaVolumeEntry
                         label: "Media"
-                        onAdjusted: {
+                        onAdjusted: function(value, done) {
                             // audiod requires soundOutput here (REQUIRED_2 with volume).
                             service.call("luna://com.webos.service.audio/master/setVolume",
                                          JSON.stringify({"soundOutput": deviceMenu.mediaSoundOutput,
                                                          "volume": Math.floor(value * 100)}),
                                          function(message) { }, function(error) { });
                         }
-                        onFlickOverride: flickableOverride = override
+                        onFlickOverride: function(override) { flickableOverride = override; }
                     }
 
                     MenuDivider { widthOffset: dividerWidthOffset }
@@ -611,12 +611,12 @@ Item {
                     NewMenuSliderEntry {
                         id: systemVolumeEntry
                         label: "System"
-                        onAdjusted: {
+                        onAdjusted: function(value, done) {
                             service.call("luna://com.palm.audio/system/setVolume",
                                          JSON.stringify({"volume": Math.floor(value * 100)}),
                                          function(message) { }, function(error) { });
                         }
-                        onFlickOverride: flickableOverride = override
+                        onFlickOverride: function(override) { flickableOverride = override; }
                     }
                 }
 
@@ -631,12 +631,12 @@ Item {
                         id: brightnessEntry
                         label: "Brightness"
                         active: Settings.hasBrightnessControl
-                        onAdjusted: {
+                        onAdjusted: function(value, done) {
                             service.call("luna://com.palm.display/control/setProperty",
                                          JSON.stringify({"maximumBrightness": Math.floor(value * 100)}),
                                          function(message) { }, function(error) { });
                         }
-                        onFlickOverride: flickableOverride = override
+                        onFlickOverride: function(override) { flickableOverride = override; }
                     }
 
                     MenuDivider { widthOffset: dividerWidthOffset }

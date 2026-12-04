@@ -104,13 +104,13 @@ MenuListEntry {
                 y: brightnessContent.height/2 - height/2
                 active: brightnessElement.active
 
-                onValueChanged: {
+                onValueChanged: function(value, done) {
                     service.call("luna://com.palm.display/control/setProperty",
                                  JSON.stringify({"maximumBrightness":Math.floor(value*100)}),
                                  function(message) { }, function(error) { });
                 }
 
-                onSetFlickOverride: {
+                onSetFlickOverride: function(override) {
                     flickOverride(override)
                 }
             }

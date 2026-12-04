@@ -86,7 +86,7 @@ MenuListEntry {
                 y: volumeContent.height/2 - height/2
                 active: volumeElement.active
 
-                onValueChanged: {
+                onValueChanged: function(value, done) {
                     // audiod requires soundOutput here (REQUIRED_2 with volume).
                     service.call("luna://com.webos.service.audio/master/setVolume",
                                  JSON.stringify({"soundOutput": volumeElement.soundOutput,
@@ -94,7 +94,7 @@ MenuListEntry {
                                  function(message) { }, function(error) { });
                 }
 
-                onSetFlickOverride: {
+                onSetFlickOverride: function(override) {
                     flickOverride(override)
                 }
             }

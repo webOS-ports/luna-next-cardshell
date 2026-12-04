@@ -63,8 +63,8 @@ MenuListEntry {
             handleSize: Units.gu(3.4)
             railBorderWidth: 3
 
-            onValueChanged: sliderEntry.adjusted(value, done)
-            onSetFlickOverride: flickOverride(override)
+            onValueChanged: function(value, done) { sliderEntry.adjusted(value, done); }
+            onSetFlickOverride: function(override) { flickOverride(override); }
         }
     }
 }
