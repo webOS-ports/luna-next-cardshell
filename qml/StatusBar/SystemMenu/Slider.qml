@@ -71,7 +71,7 @@ Item {
         height: parent.height
         y: (parent.height - mouseArea.height) / 2
 
-        onPressed: {
+        onPressed: function(mouse) {
             setFlickOverride(true);
             var mouseX = mouse.x - xOffset;
             lastMouseX = mouseX;
@@ -89,7 +89,7 @@ Item {
             }
         }
 
-        onReleased: {
+        onReleased: function(mouse) {
             var mouseX = mouse.x - xOffset;
             setFlickOverride(false);
             if(mouseDownOnHandle && (mouseX != mouseDownX)) {
@@ -123,7 +123,7 @@ Item {
             setFlickOverride(false);
         }
 
-        onPositionChanged: {
+        onPositionChanged: function(mouse) {
             var mouseX = mouse.x - xOffset;
             mouse.accepted = true;
 

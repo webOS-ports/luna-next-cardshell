@@ -211,7 +211,7 @@ Item {
                     id: brightness
                     visible: Settings.hasBrightnessControl
                     margin: Units.gu(0.5); 
-                    onFlickOverride: {
+                    onFlickOverride: function(override) {
                         flickableOverride = override;
                     }
                 }
@@ -225,7 +225,7 @@ Item {
                     id: volume
                     visible: !Settings.hasVolumeButton
                     margin: Units.gu(0.5);
-                    onFlickOverride: {
+                    onFlickOverride: function(override) {
                         flickableOverride = override;
                     }
                 }
@@ -245,12 +245,12 @@ Item {
 
                     telephonyService: telephonyServiceConnector
 
-                    onMenuCloseRequest: {
+                    onMenuCloseRequest: function(delayMs) {
                         closeMenuTimer.interval = delayMs;
                         closeMenuTimer.start();
                     }
 
-                    onRequestViewAdjustment: {
+                    onRequestViewAdjustment: function(offset) {
                         viewAnimation.to = flickableArea.contentItem.y - offset;
                         viewAnimation.start();
                     }
@@ -282,12 +282,12 @@ Item {
                                                            {"target": {"servicePath": servicePath, "view": "details"}});
                     }
 
-                    onMenuCloseRequest: {
+                    onMenuCloseRequest: function(delayMs) {
                         closeMenuTimer.interval = delayMs;
                         closeMenuTimer.start();
                     }
 
-                    onRequestViewAdjustment: {
+                    onRequestViewAdjustment: function(offset) {
                         // this is not working correctly in QML right now.
                         viewAnimation.to = flickableArea.contentItem.y - offset;
                         viewAnimation.start();
@@ -305,12 +305,12 @@ Item {
                     active: !airplaneModeInProgress;
                     maxViewHeight : maxHeight - clipRect.anchors.topMargin - clipRect.anchors.bottomMargin;
 
-                    onMenuCloseRequest: {
+                    onMenuCloseRequest: function(delayMs) {
                         closeMenuTimer.interval = delayMs;
                         closeMenuTimer.start();
                     }
 
-                    onRequestViewAdjustment: {
+                    onRequestViewAdjustment: function(offset) {
                         // this is not working correctly in QML right now.
 //                        viewAnimation.to = flickableArea.contentItem.y - offset;
 //                        viewAnimation.start();
@@ -332,12 +332,12 @@ Item {
                         launcherInstance.launchApplication("org.webosports.app.settings.bluetooth",{});
                     }
 
-                    onMenuCloseRequest: {
+                    onMenuCloseRequest: function(delayMs) {
                         closeMenuTimer.interval = delayMs;
                         closeMenuTimer.start();
                     }
 
-                    onRequestViewAdjustment: {
+                    onRequestViewAdjustment: function(offset) {
                         // this is not working correctly in QML right now.
 //                        viewAnimation.to = flickableArea.contentItem.y - offset;
 //                        viewAnimation.start();
