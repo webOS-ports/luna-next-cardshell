@@ -38,6 +38,11 @@ Item {
     property bool quickLaunchUp: false
     readonly property bool launchBarShown: launchBarInstance.state === "visible"
     function quickLaunchItems() { return launchBarInstance.quickLaunchItems(); }
+    readonly property real launchBarHeight: launchBarInstance.height
+    //! The launch bar's middle, down from item's top
+    function launchBarCentreY(item) {
+        return launchBarInstance.mapToItem(item, 0, launchBarInstance.height / 2).y;
+    }
 
     // LunaSysMgr's SystemUiController::setLauncherShown() played these.
     FeedbackSound { id: launcherOpenSound; soundName: "LauncherOpenApp" }
@@ -128,6 +133,7 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         commonAppsModel: launcherItem.appsModel
+        scrollingStopped: launcherItem.quickLaunchUp
     }
 
     // bottom area: launcher bar

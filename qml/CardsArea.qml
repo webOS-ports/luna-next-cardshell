@@ -406,7 +406,7 @@ WindowManager {
 
         gestureAreaInstance: gestureAreaInstance
         windowManagerInstance: parent
-        quickLaunchUp: quickLaunchStache.up
+        quickLaunchUp: quickLaunchStache.up || quickLaunchWave.up
 
         anchors.top: statusBarInstance.bottom
         anchors.bottom: notificationAreaInstance.top
@@ -984,8 +984,61 @@ WindowManager {
         }
     }
 
+    /*
+     * LunaCE's wave launcher, on a tablet with Tweaks' "Wave launcher" on: a
+     * finger drawn up along the left or right edge of the screen brings the
+     * launch bar up as a wave. Off by default, as in LunaCE. Not over a
+     * fullscreen card, as the phones' quick launch.
+     */
+    QuickLaunchWave {
+        id: quickLaunchWave
+
+        anchors.fill: parent
+        barHeight: launcherInstance.launchBarHeight
+
+        z: 4.5 // over the keyboard, under dock mode and a fullscreen card
+
+        onLaunchApp: (appId) => launcherInstance.launchApplication(appId, {})
+        onToggleLauncher: launcherInstance.state = launcherInstance.launcherActive ? "launchbar" : "fullLauncher"
+    }
+
+    EdgeSwipeUp {
+        id: waveEdges
+
+        anchors.top: statusBarInstance.bottom
+        anchors.bottom: gestureAreaInstance.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        // LunaCE's 30 px, on the TouchPad's 100 px launch bar
+        border: 30 * quickLaunchWave.k
+        distance: 30 * quickLaunchWave.k
+
+        enabled: Settings.tabletUi && AppTweaks.waveLauncherTweakValue === true
+                 && windowManager.gesturesEnabled && cardViewInstance.state !== "fullscreenCard"
+        z: 4.6 // watching over the cards and the keyboard
+
+        onStarted: (sceneX, sceneY) => {
+            notificationDismissArea.collapse();
+            statusBarInstance.hideSystemMenu();
+            quickLaunchWave.apps = launcherInstance.quickLaunchItems();
+            quickLaunchWave.dockWasShown = launcherInstance.launchBarShown;
+            quickLaunchWave.barCentreY = launcherInstance.launchBarCentreY(quickLaunchWave);
+            var p = quickLaunchWave.mapFromItem(null, sceneX, sceneY);
+            quickLaunchWave.start(p.x, p.y);
+        }
+        onMoved: (sceneX, sceneY) => {
+            var p = quickLaunchWave.mapFromItem(null, sceneX, sceneY);
+            quickLaunchWave.move(p.x, p.y);
+        }
+        onEnded: (sceneX, sceneY) => {
+            var p = quickLaunchWave.mapFromItem(null, sceneX, sceneY);
+            quickLaunchWave.end(p.x, p.y);
+        }
+        onCanceled: quickLaunchWave.cancel()
+    }
+
     // Locked or into dock mode with a finger still up: it goes away unused
-    onGesturesEnabledChanged: if (!gesturesEnabled) quickLaunchStache.cancel()
+    onGesturesEnabledChanged: if (!gesturesEnabled) { quickLaunchStache.cancel(); quickLaunchWave.cancel(); }
 
     LunaGestureArea {
         id: gestureAreaInstance

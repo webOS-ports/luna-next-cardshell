@@ -50,6 +50,10 @@ Item {
     property real cellHeight: iconSize + Units.gu(1.4)*2 + Units.gu(3)  // we give margin for two lines of text
 
     property bool isEditionActive: false
+    //! A quick launch is up over it (the tablets' wave, which can start on
+    //! top of it): the grid and its pages stop where they are, and a drag
+    //! the grid had already taken from the finger is let go
+    property bool scrollingStopped: false
 
     //! The app being dragged out of the grid (its draggingActive says when).
     //! Launcher draws it again above the launch bar while it is dragged.
@@ -409,7 +413,7 @@ Item {
 
         snapMode: ListView.SnapOneItem
 
-        interactive: !draggedLauncherIcon.draggingActive
+        interactive: !draggedLauncherIcon.draggingActive && !fullLauncher.scrollingStopped
 
         preferredHighlightBegin: 0
         preferredHighlightEnd: width
@@ -452,6 +456,7 @@ Item {
                 anchors.topMargin: Units.gu(1)
                 width: Math.floor(fullLauncher.width / fullLauncher.cellWidth) * fullLauncher.cellWidth
                 height: parent.height
+                interactive: !fullLauncher.scrollingStopped
 
                 // list of icons, filtered on that tab
                 model: TabApplicationModel {

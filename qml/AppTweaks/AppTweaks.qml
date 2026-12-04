@@ -43,6 +43,7 @@ Item {
     property alias disableAnimationsTweakValue: disableAnimationsTweak.value
     property alias hardwareNavigationKeysTweakValue: hardwareNavigationKeysTweak.value
     property alias hardwareKeyActionsTweakValue: hardwareKeyActionsTweak.value
+    property alias waveLauncherTweakValue: waveLauncherTweak.value
 
     // Set by CardShell when org.webosports.service.eink reports an E Ink
     // panel. Such a panel flashes for every large greyscale update, and a
@@ -86,6 +87,16 @@ Item {
         serviceName: appTweaks.serviceName
         key: "tapRippleSupport"
         defaultValue: true
+    }
+
+    // LunaCE's wave launcher on a tablet: a finger drawn up along the left or
+    // right edge (QuickLaunchWave, EdgeSwipeUp). Off, as it was in LunaCE.
+    Tweak {
+        id: waveLauncherTweak
+        owner: appTweaks.owner
+        serviceName: appTweaks.serviceName
+        key: "waveLauncher"
+        defaultValue: false
     }
 
     // CardGroupListView
