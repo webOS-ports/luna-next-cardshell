@@ -104,6 +104,16 @@ Item {
     //! A drag is moving the middle group's fan, or the groups for it
     readonly property bool fanDragging: fanScroll.active
 
+    //! A finger is moving the groups: the list's own drag, or the drag
+    //! past a big fan's end. webOS 2.2.4 closed every group's fan into a
+    //! pile on each move of such a drag (handleMouseMoveMinimized:
+    //! animateClose, 300 ms OutQuart) and opened the middle group's once
+    //! the finger let go (slideAllGroups: animateOpen, 200 ms OutCubic).
+    //! Fanned as the current group, the group passing the middle spread out
+    //! under the moving finger.
+    readonly property bool stripTracked: internalListView.dragging
+                                         || (fanScroll.active && fanScroll.locked && !fanScroll.inGroup)
+
     function setFanPosition(groupIndex, position) {
         if( groupIndex >= 0 && groupIndex < listCardGroupsModel.count )
             listCardGroupsModel.get(groupIndex).fanPosition = position;
@@ -310,7 +320,7 @@ Item {
             fanPosition: model.fanPosition !== undefined ? model.fanPosition : -1
             // A new current card: the fan is laid out around it again
             onActiveCardIndexChanged: cardGroupListViewItem.setFanPosition(index, -1)
-            fanned: isCurrentGroup && cardGroupListViewItem.isCardedViewActive
+            fanned: isCurrentGroup && cardGroupListViewItem.isCardedViewActive && !cardGroupListViewItem.stripTracked
             groupShift: cardGroupListViewItem.groupShift(index)
 
             y: 0

@@ -227,15 +227,20 @@ Item {
                     }
                 ]
 
-                // The cards of a group spread out and close up in 200 ms,
-                // easing out, as LunaSysMgr laid out the middle group's cards
-                // (slideAllGroups' animateOpen(200, OutCubic)); around a held
-                // card in 350 ms (cardShuffleReorder, 350 OutCubic on 2.2.4).
+                // The middle group's cards spread out in 200 ms OutCubic
+                // (slideAllGroups' animateOpen(200, OutCubic)); a group's
+                // cards close up into a pile in 300 ms OutQuart
+                // (animateClose, at cardSlide's 300 ms OutQuart); around a
+                // held card they move in 350 ms OutCubic (cardShuffleReorder
+                // on 2.2.4). All as LunaSysMgr.
+                readonly property bool shiftOpens: cardGroupListViewInstance.draggedWindow || cardGroupDelegateItem.fanned
                 readonly property int shiftDuration: AppTweaks.disableAnimations ? 0
-                                                   : cardGroupListViewInstance.draggedWindow ? 350 : 200
-                Behavior on shiftAngle { NumberAnimation { duration: slidingCardDelegate.shiftDuration; easing.type: Easing.OutCubic } }
-                Behavior on shiftX { NumberAnimation { duration: slidingCardDelegate.shiftDuration; easing.type: Easing.OutCubic } }
-                Behavior on shiftY { NumberAnimation { duration: slidingCardDelegate.shiftDuration; easing.type: Easing.OutCubic } }
+                                                   : cardGroupListViewInstance.draggedWindow ? 350
+                                                   : cardGroupDelegateItem.fanned ? 200 : 300
+                readonly property int shiftEasing: shiftOpens ? Easing.OutCubic : Easing.OutQuart
+                Behavior on shiftAngle { NumberAnimation { duration: slidingCardDelegate.shiftDuration; easing.type: slidingCardDelegate.shiftEasing } }
+                Behavior on shiftX { NumberAnimation { duration: slidingCardDelegate.shiftDuration; easing.type: slidingCardDelegate.shiftEasing } }
+                Behavior on shiftY { NumberAnimation { duration: slidingCardDelegate.shiftDuration; easing.type: slidingCardDelegate.shiftEasing } }
 
                 property bool isCurrentItem: cardGroupDelegateItem.delegateIsCurrent
                 property bool isCarded: !!windowUserData && windowUserData.windowState === WindowState.Carded
