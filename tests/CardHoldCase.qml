@@ -93,6 +93,9 @@ TestCase {
         var window = compositor.surfaceModel.get(compositor.surfaceModel.count - 1).obj;
         tryVerify(function() { return cardView.currentActiveWindow() === window; }, 1000, appId + " did not come forward");
         tryCompare(cardView, "state", "maximizedCard");
+        // opened itself, not only current while the one before is open
+        tryVerify(function() { return window.userData && window.userData.windowState === WindowState.Maximized; },
+                  1000, appId + " did not open");
         return window;
     }
 

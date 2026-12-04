@@ -92,6 +92,9 @@ TestCase {
         // A new card is selected, and so opened, 10 ms after it is inserted.
         tryVerify(function() { return cardView.currentActiveWindow() === window; }, 1000, appId + " did not come forward");
         tryCompare(cardView, "state", "maximizedCard");
+        // opened itself, not only current while the one before is open
+        tryVerify(function() { return window.userData && window.userData.windowState === WindowState.Maximized; },
+                  1000, appId + " did not open");
         return window;
     }
 
@@ -148,7 +151,8 @@ TestCase {
     // Every card in one slot, the slot's shadow showing, nothing being dragged.
     function checkSettled() {
         compare(list.draggedWindow, null);
-        verify(list.listView.interactive, "the list is still frozen");
+        // a phone's group of five or more has the fan's drag instead
+        verify(list.listView.interactive || list.fanScrolls, "the list is still frozen");
         var inModel = 0;
         for (var g = 0; g < groups.count; ++g)
             inModel += groups.get(g).windowList.count;
@@ -174,9 +178,7 @@ TestCase {
     function cardCentre(group, card) {
         var item = list.listView.itemAtIndex(group);
         verify(item, "group " + group + " has no delegate");
-        var cardWidth = list.cardWindowWidth;
-        var x = item.cardSpread * cardWidth * card + cardWidth / 2;
-        return item.mapToItem(cardView, x, item.height / 2);
+        return item.mapToItem(cardView, item.cardCentreX(card), item.height / 2);
     }
 
     function holdAt(p) {
@@ -289,15 +291,103 @@ TestCase {
         // Hold d, the top card, and move it to where b is the top card under
         // the finger: d goes right above b.
         var group = list.listView.itemAtIndex(0);
-        var step = group.cardSpread * list.cardWindowWidth;
-        var from = cardCentre(0, 3);
-        var to = group.mapToItem(cardView, step * 1.75, group.height / 2);
+        // on b's strip, three quarters of the way to c's edge
+        var bLeft = group.cardCentreX(1) - list.cardWindowWidth / 2;
+        var cLeft = group.cardCentreX(2) - list.cardWindowWidth / 2;
+        // d by its left side: fanned out, its middle is in the right edge
+        // zone, where a held card steps out of its group
+        var dLeft = group.cardCentreX(3) - list.cardWindowWidth / 2;
+        var from = group.mapToItem(cardView, dLeft + 0.2 * list.cardWindowWidth, group.height / 2);
+        verify(from.x < cardView.width * 4 / 5, "d's left side is in the right edge zone");
+        var to = group.mapToItem(cardView, bLeft + 0.75 * (cLeft - bLeft), group.height / 2);
         verify(to.x > cardView.width / 5, "the place above b is in the left edge");
         holdAt(from);
         dragTo(from, to);
         mouseRelease(cardView);
 
         compare(layout(), "a b [d] c");
+        checkSettled();
+    }
+
+    // A held card that passes another card in its group takes that card's
+    // place, and the fan is laid out again around it, the cards making room
+    // (LunaSysMgr's moveReorderSlotCenter: CardGroup::moveActiveCard
+    // compares the held card's x with the others', then the group is laid
+    // out again, 350 ms OutCubic). The place under the finger, which the
+    // fan's cards cover several deep, never changed in a fan.
+    function test_a_held_card_passing_another_takes_its_place_data() {
+        // current: the card the fan is built around; held, by the strip of
+        // it that shows; passed: the card it goes past
+        return [ { tag: "to the left", dir: -1, current: 4, held: 3, passed: 2, strip: -0.35,
+                   before: "a b c d [e]", after: "a b [d] c e" },
+                 { tag: "to the right", dir: 1, current: 0, held: 2, passed: 3, strip: -0.35,
+                   before: "[a] b c d e", after: "a b d [c] e" } ];
+    }
+    function test_a_held_card_passing_another_takes_its_place(data) {
+        var names = ["a", "b", "c", "d", "e"], w = {};
+        for (var i = 0; i < 5; ++i)
+            w[names[i]] = openCard(names[i]);
+        cardView.setCurrentCardState(WindowState.Carded);
+        for (i = 1; i < 5; ++i)
+            verify(groups.moveWindow(w[names[i]], 0, i));
+        groups.setCurrentCardInGroup(groups.get(0), data.current);
+        list.listView.currentIndex = 0;
+        waitForCards();
+        compare(layout(), data.before);
+        var passed = w[names[data.passed]].userData;
+        var middleOf = function(u) { return u.mapToItem(cardView, u.width / 2, u.height / 2); };
+        var angleOf = function(u) {
+            var a = u.mapToItem(cardView, 0, 0), b = u.mapToItem(cardView, u.width, 0);
+            return Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+        };
+        var group = list.listView.currentItem;
+        var from = group.mapToItem(cardView, group.cardCentreX(data.held) + data.strip * list.cardWindowWidth,
+                                   group.height / 2);
+        holdAt(from);
+        compare(list.draggedWindow, w[names[data.held]]);
+        // the held card is the current one now, and the fan is laid out
+        // around it
+        wait(400);
+        var passedBefore = middleOf(passed), angleBefore = angleOf(passed);
+        // until its middle is past the other card's
+        var held = w[names[data.held]].userData;
+        var to = Qt.point(from.x + (passedBefore.x - middleOf(held).x) + data.dir * 20, from.y);
+        verify(to.x > cardView.width / 5 && to.x < cardView.width * 4 / 5, "the drag went into an edge");
+        dragTo(from, to);
+        compare(layout(), data.after, "the held card did not take the other's place");
+        // the other card made room: it moved into the held card's old place
+        // and turned with it
+        var passedNow = middleOf(passed);
+        verify((passedNow.x - passedBefore.x) * -data.dir > 40, "it did not move over: " + passedBefore.x + " -> " + passedNow.x);
+        verify((angleOf(passed) - angleBefore) * -data.dir > 2, "it did not turn with its new place");
+        mouseRelease(cardView, to.x, to.y);
+        compare(layout(), data.after);
+        checkSettled();
+    }
+
+    // A card turned in its fan comes out straight when it is lifted, with
+    // the point under the finger still under it (LunaSysMgr's reorder: rot 0
+    // under the finger). Placed by its corner it jumped by the turn.
+    function test_a_turned_card_lifts_straight_under_the_finger() {
+        var w = openCards(["a", "b", "c"]);
+        verify(groups.moveWindow(w["b"], 0, 1));
+        verify(groups.moveWindow(w["c"], 0, 2));
+        list.listView.currentIndex = 0;
+        waitForCards();
+        var card = w["c"].userData;
+        var a = card.mapToItem(cardView, 0, 0), b = card.mapToItem(cardView, card.width, 0);
+        verify(Math.abs(b.y - a.y) > 5, "c is not turned in its fan");
+        // a third of the way in from its left, on its middle line
+        var finger = card.mapToItem(cardView, card.width / 3, card.height / 2);
+        holdAt(finger);
+        compare(list.draggedWindow, w["c"]);
+        a = card.mapToItem(cardView, 0, 0);
+        b = card.mapToItem(cardView, card.width, 0);
+        fuzzyCompare(b.y, a.y, 0.5, "the lifted card is still turned");
+        var held = card.mapToItem(cardView, card.Drag.hotSpot.x, card.Drag.hotSpot.y);
+        fuzzyCompare(held.x, finger.x, 1, "the card moved across from under the finger");
+        fuzzyCompare(held.y, finger.y, 1, "the card moved up or down from under the finger");
+        mouseRelease(cardView, finger.x, finger.y);
         checkSettled();
     }
 

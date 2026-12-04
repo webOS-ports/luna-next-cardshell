@@ -86,7 +86,7 @@ Item {
               (draggableAppIconItem.selected && draggableAppIconItem.editionMode)
         pulse: draggableAppIconItem.draggingActive
 
-        onStartLaunchApplication: draggableAppIconItem.startLaunchApplication(appId, appParams);
+        onStartLaunchApplication: (appId, appParams) => draggableAppIconItem.startLaunchApplication(appId, appParams);
     }
 
     // App uninstall/remove icon

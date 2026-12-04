@@ -6,7 +6,8 @@ import "../qml/Notifications"
 
 /*
  * The expanded notification area collapses on a press anywhere outside it, and
- * when the launcher or Just Type opens; the press is taken, so nothing
+ * when the launcher or Just Type opens, or a card opens (maximized or
+ * fullscreen, as LunaSysMgr closed the dashboard on a maximize); the press is taken, so nothing
  * underneath reacts to it. Wired as CardsArea wires it, around the real
  * NotificationArea (phone: above the gesture area, the dismiss area above it)
  * and the real NotificationAreaTablet (in the status bar, its list hanging
@@ -28,6 +29,9 @@ Item {
     Item {
         id: windowManager
         property var tapActions: []
+        signal switchToMaximize(Item window)
+        signal switchToFullscreen(Item window)
+        signal switchToCardView()
         function addTapAction(id, fct, data) {
             tapActions.push({ "id": id, "fct": fct, "data": data });
         }
@@ -97,6 +101,7 @@ Item {
                 z: 2
                 notificationArea: area
                 launcher: fakeLauncher
+                windowManagerInstance: windowManager
             }
         }
     }
@@ -120,6 +125,7 @@ Item {
                 z: 2
                 notificationArea: area
                 launcher: fakeLauncher
+                windowManagerInstance: windowManager
             }
 
             Item {
@@ -316,6 +322,32 @@ Item {
             fakeLauncher.justTypeLauncherActive = true;
             compare(area.state, "minimized");
             compare(windowManager.countOf("minimizeNotificationArea"), 0);
+        }
+
+        function test_aCardOpeningCollapses_data() {
+            return [ { tag: "phone maximized", form: "phone", how: "maximize" },
+                     { tag: "phone fullscreen", form: "phone", how: "fullscreen" },
+                     { tag: "tablet maximized", form: "tablet", how: "maximize" },
+                     { tag: "tablet fullscreen", form: "tablet", how: "fullscreen" } ];
+        }
+        function test_aCardOpeningCollapses(data) {
+            build(data.form);
+            openArea();
+            if (data.how === "maximize")
+                windowManager.switchToMaximize(null);
+            else
+                windowManager.switchToFullscreen(null);
+            compare(area.state, "minimized");
+            compare(windowManager.countOf("minimizeNotificationArea"), 0);
+        }
+
+        // back to the card view leaves it as it is
+        function test_theCardViewLeavesItOpen_data() { return forms(); }
+        function test_theCardViewLeavesItOpen(data) {
+            build(data.form);
+            openArea();
+            windowManager.switchToCardView();
+            compare(area.state, "open");
         }
 
         // The lock screen hides the area's Loader. That already collapsed it

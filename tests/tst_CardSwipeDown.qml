@@ -103,6 +103,9 @@ TestCase {
         // A new card is selected, and so opened, 10 ms after it is inserted.
         tryVerify(function() { return cardView.currentActiveWindow() === window; }, 1000, appId + " did not come forward");
         tryCompare(cardView, "state", "maximizedCard");
+        // opened itself, not only current while the one before is open
+        tryVerify(function() { return window.userData && window.userData.windowState === WindowState.Maximized; },
+                  1000, appId + " did not open");
         return window;
     }
 
@@ -185,9 +188,7 @@ TestCase {
     function cardCentre(group, card) {
         var item = list.listView.itemAtIndex(group);
         verify(item, "group " + group + " has no delegate");
-        var cardWidth = list.cardWindowWidth;
-        var x = item.cardSpread * cardWidth * card + cardWidth / 2;
-        return item.mapToItem(cardView, x, item.height / 2);
+        return item.mapToItem(cardView, item.cardCentreX(card), item.height / 2);
     }
 
     function holdAt(p) {
@@ -269,9 +270,9 @@ TestCase {
         waitForCards();
         compare(layout(), "a [b]");
         var group = list.listView.itemAtIndex(0);
-        var step = group.cardSpread * list.cardWindowWidth;
         // On the strip of a that shows beside b
-        pullDown(group.mapToItem(cardView, step / 2, group.height / 2), cardView.height * 0.4);
+        var strip = (group.cardCentreX(0) + group.cardCentreX(1)) / 2 - list.cardWindowWidth / 2;
+        pullDown(group.mapToItem(cardView, strip, group.height / 2), cardView.height * 0.4);
         tryCompare(cardView, "state", "maximizedCard");
         compare(cardView.currentActiveWindow().appId, "a");
         tryCompare(w["a"].userData, "windowState", WindowState.Maximized);

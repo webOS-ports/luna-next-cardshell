@@ -56,6 +56,172 @@ Item {
     //! LunaCE's TouchPad (GapBetweenCardGroups), in Pre3 and TouchPad pixels,
     //! scaled as the cards' shadows are. It was gu(2).
     readonly property real groupGap: (Settings.tabletUi ? 30 : 10) * Units.gu(1) / 10
+    //! The step between the cards of a fanned group, in card widths, before
+    //! any pinch: a third of a card on webOS 2.2.4, 0.35 of that on LunaCE's
+    //! TouchPad (CardGroup::calculateOpenedPositions)
+    readonly property real fanStep: Settings.tabletUi ? 0.35 / 3 : 1 / 3
+    //! Widest a pinch spreads a group, in card widths
+    readonly property real widestFanStep: 0.6
+
+    //! Closest a pinch brings a group's cards, in card widths
+    readonly property real closestFanStep: 0.1
+
+    //! The spread a pinch that started on a group spread by startRatio (0:
+    //! the device's own step) has reached at scale: from the step in use, so
+    //! the cards follow the fingers at once, either way.
+    function pinchedSpread(startRatio, scale) {
+        var from = startRatio > 0 ? startRatio : fanStep;
+        return Math.max(closestFanStep, Math.min(widestFanStep, from * scale));
+    }
+
+    ///////// Scrolling inside a group //////////
+    //
+    // On a phone a group of five cards or more scrolls inside itself, as on
+    // webOS 2.2.4: a horizontal drag moves the card the fan is laid out
+    // around, a position for each third of the screen the finger goes
+    // (CardGroup::adjustHorizontally, a third of a card window's own width),
+    // between the second card and the fourth from the end. Once the fan is
+    // at its end the drag moves the groups instead, for the rest of the
+    // touch (handleMouseMoveMinimized, m_trackWithinGroup = !atEdge). A
+    // flick while the fan is still being moved moves it on by the speed
+    // over a thousand (CardGroup::flick), else one group. LunaCE never
+    // scrolled a group (its clampCurrentPosition always centres), so a
+    // tablet does not.
+    //
+    // The list does not take those drags then: fanScroll does, the groups'
+    // part too.
+
+    //! The middle group scrolls inside itself
+    //! Not under the launcher: its pages do not take a touch on its press,
+    //! and this drag took their swipes. Not while the list itself moves: a
+    //! drag from a smaller group made the big one the middle group half
+    //! way, this came on, the list let go of the touch and stopped between
+    //! the two, and the fan took the rest of the drag.
+    readonly property bool fanScrolls: !Settings.tabletUi && isCardedViewActive && !draggedWindow && !launcherShown &&
+                                       !internalListView.moving &&
+                                       !!internalListView.currentItem && internalListView.currentItem.cardCount >= 5
+
+    //! A drag is moving the middle group's fan, or the groups for it
+    readonly property bool fanDragging: fanScroll.active
+
+    function setFanPosition(groupIndex, position) {
+        if( groupIndex >= 0 && groupIndex < listCardGroupsModel.count )
+            listCardGroupsModel.get(groupIndex).fanPosition = position;
+    }
+
+    //! Where the middle group's fan is now: from the model, not the fan as
+    //! laid out, which follows a moment later (and two moves in that moment
+    //! lost one)
+    function __fanPositionNow() {
+        var group = internalListView.currentItem;
+        if( !group ) return 0;
+        var stored = listCardGroupsModel.get(internalListView.currentIndex).fanPosition;
+        return group.anchorOf(group.cardCount, group.activeCardIndex, stored !== undefined ? stored : -1);
+    }
+
+    //! The middle group's fan is at its end for a finger going dx that way
+    //! (CardGroup::atEdge)
+    function __fanAtEdge(dx) {
+        var group = internalListView.currentItem;
+        if( !group || group.cardCount <= 4 ) return true;
+        var p = __fanPositionNow();
+        return dx > 0 ? p <= 1 + 1e-6 : p >= group.cardCount - 3 - 1e-6;
+    }
+
+    //! Moves the middle group's fan for a finger gone dx
+    function __scrollFan(dx) {
+        var group = internalListView.currentItem;
+        if( !group || internalListView.width <= 0 ) return;
+        var p = __fanPositionNow() - dx / (internalListView.width / 3);
+        setFanPosition(internalListView.currentIndex, Math.max(1, Math.min(group.cardCount - 3, p)));
+    }
+
+    //! Speed past which a let-go is a flick, in px/s: the Pre3's hidd
+    //! flicked at about 283 Pre3 px/s (palm-gestures FINDINGS)
+    readonly property real __flickSpeed: 283 * Units.gu(1) / 10
+
+    //! How far fanScroll has the groups off where the list has them. The
+    //! list itself does not move during that drag: set from here, its
+    //! contentX made another group current as soon as the middle one left
+    //! its range, the big fan collapsed and spread again, and the next
+    //! move put it back (cards flickering in and out).
+    property real stripOffset: 0
+
+    function __fanDragEnded(inGroup, vx, startIndex) {
+        var flick = Math.abs(vx) > __flickSpeed;
+        if( inGroup ) {
+            // vx in Pre3 pixels a second, as LunaSysMgr had it
+            if( flick ) __scrollFan(vx / (Units.gu(1) / 10) / 1000 * (internalListView.width / 3));
+            stripBack.restart();
+            return;
+        }
+        var to = startIndex;
+        if( flick ) {
+            to = startIndex + (vx < 0 ? 1 : -1);
+        }
+        else {
+            // the group nearest the middle of the screen, as LunaSysMgr took
+            // it, where the groups are drawn (groupShift)
+            to = __groupNearest(internalListView.contentX + internalListView.width / 2 - stripOffset, startIndex);
+        }
+        to = Math.max(0, Math.min(internalListView.count - 1, to));
+        if( to !== internalListView.currentIndex ) {
+            // The list goes to that group at once, and the offset takes up
+            // the jump, so nothing moves; then the offset slides away.
+            var before = internalListView.contentX;
+            internalListView._toNewCard = true;
+            internalListView.currentIndex = to;
+            internalListView.forceLayout();
+            internalListView._toNewCard = false;
+            stripOffset += internalListView.contentX - before;
+        }
+        // to the group, 300 ms OutQuart, as LunaSysMgr slid all the groups
+        // (slideAllGroups, cardSlideDuration)
+        stripBack.restart();
+    }
+
+    //! The group drawn nearest x, across the list's content: its own place
+    //! there and its groupShift
+    function __groupNearest(x, otherwise) {
+        var items = internalListView.contentItem.children, best = otherwise, bestDistance = Infinity;
+        for( var k = 0; k < items.length; ++k ) {
+            var item = items[k];
+            if( item.groupIndex === undefined || item.groupIndex < 0 || !item.visible ) continue;
+            var d = Math.abs(item.x + item.width / 2 + item.groupShift - x);
+            if( d < bestDistance ) { bestDistance = d; best = item.groupIndex; }
+        }
+        return best;
+    }
+
+    //! How far group i is drawn off its place in the list, one card wide
+    //! there, so that the cards of the groups between it and the middle one
+    //! keep the gap between groups: the middle group's reach on that side,
+    //! and that of the piles in between, a pile's cards 10 Pre3 pixels apart
+    function groupShift(i) {
+        var c = internalListView.currentIndex, middle = internalListView.currentItem;
+        if( i === c || c < 0 || !middle ) return 0;
+        var shift = 0, j;
+        if( i > c ) {
+            shift = middle.reachRight;
+            for( j = c + 1; j < i; ++j ) shift += __pileReach(j);
+        }
+        else {
+            shift = -middle.reachLeft;
+            for( j = i; j < c; ++j ) shift -= __pileReach(j);
+        }
+        return shift;
+    }
+    function __pileReach(j) {
+        var group = j >= 0 && j < listCardGroupsModel.count ? listCardGroupsModel.get(j) : null;
+        var n = group && group.windowList ? group.windowList.count : 1;
+        return Math.max(0, n - 1) * Units.gu(1);
+    }
+
+    NumberAnimation {
+        id: stripBack
+        target: cardGroupListViewItem; property: "stripOffset"; to: 0
+        duration: AppTweaks.disableAnimations ? 0 : 300; easing.type: Easing.OutQuart
+    }
     property bool isCardedViewActive: false
 
     signal cardRemove(Item window);
@@ -128,7 +294,7 @@ Item {
                     if(cardGroupListViewItem.isCardedViewActive) {
                         // fetch ratio from card group model; gone while the
                         // delegate of a removed group is torn down
-                        return spreadRatio !== undefined ? spreadRatio : 0.1;
+                        return spreadRatio !== undefined ? spreadRatio : 0;
                     } else {
                         return 0; // current card is maximized or fullscreen
                     }
@@ -138,6 +304,14 @@ Item {
             }
 
             delegateIsCurrent: ListView.isCurrentItem
+            // index, not ListView.isCurrentItem: see cardSpread
+            isCurrentGroup: index === internalListView.currentIndex
+            groupIndex: index
+            fanPosition: model.fanPosition !== undefined ? model.fanPosition : -1
+            // A new current card: the fan is laid out around it again
+            onActiveCardIndexChanged: cardGroupListViewItem.setFanPosition(index, -1)
+            fanned: isCurrentGroup && cardGroupListViewItem.isCardedViewActive
+            groupShift: cardGroupListViewItem.groupShift(index)
 
             y: 0
             z: ListView.isCurrentItem ? 1 : 0
@@ -174,14 +348,15 @@ Item {
             }
         }
         onPinchFinished: _pinching = false
-        onPinchUpdated: {
+        onPinchUpdated: (pinch) => {
             var newRatio = _initialRatio*pinch.scale;
             if(_isCardAloneInGroup) {
                 // pinch to zoom
                 cardGroupListViewItem.cardScale = Math.max(0.2, Math.min(0.7, newRatio));
             } else {
                 // pinch to spread
-                listCardGroupsModel.get(internalListView.currentIndex).spreadRatio = Math.max(0.1, Math.min(0.6, newRatio));
+                listCardGroupsModel.get(internalListView.currentIndex).spreadRatio =
+                        cardGroupListViewItem.pinchedSpread(_initialRatio, pinch.scale);
             }
         }
 
@@ -189,13 +364,16 @@ Item {
             id: internalListView
 
             anchors.fill: parent
+            // fanScroll's drag of the groups (stripOffset)
+            transform: Translate { x: cardGroupListViewItem.stripOffset }
 
-            // The current group in the middle, as a whole: LunaSysMgr slid
-            // the active group to the centre of the screen (slideAllGroups).
-            // A range one card wide centred a stack's first card instead.
-            readonly property real currentGroupWidth: currentItem ? currentItem.width : cardWindowWidth
-            preferredHighlightBegin: width/2-currentGroupWidth/2
-            preferredHighlightEnd: width/2+currentGroupWidth/2
+            // The current group in the middle: LunaSysMgr slid the active
+            // group to the centre of the screen (slideAllGroups). Every
+            // group is one card wide to the list, the card it is laid out
+            // around in its middle (CardGroupDelegate), so a range one card
+            // wide puts that card in the middle of the screen.
+            preferredHighlightBegin: width/2-cardWindowWidth/2
+            preferredHighlightEnd: width/2+cardWindowWidth/2
             highlightRangeMode: ListView.StrictlyEnforceRange
             highlightFollowsCurrentItem: true
             // Slid to the group it is given, 300 ms, as LunaSysMgr slid all
@@ -219,8 +397,78 @@ Item {
             smooth: !internalListView.moving
             focus: true
             interactive: cardGroupListViewItem.interactiveList && !cardGroupListViewItem.draggedWindow &&
-                         !cardGroupListViewItem.loadingCardShown
+                         !cardGroupListViewItem.loadingCardShown && !cardGroupListViewItem.fanScrolls
             snapMode: ListView.SnapOneItem
+
+            // A horizontal drag while the middle group scrolls inside itself
+            // (above). In scene coordinates: the list's own move as it goes.
+            DragHandler {
+                id: fanScroll
+                objectName: "fanScroll"
+                target: null
+                yAxis.enabled: false
+                enabled: (cardGroupListViewItem.fanScrolls || active) && cardGroupListViewItem.interactiveList
+                // Not given up once it has the touch: the cards turn as the
+                // fan moves, the finger's way across goes partly along a
+                // card's own up and down, and its swipe away took the touch.
+                // A Flickable takes it all the same, so the cards' swipe is
+                // off while this drags (fanDragging).
+                grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.CanTakeOverFromHandlersOfDifferentType
+                                 | PointerHandler.CanTakeOverFromHandlersOfSameType
+                property real lastX: 0
+                property bool locked: false
+                property bool inGroup: false
+                property real stripFromX: 0
+                property real stripFromOffset: 0
+                property int startIndex: 0
+                // The lock move, once a touch, whichever of active and the
+                // centroid changes first
+                function lock() {
+                    locked = true;
+                    stripBack.stop();
+                    var x = centroid.scenePosition.x;
+                    startIndex = internalListView.currentIndex;
+                    // The whole way from the press, as LunaSysMgr gave the
+                    // lock move: no lag behind the finger.
+                    var total = x - centroid.scenePressPosition.x;
+                    inGroup = !cardGroupListViewItem.__fanAtEdge(total);
+                    stripFromX = centroid.scenePressPosition.x;
+                    stripFromOffset = cardGroupListViewItem.stripOffset;
+                    lastX = x;
+                    if( inGroup )
+                        cardGroupListViewItem.__scrollFan(total);
+                    else
+                        cardGroupListViewItem.stripOffset = stripFromOffset + (x - stripFromX);
+                }
+                onActiveChanged: {
+                    if( active ) {
+                        if( !locked ) lock();
+                    }
+                    else {
+                        if( locked )
+                            cardGroupListViewItem.__fanDragEnded(inGroup, centroid.velocity.x, startIndex);
+                        locked = false;
+                    }
+                }
+                onCentroidChanged: {
+                    if( !active ) return;
+                    if( !locked ) { lock(); return; }
+                    var x = centroid.scenePosition.x, d = x - lastX;
+                    lastX = x;
+                    if( d === 0 ) return;
+                    if( inGroup ) {
+                        if( !cardGroupListViewItem.__fanAtEdge(d) ) {
+                            cardGroupListViewItem.__scrollFan(d);
+                            return;
+                        }
+                        // at its end: the groups move for the rest of the touch
+                        inGroup = false;
+                        stripFromX = x - d;
+                        stripFromOffset = cardGroupListViewItem.stripOffset;
+                    }
+                    cardGroupListViewItem.stripOffset = stripFromOffset + (x - stripFromX);
+                }
+            }
 
             // On a phone, a tap on empty space beside the middle group moves
             // one group that way, as on webOS 2.2.4 (CardWindowManager::
@@ -268,6 +516,7 @@ Item {
                 if( internalListView.currentIndex>=0 )
                     cardGroupListViewItem.currentCardChanged()
             }
+
 
             function delayedCardSelect(windowToSelect) {
                 cardSelectTimer._windowToSelect = windowToSelect;
@@ -339,8 +588,13 @@ Item {
                 anchors.fill: parent
 
                 function setDraggedWindow(windowUserData) {
-                    // convert position of card
-                    var newPos = mapFromItem(windowUserData.parent, windowUserData.x, windowUserData.y)
+                    // Where the finger holds it: a card turned in its fan
+                    // comes out straight, as LunaSysMgr lifted it (rot 0,
+                    // handleMouseMoveReorder), and the point under the
+                    // finger stays there. Placed by its corner, a turned
+                    // card jumped, and the drag went that far off the finger.
+                    var hot = windowUserData.Drag.hotSpot;
+                    var under = mapFromItem(windowUserData, hot.x, hot.y);
                     // delete old anchors
                     windowUserData.anchors.fill = undefined;
 
@@ -348,8 +602,8 @@ Item {
                     windowUserData.parent = cardWindowWrapper;
 
                     // set correct position
-                    windowUserData.x = newPos.x;
-                    windowUserData.y = newPos.y;
+                    windowUserData.x = under.x - hot.x;
+                    windowUserData.y = under.y - hot.y;
                     windowUserData.visible = true;
                 }
             }
@@ -490,6 +744,19 @@ Item {
     onIsCardedViewActiveChanged: if( !isCardedViewActive ) cancelCardDrag()
     onVisibleChanged: if( !visible ) cancelCardDrag()
 
+    //! The delegate of group i, or null. ListView.itemAtIndex() gave null
+    //! for a group on the screen, even the current one, once groups had
+    //! been closed and made again: a held card then never moved in its
+    //! group.
+    function __groupItem(i) {
+        if( i === internalListView.currentIndex && internalListView.currentItem )
+            return internalListView.currentItem;
+        var items = internalListView.contentItem.children;
+        for( var k = 0; k < items.length; ++k )
+            if( items[k].groupIndex === i ) return items[k];
+        return null;
+    }
+
     // point is in internalListView's coordinates
     function __dragMovedTo(point) {
         if( !draggedWindow ) return;
@@ -514,12 +781,13 @@ Item {
         }
         reorderStep.__pendingDragPoint = null;
 
-        // In the middle: its place in its own group, under the finger
+        // In the middle: its place in its own group, by where its middle is
         var pos = listCardGroupsModel.find(draggedWindow);
-        var group = pos ? internalListView.itemAtIndex(pos.group) : null;
-        if( !group ) return;
-        var local = group.mapFromItem(internalListView, point.x, point.y);
-        listCardGroupsModel.moveWindow(draggedWindow, pos.group, group.slotAt(local.x));
+        var group = pos ? __groupItem(pos.group) : null;
+        var held = draggedWindow.userData;
+        if( !group || !held ) return;
+        var middle = held.mapToItem(group, held.width / 2, held.height / 2);
+        listCardGroupsModel.moveWindow(draggedWindow, pos.group, group.slotFor(pos.card, middle.x));
         var after = listCardGroupsModel.find(draggedWindow);
         if( after && after.card !== pos.card )
             reorderStep.restart();
