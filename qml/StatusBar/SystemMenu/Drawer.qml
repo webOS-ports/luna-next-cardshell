@@ -99,7 +99,7 @@ Column {
     states:[
         State {
             name: "DRAWER_OPEN"
-            PropertyChanges { target: body; height: body.childrenRect.height}
+            PropertyChanges { target: body; height: drawerBody ? drawerBody.height : 0 }
         },
         State {
             name: "DRAWER_CLOSED"

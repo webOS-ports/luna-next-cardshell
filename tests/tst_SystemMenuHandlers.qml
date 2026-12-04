@@ -10,6 +10,10 @@ import "../qml/StatusBar/SystemMenu"
  * Qt drops the injection. Every part's signal with a parameter is emitted
  * here into both menus, the classic one and the new one, and a warning
  * fails the test. So does a slider's own handlers' mouse, dragged.
+ *
+ * And a drawer (Wi-Fi, Bluetooth, VPN, SIM) opens to the height of what is
+ * in it. Taken from its own childrenRect, that height looped as it opened
+ * ("Binding loop detected for property "height"").
  */
 Item {
     id: root
@@ -39,6 +43,23 @@ Item {
     Component {
         id: newComponent
         NewDeviceMenu { currentTab: "wifi" }
+    }
+
+    Component {
+        id: drawerComponent
+        Drawer {
+            width: 300
+            drawerHeader: MenuListEntry { content: Item { width: 300; height: 20 } }
+            drawerBody: Column {
+                width: parent.width
+                property alias rows: rowRepeater.model
+                Repeater {
+                    id: rowRepeater
+                    model: 2
+                    Item { width: parent.width; height: 40 }
+                }
+            }
+        }
     }
 
     Component {
@@ -140,6 +161,40 @@ Item {
                 compare(menu.flickableOverride, false, "held off again");
             }
             compare(wired, 2, "brightness and volume hold the flick");
+        }
+
+        // Open, a drawer is as tall as what is in it, and follows it as it
+        // grows (a network found while the Wi-Fi drawer is open); closed,
+        // nothing of it shows.
+        function test_a_drawer_is_as_tall_as_its_body() {
+            failOnWarning(/Binding loop/);
+            var drawer = createTemporaryObject(drawerComponent, root);
+            var body = drawer.drawerBody.parent;
+            drawer.open();
+            tryCompare(body, "height", 80);
+            drawer.drawerBody.rows = 3;
+            tryCompare(body, "height", 120);
+            drawer.close();
+            tryCompare(body, "height", 0);
+            verify(!drawer.isOpen());
+        }
+
+        function test_a_drawer_opens_without_a_binding_loop_data() {
+            return [ { tag: "classic", menu: classicComponent } ];
+        }
+
+        function test_a_drawer_opens_without_a_binding_loop(data) {
+            failOnWarning(/Binding loop/);
+            var menu = createTemporaryObject(data.menu, root);
+            var drawers = itemsWith(menu, "isOpen").filter(function(d) { return typeof d.open === "function"; });
+            verify(drawers.length >= 4, "drawers: " + drawers.length);
+            for (var i = 0; i < drawers.length; i++) {
+                drawers[i].open();
+                tryVerify(function() { return drawers[i].isOpen(); });
+                wait(400);
+                drawers[i].close();
+                wait(400);
+            }
         }
     }
 }
