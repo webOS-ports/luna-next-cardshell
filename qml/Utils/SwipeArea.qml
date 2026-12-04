@@ -13,6 +13,16 @@ MouseArea {
     signal swipeLeftGesture(int modifiers)
     signal swipeRightGesture(int modifiers)
 
+    //! Swipe up and hold: the finger went up out of the area and stopped
+    //! there (webOS 2.2.4's QUICK_LAUNCH). Then it moves on and lifts with
+    //! quickLaunchMoved and quickLaunchEnded, and nothing else comes of the
+    //! touch. Positions are the scene's. Only with quickLaunchEnabled.
+    signal quickLaunchStarted(real sceneX, real sceneY)
+    signal quickLaunchMoved(real sceneX, real sceneY)
+    signal quickLaunchEnded(real sceneX, real sceneY)
+    //! The touch was taken away (a cancelled touch, the area hidden)
+    signal quickLaunchCanceled()
+
     /* Gestures are told apart by distance alone, when the finger lifts, as
        webOS 2.2.4's gesture area did (hidd's libhidtouchpanel,
        GestureStateMachineFinger, with /etc/hidd's thresholds; no speed is
@@ -33,16 +43,80 @@ MouseArea {
     property real swipeDistance: 35 * pre3Pixel
     property real swipeDownDistance: 10 * pre3Pixel
 
+    /* Swipe up and hold, as hidd's QUICK_LAUNCH, checked all the time the
+       finger is down: it went down in the area, is now swipeUpDistance or
+       more above it, moves up or down at no more than 200 px/s, and
+       450 ms have gone since it went down. hidd took the speed over its
+       last six samples at 100 a second; here, over the last 60 ms. */
+    property bool quickLaunchEnabled: false
+    property int quickLaunchHoldTime: 450
+    property real quickLaunchMaxSpeed: 200 * pre3Pixel   // px/s
+    readonly property int _speedWindow: 60               // ms
+    readonly property bool quickLaunching: _quickLaunching
+
     /* Where the finger went down */
     property real _startX: 0
     property real _startY: 0
+    property double _startTime: 0
     /* The finger went further than tapRadius from there */
     property bool _swipeInitiated: false
+    property bool _quickLaunching: false
+    /* The last moves: { t, y } */
+    property var _samples: []
+    property real _lastX: 0
+    property real _lastY: 0
+
+    function _sceneOf(x, y) { return mapToItem(null, x, y); }
+
+    // Once the wave is up, nothing above takes the touch away from it
+    preventStealing: _quickLaunching
+
+    function _sample(y) {
+        var now = Date.now();
+        _samples.push({ "t": now, "y": y });
+        while( _samples.length > 1 && now - _samples[0].t > _speedWindow )
+            _samples.shift();
+    }
+
+    // Up or down, in px/s, over the last _speedWindow ms: none in that time
+    // is a finger at rest.
+    function _verticalSpeed() {
+        var now = Date.now();
+        var recent = _samples.filter(function(e) { return now - e.t <= _speedWindow; });
+        if( recent.length < 2 ) return 0;
+        var first = recent[0], last = recent[recent.length - 1];
+        var dt = Math.max(1, now - first.t);
+        return (last.y - first.y) * 1000 / dt;
+    }
+
+    function _checkQuickLaunch() {
+        if( !quickLaunchEnabled || _quickLaunching || !pressed ) return;
+        if( Date.now() - _startTime <= quickLaunchHoldTime ) return;
+        if( _lastY > -swipeUpDistance ) return;
+        if( Math.abs(_verticalSpeed()) > quickLaunchMaxSpeed ) return;
+        _quickLaunching = true;
+        var p = _sceneOf(_lastX, _lastY);
+        quickLaunchStarted(p.x, p.y);
+    }
+
+    Timer {
+        id: quickLaunchCheck
+        interval: 16
+        repeat: true
+        running: swipeArea.pressed && swipeArea.quickLaunchEnabled && !swipeArea._quickLaunching
+        onTriggered: swipeArea._checkQuickLaunch()
+    }
 
     onPressed: (mouse) => {
         _startX = mouse.x;
         _startY = mouse.y;
+        _lastX = mouse.x;
+        _lastY = mouse.y;
+        _startTime = Date.now();
+        _samples = [];
+        _sample(mouse.y);
         _swipeInitiated = false;
+        _quickLaunching = false;
     }
 
     onPressAndHold: (mouse) => {
@@ -51,10 +125,27 @@ MouseArea {
     }
 
     onPositionChanged: (mouse) => {
+        _lastX = mouse.x;
+        _lastY = mouse.y;
+        if( _quickLaunching ) {
+            var p = _sceneOf(mouse.x, mouse.y);
+            quickLaunchMoved(p.x, p.y);
+            return;
+        }
+        _sample(mouse.y);
         if (mouse.wasHeld) return;  // if the intent is a long press, ignore the movements
         var dx = mouse.x - _startX, dy = mouse.y - _startY;
         if( dx*dx + dy*dy > tapRadius*tapRadius )
             _swipeInitiated = true;
+        _checkQuickLaunch();
+    }
+
+    onCanceled: {
+        if( _quickLaunching ) {
+            _quickLaunching = false;
+            quickLaunchCanceled();
+        }
+        _swipeInitiated = false;
     }
 
     /* The gesture the finger made, in 2.2.4's order: up, across, down */
@@ -82,6 +173,13 @@ MouseArea {
     }
 
     onReleased: (mouse) => {
+        if( _quickLaunching ) {
+            _quickLaunching = false;
+            _swipeInitiated = false;
+            var p = _sceneOf(mouse.x, mouse.y);
+            quickLaunchEnded(p.x, p.y);
+            return;
+        }
         if (mouse.wasHeld) return; // don't interfere with long press events
 
         if( !_swipeInitiated )

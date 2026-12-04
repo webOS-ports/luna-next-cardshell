@@ -41,6 +41,9 @@ Item {
         SignalSpy { id: ups; target: area; signalName: "swipeUpGesture" }
         SignalSpy { id: downs; target: area; signalName: "swipeDownGesture" }
         SignalSpy { id: cancels; target: area; signalName: "swipeCanceled" }
+        SignalSpy { id: qlStarts; target: area; signalName: "quickLaunchStarted" }
+        SignalSpy { id: qlMoves; target: area; signalName: "quickLaunchMoved" }
+        SignalSpy { id: qlEnds; target: area; signalName: "quickLaunchEnded" }
         SignalSpy { id: gestureTaps; target: gestureArea; signalName: "tapGesture" }
         SignalSpy { id: gestureRights; target: gestureArea; signalName: "swipeRightGesture" }
 
@@ -53,6 +56,82 @@ Item {
             ups.clear();
             downs.clear();
             cancels.clear();
+            qlStarts.clear();
+            qlMoves.clear();
+            qlEnds.clear();
+            area.quickLaunchEnabled = true;
+        }
+
+        // A test that failed half way leaves no finger down for the next
+        function cleanup() {
+            if (area.pressed)
+                mouseRelease(area, 300, 50);
+        }
+
+        // ---- swipe up and hold: the quick launch wave ----
+
+        // The area's top is 50 px above the press, in Pre3 pixels
+        function topFromPress() { return -50 / px; }
+
+        // Up to `dy` Pre3 px from the press in `ms`, then still for `holdMs`
+        function upAndHold(dy, ms, holdMs) {
+            var x = 300, y = 50, steps = Math.max(1, Math.round(ms / 16));
+            mousePress(area, x, y);
+            for (var i = 1; i <= steps; ++i)
+                mouseMove(area, x, y + dy * px * i / steps, ms / steps, Qt.LeftButton);
+            wait(holdMs);
+            return Qt.point(x, y + dy * px);
+        }
+
+        function test_up_and_held_is_the_quick_launch() {
+            var at = upAndHold(topFromPress() - 40, 150, 200);
+            // 350 ms since the press: not yet
+            compare(qlStarts.count, 0, "before 450 ms");
+            tryCompare(qlStarts, "count", 1, 400);
+            var scene = area.mapToItem(null, at.x, at.y);
+            fuzzyCompare(qlStarts.signalArguments[0][0], scene.x, 1);
+            fuzzyCompare(qlStarts.signalArguments[0][1], scene.y, 1);
+            // the finger goes on along it, and lifts: the wave's, nothing else
+            mouseMove(area, at.x - 100, at.y, 16, Qt.LeftButton);
+            compare(qlMoves.count, 1);
+            fuzzyCompare(qlMoves.signalArguments[0][0], scene.x - 100, 1);
+            mouseRelease(area, at.x - 100, at.y, Qt.LeftButton, Qt.NoModifier, 16);
+            compare(qlEnds.count, 1);
+            compare(counts(), "tap 0 up 0 down 0 left 0 right 0 none 0");
+        }
+
+        function test_not_while_it_still_moves() {
+            var x = 300, y = 50, top = topFromPress() - 40;
+            mousePress(area, x, y);
+            // up past the line, then on up at 400 px/s for 600 ms
+            mouseMove(area, x, y + top * px, 100, Qt.LeftButton);
+            for (var i = 1; i <= 30; ++i)
+                mouseMove(area, x, y + (top - i * 8) * px, 20, Qt.LeftButton);
+            compare(qlStarts.count, 0, "it moved on up");
+            // stopped: now it is the wave
+            tryCompare(qlStarts, "count", 1, 300);
+            mouseRelease(area, x, y + (top - 240) * px, Qt.LeftButton, Qt.NoModifier, 16);
+        }
+
+        function test_not_short_of_the_line() {
+            var at = upAndHold(topFromPress() - 23, 150, 700);
+            compare(qlStarts.count, 0, "23 px above the area");
+            mouseRelease(area, at.x, at.y, Qt.LeftButton, Qt.NoModifier, 16);
+            compare(qlEnds.count, 0);
+        }
+
+        function test_a_quick_swipe_up_is_still_up() {
+            stroke(0, topFromPress() - 40, 120);
+            compare(qlStarts.count, 0);
+            compare(counts(), "tap 0 up 1 down 0 left 0 right 0 none 0");
+        }
+
+        function test_not_unless_enabled() {
+            area.quickLaunchEnabled = false;
+            var at = upAndHold(topFromPress() - 40, 150, 700);
+            compare(qlStarts.count, 0);
+            mouseRelease(area, at.x, at.y, Qt.LeftButton, Qt.NoModifier, 16);
+            compare(counts(), "tap 0 up 1 down 0 left 0 right 0 none 0");
         }
 
         // webOS 2.2.4's gesture area, in Pre3 pixels
@@ -101,6 +180,8 @@ Item {
         }
 
         function test_up_is_leaving_the_area_by_27_px(data) {
+            // the distance alone: slow and held up there, it is the wave
+            area.quickLaunchEnabled = false;
             stroke(0, data.dy, data.ms || 60);
             compare(counts(), data.gives);
         }
