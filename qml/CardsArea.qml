@@ -406,6 +406,7 @@ WindowManager {
 
         gestureAreaInstance: gestureAreaInstance
         windowManagerInstance: parent
+        quickLaunchUp: quickLaunchStache.up
 
         anchors.top: statusBarInstance.bottom
         anchors.bottom: notificationAreaInstance.top
@@ -495,6 +496,7 @@ WindowManager {
     // notification area and before the status bar, so it sits over the first
     // two and under the bar - and under the tablet's list, which hangs from it.
     NotificationDismissArea {
+        id: notificationDismissArea
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
@@ -934,8 +936,61 @@ WindowManager {
         onShowPowerMenu: windowManager.showPowerMenu();
     }
 
+    /*
+     * webOS 2.2.4's quick launch: a swipe up from the gesture area, held still
+     * above it, brings the launch bar's apps up along a band that follows the
+     * finger; lifting over one launches it. Phones only: LunaCE, which the
+     * tablets follow, had no such gesture by default.
+     *
+     * As 2.2.4 had it, a dashboard or the system menu that is open closes
+     * first, and it is not there while locked or in dock mode (gesturesEnabled)
+     * or over a fullscreen card (the gesture area is hidden then).
+     */
+    QuickLaunchStache {
+        id: quickLaunchStache
+
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: gestureAreaInstance.top
+        topLimit: statusBarInstance.barHeight
+
+        z: 4.5 // over the keyboard, under dock mode and a fullscreen card
+
+        onLaunchApp: (appId) => launcherInstance.launchApplication(appId, {})
+        onToggleLauncher: launcherInstance.state = launcherInstance.launcherActive ? "launchbar" : "fullLauncher"
+    }
+
+    Connections {
+        target: gestureAreaInstance
+        function onQuickLaunchStarted(sceneX, sceneY) {
+            notificationDismissArea.collapse();
+            statusBarInstance.hideSystemMenu();
+            quickLaunchStache.apps = launcherInstance.quickLaunchItems();
+            quickLaunchStache.dockWasShown = launcherInstance.launchBarShown;
+            var p = quickLaunchStache.mapFromItem(null, sceneX, sceneY);
+            quickLaunchStache.start(p.x, p.y);
+        }
+        function onQuickLaunchMoved(sceneX, sceneY) {
+            var p = quickLaunchStache.mapFromItem(null, sceneX, sceneY);
+            quickLaunchStache.move(p.x, p.y);
+        }
+        function onQuickLaunchEnded(sceneX, sceneY) {
+            var p = quickLaunchStache.mapFromItem(null, sceneX, sceneY);
+            quickLaunchStache.end(p.x, p.y);
+        }
+        function onQuickLaunchCanceled() {
+            quickLaunchStache.cancel();
+        }
+    }
+
+    // Locked or into dock mode with a finger still up: it goes away unused
+    onGesturesEnabledChanged: if (!gesturesEnabled) quickLaunchStache.cancel()
+
     LunaGestureArea {
         id: gestureAreaInstance
+
+        quickLaunchEnabled: !Settings.tabletUi && windowManager.gesturesEnabled
 
         // Tweaks > Show gesture area; shown until Tweaks answers.
         enableGestureArea: AppTweaks.gestureAreaTweakValue !== false

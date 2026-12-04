@@ -439,6 +439,26 @@ Item {
         return ids;
     }
 
+    //! The bar's apps in its order with their names, for the quick launch:
+    //! [{ appId, icon, title }]. Copies, so a later change to either model
+    //! leaves them as they were.
+    function quickLaunchItems() {
+        var items = [];
+        for( var i=0; i<launcherListModel.items.count; ++i ) {
+            var entry = launcherListModel.items.get(i).model;
+            var title = "";
+            for( var j=0; j<appsModel.count; ++j ) {
+                var app = appsModel.get(j);
+                if( app.id === entry.appId ) {
+                    title = app.title;
+                    break;
+                }
+            }
+            items.push({ "appId": entry.appId, "icon": String(entry.icon), "title": title });
+        }
+        return items;
+    }
+
     //! Makes ids the bar's arrangement: remembers it, stores it, shows it.
     function applyLayout(ids) {
         _savedLayout = ids;

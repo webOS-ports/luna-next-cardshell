@@ -16,7 +16,7 @@ import "../qml/WindowManager"
  */
 Item {
     id: root
-    width: 600; height: 200
+    width: 600; height: 400
 
     SwipeArea {
         id: area
@@ -29,6 +29,18 @@ Item {
         id: gestureArea
         x: 0; y: 0
         width: 600; height: 90
+    }
+
+    // Another, with room above it for a quick launch
+    LunaGestureArea {
+        id: qlGestureArea
+        x: 0; y: 300
+        width: 600; height: 100
+    }
+
+    Component {
+        id: freshGestureArea
+        LunaGestureArea { width: 600; height: 100 }
     }
 
     TestCase {
@@ -46,6 +58,10 @@ Item {
         SignalSpy { id: qlEnds; target: area; signalName: "quickLaunchEnded" }
         SignalSpy { id: gestureTaps; target: gestureArea; signalName: "tapGesture" }
         SignalSpy { id: gestureRights; target: gestureArea; signalName: "swipeRightGesture" }
+        SignalSpy { id: gaStarts; target: qlGestureArea; signalName: "quickLaunchStarted" }
+        SignalSpy { id: gaMoves; target: qlGestureArea; signalName: "quickLaunchMoved" }
+        SignalSpy { id: gaEnds; target: qlGestureArea; signalName: "quickLaunchEnded" }
+        SignalSpy { id: gaUps; target: qlGestureArea; signalName: "swipeUpGesture" }
 
         function init() {
             taps.clear();
@@ -60,12 +76,55 @@ Item {
             qlMoves.clear();
             qlEnds.clear();
             area.quickLaunchEnabled = true;
+            gaStarts.clear();
+            gaMoves.clear();
+            gaEnds.clear();
+            gaUps.clear();
         }
 
         // A test that failed half way leaves no finger down for the next
         function cleanup() {
             if (area.pressed)
                 mouseRelease(area, 300, 50);
+            if (qlGestureArea.quickLaunching)
+                mouseRelease(qlGestureArea, 300, 50);
+            qlGestureArea.quickLaunchEnabled = false;
+        }
+
+        // Up 40 Pre3 px past the gesture area's top, held still for holdMs
+        function gestureAreaUpAndHold(holdMs) {
+            var x = 300, y = 50, dy = -50 - 40 * px;
+            mousePress(qlGestureArea, x, y);
+            for (var i = 1; i <= 10; ++i)
+                mouseMove(qlGestureArea, x, y + dy * i / 10, 15, Qt.LeftButton);
+            wait(holdMs);
+            return Qt.point(x, y + dy);
+        }
+
+        // The shell's gesture area hands the quick launch on, in the scene's
+        // coordinates, when the shell switches it on
+        function test_the_gesture_area_hands_the_quick_launch_on() {
+            qlGestureArea.quickLaunchEnabled = true;
+            var at = gestureAreaUpAndHold(400);
+            tryCompare(gaStarts, "count", 1, 400);
+            compare(qlGestureArea.quickLaunching, true);
+            var scene = qlGestureArea.mapToItem(null, at.x, at.y);
+            fuzzyCompare(gaStarts.signalArguments[0][1], scene.y, 1);
+            mouseMove(qlGestureArea, at.x - 100, at.y, 16, Qt.LeftButton);
+            compare(gaMoves.count, 1);
+            fuzzyCompare(gaMoves.signalArguments[0][0], scene.x - 100, 1);
+            mouseRelease(qlGestureArea, at.x - 100, at.y, Qt.LeftButton, Qt.NoModifier, 16);
+            compare(gaEnds.count, 1);
+            compare(gaUps.count, 0, "and no swipe up");
+        }
+
+        // Off unless the shell says: the same hold is then the swipe up
+        function test_the_gesture_area_has_it_off_by_default() {
+            compare(createTemporaryObject(freshGestureArea, root).quickLaunchEnabled, false);
+            var at = gestureAreaUpAndHold(700);
+            compare(gaStarts.count, 0);
+            mouseRelease(qlGestureArea, at.x, at.y, Qt.LeftButton, Qt.NoModifier, 16);
+            compare(gaUps.count, 1);
         }
 
         // ---- swipe up and hold: the quick launch wave ----
