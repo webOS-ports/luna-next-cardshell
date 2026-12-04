@@ -17,6 +17,7 @@
 
 import QtQuick 2.0
 import LuneOS.Service 1.0
+import LunaNext.Common 0.1
 
 import "../AppTweaks"
 import "../DockMode"
@@ -95,6 +96,14 @@ Item {
     property int minimumShown: 900       // see above; not in LunaSysMgr
     property int foregroundGrace: 1000
     property int giveUpInterval: 20000
+    //! What the lock screen does to a card that is loading. webOS 2.2.4
+    //! (phones) let the application go on loading behind the lock, and its
+    //! window opened there as ever: only a maximized card was told of the
+    //! lock (CardWindowManager::focusMaximizedCardWindow). LunaCE (tablets)
+    //! sent the lock to the loading state too, whose base handler minimized
+    //! the application (minimizeActiveWindow), and its window came up as a
+    //! card.
+    property bool minimizeOnLock: Settings.tabletUi
 
     // The application whose card is pending or shown, or "".
     readonly property string loadingAppId: __appId
@@ -360,7 +369,7 @@ Item {
         ignoreUnknownSignals: true
 
         function onSwitchToLauncherView() { cardLoading.minimize(); }
-        function onSwitchToLockscreen() { cardLoading.cancel(); }
+        function onSwitchToLockscreen() { if (cardLoading.minimizeOnLock) cardLoading.minimize(); }
         function onSwitchToDockMode() { cardLoading.cancel(); }
     }
 

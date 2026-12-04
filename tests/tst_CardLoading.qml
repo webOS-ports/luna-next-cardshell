@@ -65,6 +65,7 @@ Item {
 
         readonly property string app: "org.test.loading"
         property int defaultSlideIn: -1
+        property var defaultMinimizeOnLock: null
 
         function controller() {
             for (var i = 0; i < cardView.children.length; i++) {
@@ -122,6 +123,9 @@ Item {
             c.foregroundGrace = 1000;
             c.giveUpInterval = 20000;
             windowManager.locked = false;
+            if (defaultMinimizeOnLock === null)
+                defaultMinimizeOnLock = c.minimizeOnLock;
+            c.minimizeOnLock = defaultMinimizeOnLock;
         }
 
         function cleanup() {
@@ -415,17 +419,53 @@ Item {
             }
         }
 
-        function test_lock_screen_and_dock_mode_take_it_away() {
-            var leave = [
-                function() { windowManager.switchToLockscreen(); },
-                function() { windowManager.switchToDockMode(); }
-            ];
-            for (var i = 0; i < leave.length; i++) {
-                windowManager.switchToCardView();
-                var card = launchAndWaitForCard(app);
-                leave[i]();
-                checkGone(card, "way out " + i);
-            }
+        function test_dock_mode_takes_it_away() {
+            var card = launchAndWaitForCard(app);
+            windowManager.switchToDockMode();
+            checkGone(card, "dock mode");
+        }
+
+        // ---- the lock screen ----
+
+        function test_the_lock_screen_minimizes_only_on_a_tablet() {
+            compare(defaultMinimizeOnLock, Settings.tabletUi);
+        }
+
+        // A phone, as webOS 2.2.4: the application goes on loading behind
+        // the lock, and its window opens.
+        function test_behind_the_lock_screen_it_goes_on_and_opens() {
+            controller().minimizeOnLock = false;
+            var card = launchAndWaitForCard(app);
+            windowManager.locked = true;
+            windowManager.switchToLockscreen();
+            compare(loadingCard(), card, "the card stays");
+            compare(cardView.loadingAppId, app);
+            verify(!controller().minimized, "minimized");
+
+            var window = openWindow(app);
+            compare(loadingCard(), null);
+            tryVerify(function() { return !!window.userData; }, 1000);
+            tryVerify(function() { return window.userData.windowState === WindowState.Maximized; }, 2000,
+                      "the window did not open");
+            compare(cardView.currentActiveWindow(), window);
+        }
+
+        // A tablet, as LunaCE: the lock minimizes it, and its window comes
+        // up as a card.
+        function test_the_lock_screen_minimizes_it_on_a_tablet() {
+            controller().minimizeOnLock = true;
+            var card = launchAndWaitForCard(app);
+            windowManager.locked = true;
+            windowManager.switchToLockscreen();
+            verify(controller().minimized, "not minimized");
+            compare(loadingCard(), card, "the card stays");
+            verify(groups().find(card), "the card left the stack");
+
+            var window = openWindow(app);
+            compare(loadingCard(), null);
+            tryVerify(function() { return !!window.userData; }, 1000);
+            wait(500);
+            compare(window.userData.windowState, WindowState.Carded);
         }
 
         // ---- the user goes elsewhere: minimized ----
