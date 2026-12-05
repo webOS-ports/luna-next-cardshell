@@ -420,13 +420,41 @@ Item {
      */
     property var _savedLayout: null
 
+    /*!
+     * The db8 rows that store ids as the bar's arrangement. An emptied bar
+     * still needs a row: with none at all, the next start finds nothing saved
+     * and brings the default icons back. It gets one marker row with no appId,
+     * which layoutFromRows() reads back as an empty arrangement.
+     */
+    function layoutRows(ids) {
+        var rows = [];
+        for( var i=0; i<ids.length; ++i ) {
+            rows.push({_kind: "org.webosports.lunalauncher:1",
+                       pos: i,
+                       appId: ids[i]});
+        }
+        if( rows.length === 0 )
+            rows.push({_kind: "org.webosports.lunalauncher:1", pos: -1, appId: ""});
+        return rows;
+    }
+
+    //! The arrangement stored in rows, as app ids in order; [] for an emptied
+    //! bar, null when nothing is stored.
+    function layoutFromRows(rows) {
+        if( !rows || !rows.length )
+            return null;
+        var objs = rows.slice();
+        objs.sort(function(a, b) { return a.pos - b.pos; });
+        return objs.filter(function(obj) { return !!obj.appId; })
+                   .map(function(obj) { return obj.appId; });
+    }
+
     function __quickLaunchBarDBResult(message) {
         var result = JSON.parse(message.payload);
+        var layout = layoutFromRows(result && result.results);
 
-        if( result && result.results && result.results.length ) {
-            var objs = result.results.slice();
-            objs.sort(function(a, b) { return a.pos - b.pos; });
-            _savedLayout = objs.map(function(obj) { return obj.appId; });
+        if( layout !== null ) {
+            _savedLayout = layout;
             refreshConfig();
         }
     }
@@ -455,17 +483,8 @@ Item {
                   {query:{from:"org.webosports.lunalauncher:1"}},
                   function (message) {});
 
-        // then build up the object to save
-        var data = [];
-        for( var i=0; i<ids.length; ++i ) {
-            data.push({_kind: "org.webosports.lunalauncher:1",
-                       pos: i,
-                       appId: ids[i]});
-        }
-
-        // and put it in the DB
-        if( data.length > 0 )
-            __queryDB("put", {objects: data}, function (message) {});
+        // and put the new arrangement in it
+        __queryDB("put", {objects: layoutRows(ids)}, function (message) {});
     }
 
     Component.onCompleted: {
