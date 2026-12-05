@@ -256,6 +256,52 @@ TestCase {
         verify(chord.displayOn);
     }
 
+    // The release timer stands still while the display is off, so a block
+    // still held then has to end without it, or power can never wake the
+    // display again.
+    function test_displayOffEndsTheBlock_data() {
+        return [ { tag: "event", payload: { event: "displayOff" } },
+                 { tag: "state", payload: { state: "off" } } ];
+    }
+    function test_displayOffEndsTheBlock(data) {
+        volumeDownPress(true);
+        powerPress();
+        compare(blocks, 1);
+        chord._handleDisplayStatus({ payload: JSON.stringify(data.payload) });
+        compare(unblocks, 1, "the block ends as the display goes off");
+        volumeDownRelease(true);
+        powerRelease();
+        wait(700);
+        compare(unblocks, 1, "and only once");
+    }
+
+    function test_displayOffAfterTheReleaseEndsTheBlock() {
+        volumeDownPress(true);
+        powerPress();
+        volumeDownRelease(true);
+        powerRelease();
+        compare(unblocks, 0);
+        chord._handleDisplayStatus({ payload: JSON.stringify({ event: "displayOff" }) });
+        compare(unblocks, 1, "not left to the timer");
+        wait(700);
+        compare(unblocks, 1);
+    }
+
+    function test_nextPowerPressEndsTheBlock() {
+        volumeDownPress(true);
+        powerPress();
+        volumeDownRelease(true);
+        powerRelease();
+        wait(100);
+        powerPress();
+        compare(unblocks, 1, "the next press goes to the display manager");
+        compare(shots.count, 1);
+        powerRelease();
+        wait(700);
+        compare(unblocks, 1);
+        compare(blocks, 1);
+    }
+
     function test_volumeUpIsNotPartOfIt() {
         control.volumeKeyPressed(Qt.Key_VolumeUp);
         control.handleVolumeUp();
