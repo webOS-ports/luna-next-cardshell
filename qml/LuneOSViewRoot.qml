@@ -36,10 +36,16 @@ Item {
         readonly property bool hasForegroundItem: currentItem !== null
     }
 
+    AppOrientationLock {
+        id: appOrientationLock
+        window: foregroundView.currentItem
+    }
+
     OrientationHelper {
         id: orientationHelper
         automaticOrientation: false
         transitionEnabled: false
+        appAngle: appOrientationLock.angle
 
         Loader {
             id: mainShellLoader
