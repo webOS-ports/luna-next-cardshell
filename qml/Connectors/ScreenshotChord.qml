@@ -52,6 +52,13 @@ import WebOSCoreCompositor 1.0
  *    setProperty), which makes it drop that release; the block is a call kept
  *    open, and ends when it is cancelled a little after power comes back up.
  *
+ *    That wait is a Timer, and on the Nexus 5 it did not fire while the
+ *    display was off: a block still held when the display went off (there
+ *    the chord's own press turned it off) stayed until the display came on
+ *    again, and with power blocked nothing turned it on. So the block also
+ *    ends at once when the display goes off, and when power is pressed again:
+ *    that press is the display manager's.
+ *
  * Only while the display is on: with it off, power is the way to wake the
  * screen, and volume down is not held back.
  *
@@ -194,6 +201,9 @@ Item {
             return screenshotChord.resultNextPolicy;
 
         if (pressed) {
+            // A chord's block still waiting to end: this press is not part of
+            // that chord, and must reach the display manager.
+            screenshotChord._releasePowerKeyBlock();
             screenshotChord._powerHeld = true;
             screenshotChord._powerDownAt = Date.now();
             screenshotChord._firedThisPower = false;
@@ -303,6 +313,7 @@ Item {
     }
 
     function _releasePowerKeyBlock() {
+        releaseBlockTimer.stop();
         if (!screenshotChord._powerKeyBlock)
             return;
         screenshotChord._powerKeyBlock.cancel();
@@ -318,6 +329,10 @@ Item {
             screenshotChord.displayOn = false;
         else if (response.event === "displayOn" || response.event === "displayDimmed")
             screenshotChord.displayOn = true;
+        // Power has to wake the display now, and the release timer would not
+        // run until it is on again.
+        if (!screenshotChord.displayOn)
+            screenshotChord._releasePowerKeyBlock();
     }
 
     Component.onDestruction: {
