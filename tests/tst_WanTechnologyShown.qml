@@ -132,6 +132,40 @@ Item {
             compare(t.indicator.technology, "lte");
         }
 
+        function test_shown_when_a_later_internet_context_is_up() {
+            var t = makeBar();
+            answer(t.cm, cmStatus("disconnected", "no"));
+            // The PinePhone Pro on Odido: oFono's context1 is an inactive
+            // "internet", then mms, xcap, and context4, the active one.
+            var status = wanStatus("disconnected");
+            var more = [[["mms"], "disconnected"], [[], "disconnected"], [["internet"], "active"]];
+            for (var i = 0; i < more.length; i++)
+                status.connectedservices.push({ "service": more[i][0], "cid": 0,
+                                                "connectstatus": more[i][1], "ipaddress": "",
+                                                "requeststatus": "connect succeeded", "errorCode": 0,
+                                                "causeCode": 0, "mipFailureCode": 0 });
+            answer(t.getstatus, status);
+            verify(t.wan.internetConnected, "a later internet context is up");
+            tryVerify(function() { return t.indicator.visible; }, 2000, "4G with the second context up");
+        }
+
+        function test_hidden_with_every_internet_context_down() {
+            var t = makeBar();
+            answer(t.cm, cmStatus("disconnected", "no"));
+            var status = wanStatus("disconnected");
+            status.connectedservices.push({ "service": ["internet"], "cid": 0,
+                                            "connectstatus": "disconnected", "ipaddress": "",
+                                            "requeststatus": "", "errorCode": 0,
+                                            "causeCode": 0, "mipFailureCode": 0 });
+            status.connectedservices.push({ "service": ["mms"], "cid": 0,
+                                            "connectstatus": "active", "ipaddress": "10.0.0.3",
+                                            "requeststatus": "", "errorCode": 0,
+                                            "causeCode": 0, "mipFailureCode": 0 });
+            answer(t.getstatus, status);
+            verify(!t.wan.internetConnected, "an MMS context alone is not the internet");
+            verify(!t.indicator.visible);
+        }
+
         function test_hidden_with_mobile_data_off() {
             var t = makeBar();
             answer(t.cm, cmStatus("disconnected", "no"));
