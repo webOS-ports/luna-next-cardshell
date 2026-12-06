@@ -65,12 +65,20 @@ Item {
     function cellularInternet(status) {
         if (status.networkstatus !== "attached" || status.dataaccess !== "usable")
             return false;
+        /*
+         * Any internet context that is up, not the first one listed: a SIM can
+         * have several, and only one of them is connected. The PinePhone Pro
+         * on Odido has an inactive "internet" context before the active
+         * "smartsites.t-mobile" one, and the network type stayed hidden with
+         * Wi-Fi off and mobile data up (6 Dec 2026).
+         */
         var services = status.connectedservices || [];
         for (var i = 0; i < services.length; i++) {
             if ((services[i].service || []).indexOf("internet") < 0)
                 continue;
-            return services[i].connectstatus === "active" ||
-                   services[i].connectstatus === "dormant";
+            if (services[i].connectstatus === "active" ||
+                    services[i].connectstatus === "dormant")
+                return true;
         }
         return false;
     }
