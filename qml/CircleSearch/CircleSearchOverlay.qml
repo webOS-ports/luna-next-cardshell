@@ -1,0 +1,476 @@
+/*
+ * Copyright (C) 2026 Herman van Hazendonk <github.com@herrie.org>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>
+ */
+
+import QtQuick 2.12
+import LunaNext.Common 0.1
+import LuneOS.Service 1.0
+import LuneOS.System 1.0
+
+/*!
+ * Circle Search overlay: freeze the screen, let the user circle a region, OCR
+ * the circled crop through com.webos.service.circlesearch and offer actions on
+ * the recognised text (copy, translate, web search, open a link, dial a
+ * number). Modal over a frozen copy of whatever was on screen; closing drops
+ * straight back to it.
+ *
+ * P1 (text) only: object/visual search is a later, opt-in backend. Stage-2
+ * capture still goes through a temporary file because ScreenShooter has no
+ * in-process pixel return yet; the service is told to delete that file the
+ * instant it has read it (recognizeText deleteAfter), so the frozen frame does
+ * not linger. An in-process capture path is the proper fix and is tracked in
+ * the spec.
+ */
+Item {
+    id: overlay
+
+    //! CardsArea's ScreenShooter. capture(path) writes the composited screen to
+    //! path and returns it (empty on failure, e.g. secured content).
+    property var screenShooter: null
+
+    //! Full path of the frozen frame, as ScreenShooter.capture() returns it.
+    //! capture() takes a PLAIN file name (no directory) and always writes into
+    //! its own directory (/media/internal/screencaptures), handing back the
+    //! full path, so we keep what it gives rather than choosing a path.
+    //! Transient: the service unlinks it the instant it has read it
+    //! (recognizeText deleteAfter).
+    property string framePath: ""
+
+    // capturing -> selecting -> recognizing -> result | error
+    property string phase: "idle"
+    property string recognisedText: ""
+    property string statusText: ""
+    //! Whether the backend has a translation endpoint. The Translate action is
+    //! offered only when it does, so it never fails for want of configuration.
+    property bool translateConfigured: false
+
+    anchors.fill: parent
+    visible: phase !== "idle"
+    z: 100 // above the cards and the other shell overlays (NfcGlow etc. at z:11)
+
+    // --- services -----------------------------------------------------------
+
+    LunaService {
+        id: ocrService
+        name: "com.webos.surfacemanager.cardshell"
+    }
+
+    AppLauncher {
+        id: appLauncher
+        clientName: "com.webos.surfacemanager.cardshell"
+    }
+
+    LunaService {
+        id: notificationService
+        name: "com.webos.surfacemanager.cardshell"
+    }
+
+    // Hidden editor used only to put text on the clipboard.
+    TextEdit {
+        id: clipHelper
+        visible: false
+    }
+
+    // --- public entry point -------------------------------------------------
+
+    function open() {
+        if (!overlay.screenShooter) {
+            console.warn("CircleSearch: no ScreenShooter, cannot invoke");
+            return;
+        }
+        overlay.recognisedText = "";
+        overlay.statusText = "";
+        strokeCanvas.reset();
+        overlay.phase = "capturing";
+
+        // Learn whether translation is available, to decide whether to offer
+        // the Translate action by the time the result sheet appears.
+        ocrService.call("luna://com.webos.service.circlesearch/getStatus", "{}",
+            function (message) {
+                try { overlay.translateConfigured = !!JSON.parse(message.payload).translateConfigured; }
+                catch (e) { overlay.translateConfigured = false; }
+            },
+            function (message) { overlay.translateConfigured = false; });
+
+        // capture() is synchronous and takes a PLAIN file name (no path): it
+        // always writes into its own directory and returns the full path it
+        // chose, or an empty string on failure. A fresh name each time avoids
+        // its O_EXCL clash with a frame a previous run has not yet deleted.
+        var name = "circlesearch-frame-" + Date.now() + ".png";
+        var path = overlay.screenShooter.capture(name);
+        if (!path || path.length === 0) {
+            overlay.statusText = "This screen can't be searched.";
+            overlay.phase = "error";
+            return;
+        }
+        overlay.framePath = path;
+        // Cache-bust so a second invocation does not show the previous frame.
+        frozen.source = "file://" + path + "?t=" + Date.now();
+    }
+
+    function close() {
+        overlay.phase = "idle";
+        frozen.source = "";
+        strokeCanvas.reset();
+    }
+
+    // --- frozen screen + dim ------------------------------------------------
+
+    Image {
+        id: frozen
+        anchors.fill: parent
+        fillMode: Image.Stretch
+        cache: false
+        asynchronous: false
+        onStatusChanged: {
+            if (status === Image.Ready && overlay.phase === "capturing")
+                overlay.phase = "selecting";
+            else if (status === Image.Error && overlay.phase === "capturing") {
+                overlay.statusText = "Could not read the captured screen.";
+                overlay.phase = "error";
+            }
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: "black"
+        opacity: overlay.phase === "selecting" ? 0.25 : 0.45
+        Behavior on opacity { NumberAnimation { duration: 150 } }
+    }
+
+    // --- stroke capture -----------------------------------------------------
+
+    Canvas {
+        id: strokeCanvas
+        anchors.fill: parent
+
+        property var points: []
+        property real minX: 0
+        property real minY: 0
+        property real maxX: 0
+        property real maxY: 0
+        property bool drawing: false
+
+        function reset() {
+            points = [];
+            drawing = false;
+            requestPaint();
+        }
+
+        function addPoint(x, y) {
+            if (points.length === 0) {
+                minX = maxX = x;
+                minY = maxY = y;
+            } else {
+                minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+                minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+            }
+            points.push(Qt.point(x, y));
+            requestPaint();
+        }
+
+        onPaint: {
+            var ctx = getContext("2d");
+            ctx.clearRect(0, 0, width, height);
+            if (points.length < 2)
+                return;
+            ctx.lineWidth = Units.gu(0.5);
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            ctx.strokeStyle = "#4c8bf5";
+            ctx.globalAlpha = 0.9;
+            ctx.beginPath();
+            ctx.moveTo(points[0].x, points[0].y);
+            for (let i = 1; i < points.length; i++)
+                ctx.lineTo(points[i].x, points[i].y);
+            ctx.stroke();
+        }
+    }
+
+    MouseArea {
+        id: strokeInput
+        anchors.fill: parent
+        enabled: overlay.phase === "selecting"
+        preventStealing: true
+
+        onPressed: (mouse) => { strokeCanvas.reset(); strokeCanvas.drawing = true; strokeCanvas.addPoint(mouse.x, mouse.y); }
+        onPositionChanged: (mouse) => { if (strokeCanvas.drawing) strokeCanvas.addPoint(mouse.x, mouse.y); }
+        onReleased: {
+            strokeCanvas.drawing = false;
+            overlay._recogniseSelection();
+        }
+    }
+
+    // --- hint while selecting ----------------------------------------------
+
+    Text {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: Units.gu(4)
+        visible: overlay.phase === "selecting" && strokeCanvas.points.length === 0
+        text: "Circle anything to search"
+        color: "white"
+        font.pixelSize: Units.gu(2.2)
+        style: Text.Outline
+        styleColor: "#80000000"
+    }
+
+    // --- recognition --------------------------------------------------------
+
+    function _recogniseSelection() {
+        // Need a real area, not a stray tap.
+        var w = strokeCanvas.maxX - strokeCanvas.minX;
+        var h = strokeCanvas.maxY - strokeCanvas.minY;
+        if (strokeCanvas.points.length < 3 || w < Units.gu(2) || h < Units.gu(2)) {
+            strokeCanvas.reset();
+            return;
+        }
+
+        // Overlay (item) pixels -> captured-image pixels.
+        var sx = frozen.sourceSize.width > 0 ? frozen.sourceSize.width / overlay.width : 1;
+        var sy = frozen.sourceSize.height > 0 ? frozen.sourceSize.height / overlay.height : 1;
+        var rect = {
+            "x": Math.round(strokeCanvas.minX * sx),
+            "y": Math.round(strokeCanvas.minY * sy),
+            "w": Math.round(w * sx),
+            "h": Math.round(h * sy)
+        };
+
+        overlay.phase = "recognizing";
+        ocrService.call("luna://com.webos.service.circlesearch/recognizeText",
+            JSON.stringify({ "path": overlay.framePath, "rect": rect, "deleteAfter": true }),
+            function (message) {
+                var r = JSON.parse(message.payload);
+                if (!r.returnValue) {
+                    overlay.statusText = r.errorText || "Couldn't read that.";
+                    overlay.phase = "error";
+                    return;
+                }
+                var text = (r.text || "").trim();
+                if (text.length === 0) {
+                    overlay.statusText = "No text found in that area.";
+                    overlay.phase = "error";
+                    return;
+                }
+                overlay.recognisedText = text;
+                overlay.phase = "result";
+            },
+            function (message) {
+                overlay.statusText = "Circle Search service is unavailable.";
+                overlay.phase = "error";
+            });
+    }
+
+    // --- actions ------------------------------------------------------------
+
+    function _copy(text) {
+        clipHelper.text = text;
+        clipHelper.selectAll();
+        clipHelper.copy();
+        overlay._toast("Copied");
+        overlay.close();
+    }
+
+    // Launch the user's default web search (the engine chosen in Just Type /
+    // browser prefs, held by com.palm.universalsearch) rather than a hard-wired
+    // one. Falls back to Google if that service cannot be reached.
+    function _search(text) {
+        ocrService.call("luna://com.palm.universalsearch/getUniversalSearchList", "{}",
+            function (message) {
+                var url = "";
+                try {
+                    var r = JSON.parse(message.payload);
+                    var list = r.UniversalSearchList || [];
+                    var chosen = null;
+                    for (var i = 0; i < list.length; i++)
+                        if (list[i].id === r.defaultSearchEngine) { chosen = list[i]; break; }
+                    if (!chosen)
+                        for (var j = 0; j < list.length; j++)
+                            if (list[j].type === "web" && list[j].enabled && list[j].url) { chosen = list[j]; break; }
+                    if (chosen && chosen.url)
+                        url = overlay._fillQuery(chosen.url, text);
+                } catch (e) { }
+                overlay._openSearchUrl(url, text);
+            },
+            function (message) { overlay._openSearchUrl("", text); });
+    }
+
+    // Substitute the query into a search-engine URL template. webOS templates
+    // use #{searchTerms}; tolerate {searchTerms} and {$query} as well.
+    function _fillQuery(template, text) {
+        var q = encodeURIComponent(text);
+        return template.replace(/#\{searchTerms\}/g, q)
+                       .replace(/\{searchTerms\}/g, q)
+                       .replace(/\{\$query\}/g, q);
+    }
+
+    function _openSearchUrl(url, text) {
+        if (!url || url.length === 0)
+            url = "https://www.google.com/search?q=" + encodeURIComponent(text);
+        appLauncher.launch("org.webosports.app.atlas", { "target": url });
+        overlay.close();
+    }
+
+    function _openUri(uri) {
+        appLauncher.launch("org.webosports.app.atlas", { "target": uri });
+        overlay.close();
+    }
+
+    function _dial(number) {
+        appLauncher.launch("org.webosports.app.phone", { "target": "tel:" + number });
+        overlay.close();
+    }
+
+    function _translate(text) {
+        overlay.phase = "recognizing";
+        ocrService.call("luna://com.webos.service.circlesearch/translate",
+            JSON.stringify({ "text": text, "source": "auto", "target": "en" }),
+            function (message) {
+                var r = JSON.parse(message.payload);
+                if (!r.returnValue) {
+                    overlay.statusText = r.errorText || "Translation failed.";
+                    overlay.phase = "error";
+                    return;
+                }
+                overlay.recognisedText = r.translatedText;
+                overlay.phase = "result";
+            },
+            function (message) {
+                overlay.statusText = "Translation service is unavailable.";
+                overlay.phase = "error";
+            });
+    }
+
+    function _toast(message) {
+        notificationService.call("luna://com.webos.notification/createToast",
+            JSON.stringify({ "sourceId": "com.webos.surfacemanager.cardshell", "message": message }),
+            function () {}, function () {});
+    }
+
+    // First URL / phone number in the text, for a smarter primary action.
+    function _firstUrl(t) {
+        var m = t.match(/https?:\/\/[^\s]+/i);
+        return m ? m[0] : "";
+    }
+    function _firstPhone(t) {
+        var m = t.match(/[+]?[0-9][0-9 ()\-]{6,}[0-9]/);
+        return m ? m[0].replace(/[\s()\-]/g, "") : "";
+    }
+
+    // --- busy / error / result sheet ---------------------------------------
+
+    Text {
+        anchors.centerIn: parent
+        visible: overlay.phase === "recognizing"
+        text: "Searching…"
+        color: "white"
+        font.pixelSize: Units.gu(2.4)
+    }
+
+    MouseArea {
+        // Tap outside the sheet, or anywhere in the error state, dismisses.
+        anchors.fill: parent
+        enabled: overlay.phase === "result" || overlay.phase === "error"
+        onClicked: overlay.close()
+    }
+
+    MouseArea {
+        // While capturing or searching, swallow touches so none leak through
+        // to the frozen app underneath. Does nothing else.
+        anchors.fill: parent
+        enabled: overlay.phase === "capturing" || overlay.phase === "recognizing"
+    }
+
+    component ActionButton: Rectangle {
+        id: button
+        property alias label: btnLabel.text
+        signal activated()
+        width: btnLabel.implicitWidth + Units.gu(3)
+        height: Units.gu(5)
+        radius: Units.gu(0.8)
+        color: tap.pressed ? "#3367d6" : "#4c8bf5"
+        Text {
+            id: btnLabel
+            anchors.centerIn: parent
+            color: "white"
+            font.pixelSize: Units.gu(1.9)
+        }
+        MouseArea { id: tap; anchors.fill: parent; onClicked: button.activated() }
+    }
+
+    Rectangle {
+        id: sheet
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: Math.min(parent.height * 0.5, sheetColumn.implicitHeight + Units.gu(4))
+        color: "#1e1e1e"
+        radius: Units.gu(1.5)
+        visible: overlay.phase === "result" || overlay.phase === "error"
+        y: visible ? parent.height - height : parent.height
+        Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+        // Swallow taps on the sheet so the dismiss MouseArea behind it does not fire.
+        MouseArea { anchors.fill: parent }
+
+        Column {
+            id: sheetColumn
+            anchors.fill: parent
+            anchors.margins: Units.gu(2)
+            spacing: Units.gu(1.5)
+
+            Text {
+                width: parent.width
+                text: overlay.phase === "error" ? overlay.statusText : overlay.recognisedText
+                color: "white"
+                wrapMode: Text.Wrap
+                maximumLineCount: 6
+                elide: Text.ElideRight
+                font.pixelSize: Units.gu(2)
+            }
+
+            Flow {
+                width: parent.width
+                spacing: Units.gu(1.5)
+                visible: overlay.phase === "result"
+
+                ActionButton {
+                    label: overlay._firstUrl(overlay.recognisedText) !== "" ? "Open"
+                         : overlay._firstPhone(overlay.recognisedText) !== "" ? "Call" : "Search"
+                    onActivated: {
+                        var url = overlay._firstUrl(overlay.recognisedText);
+                        var phone = overlay._firstPhone(overlay.recognisedText);
+                        if (url !== "") overlay._openUri(url);
+                        else if (phone !== "") overlay._dial(phone);
+                        else overlay._search(overlay.recognisedText);
+                    }
+                }
+                ActionButton { label: "Copy"; onActivated: overlay._copy(overlay.recognisedText) }
+                ActionButton { label: "Translate"; visible: overlay.translateConfigured; onActivated: overlay._translate(overlay.recognisedText) }
+                ActionButton { label: "Search web"; onActivated: overlay._search(overlay.recognisedText) }
+            }
+        }
+    }
+
+    // Back key / gesture: dismiss rather than leak to the frozen app underneath.
+    Keys.onReleased: (event) => {
+        if (event.key === Qt.Key_Back || event.key === Qt.Key_Escape) {
+            overlay.close();
+            event.accepted = true;
+        }
+    }
+}
