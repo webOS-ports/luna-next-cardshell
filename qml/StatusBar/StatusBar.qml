@@ -201,6 +201,14 @@ Item {
     // which one gets loaded into systemMenuLoader.
     property Item systemMenu: systemMenuLoader.item
 
+    //! Close the system menu if it is open, as the outside tap does
+    function hideSystemMenu() {
+        if (systemMenu && systemMenu.state === "visible") {
+            systemMenu.resetMenu();
+            systemMenu.toggleState();
+        }
+    }
+
     // Exhibition mode: the page on show, and a tap on the app menu asking for
     // the exhibition page list. Both are wired up to DockMode by CardsArea.
     property string dockModeAppMenuTitle: "Time"

@@ -33,6 +33,17 @@ Item {
     property Item windowManagerInstance
     property bool fullLauncherVisible: false
 
+    //! The quick launch is up (QuickLaunchStache): the launch bar makes way
+    //! for it, as 2.2.4's dock was what turned into it.
+    property bool quickLaunchUp: false
+    readonly property bool launchBarShown: launchBarInstance.state === "visible"
+    function quickLaunchItems() { return launchBarInstance.quickLaunchItems(); }
+    readonly property real launchBarHeight: launchBarInstance.height
+    //! The launch bar's middle, down from item's top
+    function launchBarCentreY(item) {
+        return launchBarInstance.mapToItem(item, 0, launchBarInstance.height / 2).y;
+    }
+
     // LunaSysMgr's SystemUiController::setLauncherShown() played these.
     FeedbackSound { id: launcherOpenSound; soundName: "LauncherOpenApp" }
     FeedbackSound { id: launcherCloseSound; soundName: "LauncherCloseApp" }
@@ -122,6 +133,7 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         commonAppsModel: launcherItem.appsModel
+        scrollingStopped: launcherItem.quickLaunchUp
     }
 
     // bottom area: launcher bar
@@ -141,6 +153,14 @@ Item {
                 launcherItem.state = "launchbar";
             }
         }
+    }
+
+    Binding {
+        target: launchBarInstance
+        property: "opacity"
+        value: 0
+        when: launcherItem.quickLaunchUp
+        restoreMode: Binding.RestoreBindingOrValue
     }
 
     // An app dragged out of the full launcher, drawn again here above the

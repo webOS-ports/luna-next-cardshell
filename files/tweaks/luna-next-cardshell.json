@@ -96,6 +96,15 @@
                 "type": "ToggleButton",
                 "value": true
             },
+            {
+                "group": "launcher",
+                "restart": "none",
+                "label": "Wave Launcher",
+                "help": "Bring up the launch bar as a wave and lift over an app to launch it. On a phone, swipe up out of the gesture area and hold, as in webOS 2.2.4. On a tablet, draw a finger up along the left or right edge of the screen, as in LunaCE; lift at the right edge to open the launcher.",
+                "key": "waveLauncher",
+                "type": "ToggleButton",
+                "value": true
+            },
 			{
                 "group": "launcher",
                 "restart": "none",

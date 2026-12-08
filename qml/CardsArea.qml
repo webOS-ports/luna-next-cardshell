@@ -377,6 +377,7 @@ WindowManager {
         windowManagerInstance: windowManager
         appLifeEvents: LS.applicationManager
         launcherShown: launcherInstance.fullLauncherVisible
+        quickLaunchUp: quickLaunchStache.up || quickLaunchWave.up
 
         maximizedCardTopMargin: cardViewInstance.state === "fullscreenCard" ? 0 : statusBarInstance.y + statusBarInstance.height
 
@@ -406,6 +407,7 @@ WindowManager {
 
         gestureAreaInstance: gestureAreaInstance
         windowManagerInstance: parent
+        quickLaunchUp: quickLaunchStache.up || quickLaunchWave.up
 
         anchors.top: statusBarInstance.bottom
         anchors.bottom: notificationAreaInstance.top
@@ -495,6 +497,7 @@ WindowManager {
     // notification area and before the status bar, so it sits over the first
     // two and under the bar - and under the tablet's list, which hangs from it.
     NotificationDismissArea {
+        id: notificationDismissArea
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
@@ -934,8 +937,118 @@ WindowManager {
         onShowPowerMenu: windowManager.showPowerMenu();
     }
 
+    /*
+     * webOS 2.2.4's quick launch: a swipe up from the gesture area, held still
+     * above it, brings the launch bar's apps up along a band that follows the
+     * finger; lifting over one launches it. Phones only: LunaCE, which the
+     * tablets follow, had no such gesture by default.
+     *
+     * As 2.2.4 had it, a dashboard or the system menu that is open closes
+     * first, and it is not there while locked or in dock mode (gesturesEnabled)
+     * or over a fullscreen card (the gesture area is hidden then). Tweaks'
+     * "Wave Launcher" (on by default) turns it off, as the tablets' wave.
+     */
+    QuickLaunchStache {
+        id: quickLaunchStache
+
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: gestureAreaInstance.top
+        topLimit: statusBarInstance.barHeight
+
+        z: 4.5 // over the keyboard, under dock mode and a fullscreen card
+
+        onLaunchApp: (appId) => launcherInstance.launchApplication(appId, {})
+        onToggleLauncher: launcherInstance.state = launcherInstance.launcherActive ? "launchbar" : "fullLauncher"
+    }
+
+    Connections {
+        target: gestureAreaInstance
+        function onQuickLaunchStarted(sceneX, sceneY) {
+            notificationDismissArea.collapse();
+            statusBarInstance.hideSystemMenu();
+            quickLaunchStache.apps = launcherInstance.quickLaunchItems();
+            quickLaunchStache.dockWasShown = launcherInstance.launchBarShown;
+            var p = quickLaunchStache.mapFromItem(null, sceneX, sceneY);
+            quickLaunchStache.start(p.x, p.y);
+        }
+        function onQuickLaunchMoved(sceneX, sceneY) {
+            var p = quickLaunchStache.mapFromItem(null, sceneX, sceneY);
+            quickLaunchStache.move(p.x, p.y);
+        }
+        function onQuickLaunchEnded(sceneX, sceneY) {
+            var p = quickLaunchStache.mapFromItem(null, sceneX, sceneY);
+            quickLaunchStache.end(p.x, p.y);
+        }
+        function onQuickLaunchCanceled() {
+            quickLaunchStache.cancel();
+        }
+    }
+
+    /*
+     * LunaCE's wave launcher, on a tablet with Tweaks' "Wave Launcher" on (the
+     * default; LunaCE had it opt-in): a finger drawn up along the left or
+     * right edge of the screen brings the launch bar up as a wave. Not over a
+     * fullscreen card, as the phones' quick launch.
+     */
+    QuickLaunchWave {
+        id: quickLaunchWave
+
+        anchors.fill: parent
+        barHeight: launcherInstance.launchBarHeight
+
+        z: 4.5 // over the keyboard, under dock mode and a fullscreen card
+
+        onLaunchApp: (appId) => launcherInstance.launchApplication(appId, {})
+        onToggleLauncher: launcherInstance.state = launcherInstance.launcherActive ? "launchbar" : "fullLauncher"
+    }
+
+    EdgeSwipeUp {
+        id: waveEdges
+
+        anchors.top: statusBarInstance.bottom
+        anchors.bottom: gestureAreaInstance.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        // LunaCE's 30 px, in TouchPad pixels (its grid unit is 10): a finger's
+        // width at the edge, as on the TouchPad, not a share of the launch bar
+        border: 30 * Units.gu(1) / 10
+        distance: 30 * Units.gu(1) / 10
+
+        enabled: Settings.tabletUi && AppTweaks.waveLauncherTweakValue !== false
+                 && windowManager.gesturesEnabled && cardViewInstance.state !== "fullscreenCard"
+        z: 4.6 // watching over the cards and the keyboard
+
+        onStarted: (sceneX, sceneY) => {
+            notificationDismissArea.collapse();
+            statusBarInstance.hideSystemMenu();
+            quickLaunchWave.apps = launcherInstance.quickLaunchItems();
+            quickLaunchWave.dockWasShown = launcherInstance.launchBarShown;
+            quickLaunchWave.barCentreY = launcherInstance.launchBarCentreY(quickLaunchWave);
+            var p = quickLaunchWave.mapFromItem(null, sceneX, sceneY);
+            quickLaunchWave.start(p.x, p.y);
+        }
+        onMoved: (sceneX, sceneY) => {
+            var p = quickLaunchWave.mapFromItem(null, sceneX, sceneY);
+            quickLaunchWave.move(p.x, p.y);
+        }
+        onEnded: (sceneX, sceneY) => {
+            var p = quickLaunchWave.mapFromItem(null, sceneX, sceneY);
+            quickLaunchWave.end(p.x, p.y);
+        }
+        onCanceled: quickLaunchWave.cancel()
+    }
+
+    // Locked or into dock mode with a finger still up: it goes away unused
+    onGesturesEnabledChanged: if (!gesturesEnabled) { quickLaunchStache.cancel(); quickLaunchWave.cancel(); }
+
     LunaGestureArea {
         id: gestureAreaInstance
+
+        // Tweaks > Wave Launcher, as the tablets' edge wave; on until Tweaks answers
+        quickLaunchEnabled: !Settings.tabletUi && windowManager.gesturesEnabled
+                            && AppTweaks.waveLauncherTweakValue !== false
 
         // Tweaks > Show gesture area; shown until Tweaks answers.
         enableGestureArea: AppTweaks.gestureAreaTweakValue !== false

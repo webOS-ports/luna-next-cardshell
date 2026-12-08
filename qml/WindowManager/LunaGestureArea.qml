@@ -31,6 +31,15 @@ Item {
     signal swipeLeftGesture(int modifiers)
     signal swipeRightGesture(int modifiers)
 
+    //! Quick launch: a swipe up, held still above the area (see SwipeArea).
+    //! Positions are the scene's: the finger has left the area by then.
+    property alias quickLaunchEnabled: gestureAreaInput.quickLaunchEnabled
+    readonly property alias quickLaunching: gestureAreaInput.quickLaunching
+    signal quickLaunchStarted(real sceneX, real sceneY)
+    signal quickLaunchMoved(real sceneX, real sceneY)
+    signal quickLaunchEnded(real sceneX, real sceneY)
+    signal quickLaunchCanceled()
+
     focus: true
 
     // Black rectangle behind, and a glowing image in front
@@ -89,5 +98,9 @@ Item {
         onSwipeDownGesture: (modifiers) =>  { gestureAreaItem.swipeDownGesture(modifiers); }
 
         onTapped: gestureAreaItem.tapGesture();
+        onQuickLaunchStarted: (sceneX, sceneY) => gestureAreaItem.quickLaunchStarted(sceneX, sceneY)
+        onQuickLaunchMoved: (sceneX, sceneY) => gestureAreaItem.quickLaunchMoved(sceneX, sceneY)
+        onQuickLaunchEnded: (sceneX, sceneY) => gestureAreaItem.quickLaunchEnded(sceneX, sceneY)
+        onQuickLaunchCanceled: gestureAreaItem.quickLaunchCanceled()
     }
 }
