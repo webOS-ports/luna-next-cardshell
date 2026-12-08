@@ -62,6 +62,39 @@ Item {
     //! offered only when it does, so it never fails for want of configuration.
     property bool translateConfigured: false
 
+    //! What the sheet shows: the recognised text, or its translation once the
+    //! user translates. recognisedText is kept pristine so re-translating (into
+    //! another language) and "Show original" always work from the source.
+    property string displayText: ""
+    property bool translatedShown: false
+
+    //! Translation target language code. On open it is loaded from a saved
+    //! preference (circleSearchTranslateLang, written by the picker and by the
+    //! Settings app) and, failing that, from the device language — so circled
+    //! foreign text lands in the language the user reads, as Android's Circle to
+    //! Search does. The picker saves the preference, so the choice persists
+    //! across sessions and reboots.
+    property string targetLang: "en"
+    property bool langPickerOpen: false
+
+    //! Offered translation targets (code + display name). A curated common set,
+    //! not Google's full list; the daemon accepts any code, so this can grow.
+    readonly property var languages: [
+        { "code": "en", "name": "English" },    { "code": "es", "name": "Spanish" },
+        { "code": "fr", "name": "French" },     { "code": "de", "name": "German" },
+        { "code": "it", "name": "Italian" },    { "code": "pt", "name": "Portuguese" },
+        { "code": "nl", "name": "Dutch" },      { "code": "ru", "name": "Russian" },
+        { "code": "pl", "name": "Polish" },     { "code": "tr", "name": "Turkish" },
+        { "code": "sv", "name": "Swedish" },    { "code": "da", "name": "Danish" },
+        { "code": "no", "name": "Norwegian" },  { "code": "fi", "name": "Finnish" },
+        { "code": "el", "name": "Greek" },      { "code": "cs", "name": "Czech" },
+        { "code": "uk", "name": "Ukrainian" },  { "code": "ar", "name": "Arabic" },
+        { "code": "hi", "name": "Hindi" },      { "code": "id", "name": "Indonesian" },
+        { "code": "th", "name": "Thai" },       { "code": "vi", "name": "Vietnamese" },
+        { "code": "zh", "name": "Chinese" },    { "code": "ja", "name": "Japanese" },
+        { "code": "ko", "name": "Korean" }
+    ]
+
     anchors.fill: parent
     visible: phase !== "idle"
     z: 100 // above the cards and the other shell overlays (NfcGlow etc. at z:11)
@@ -97,6 +130,9 @@ Item {
             return;
         }
         overlay.recognisedText = "";
+        overlay.displayText = "";
+        overlay.translatedShown = false;
+        overlay.langPickerOpen = false;
         overlay.statusText = "";
         strokeCanvas.reset();
         overlay.phase = "capturing";
@@ -109,6 +145,22 @@ Item {
                 catch (e) { overlay.translateConfigured = false; }
             },
             function (message) { overlay.translateConfigured = false; });
+
+        // Load the translate target: the saved preference if the user has ever
+        // picked one, else the device language (Settings > Language). Best-
+        // effort — if the read fails we keep the current target.
+        ocrService.call("luna://com.palm.systemservice/getPreferences",
+            "{\"keys\":[\"locale\",\"circleSearchTranslateLang\"]}",
+            function (message) {
+                try {
+                    var r = JSON.parse(message.payload);
+                    if (r.circleSearchTranslateLang)
+                        overlay.targetLang = String(r.circleSearchTranslateLang).toLowerCase();
+                    else if (r.locale && r.locale.languageCode)
+                        overlay.targetLang = String(r.locale.languageCode).toLowerCase();
+                } catch (e) { }
+            },
+            function (message) { });
 
         // capture() is synchronous and takes a PLAIN file name (no path): it
         // always writes into its own directory and returns the full path it
@@ -272,6 +324,8 @@ Item {
                     return;
                 }
                 overlay.recognisedText = text;
+                overlay.displayText = text;
+                overlay.translatedShown = false;
                 overlay.phase = "result";
             },
             function (message) {
@@ -340,10 +394,12 @@ Item {
         overlay.close();
     }
 
+    // Always translates the pristine recognised text (never a prior
+    // translation) into overlay.targetLang; source is auto-detected.
     function _translate(text) {
         overlay.phase = "recognizing";
         ocrService.call("luna://com.webos.service.circlesearch/translate",
-            JSON.stringify({ "text": text, "source": "auto", "target": "en" }),
+            JSON.stringify({ "text": text, "source": "auto", "target": overlay.targetLang }),
             function (message) {
                 var r = JSON.parse(message.payload);
                 if (!r.returnValue) {
@@ -351,13 +407,36 @@ Item {
                     overlay.phase = "error";
                     return;
                 }
-                overlay.recognisedText = r.translatedText;
+                overlay.displayText = r.translatedText;
+                overlay.translatedShown = true;
                 overlay.phase = "result";
             },
             function (message) {
                 overlay.statusText = "Translation service is unavailable.";
                 overlay.phase = "error";
             });
+    }
+
+    // Display name for a language code, falling back to the upper-cased code
+    // for anything outside the curated list (e.g. an unusual device locale).
+    function _langName(code) {
+        for (var i = 0; i < overlay.languages.length; i++)
+            if (overlay.languages[i].code === code)
+                return overlay.languages[i].name;
+        return code ? code.toUpperCase() : "";
+    }
+
+    // Picker chose a target: apply it, save it as a preference so it persists
+    // across sessions and reboots, close the picker, and re-translate in place
+    // if a translation is already on screen.
+    function _setTarget(code) {
+        overlay.targetLang = code;
+        overlay.langPickerOpen = false;
+        ocrService.call("luna://com.palm.systemservice/setPreferences",
+            JSON.stringify({ "circleSearchTranslateLang": code }),
+            function (message) { }, function (message) { });
+        if (overlay.translatedShown)
+            overlay._translate(overlay.recognisedText);
     }
 
     function _toast(message) {
@@ -498,12 +577,54 @@ Item {
 
             Text {
                 width: parent.width
-                text: overlay.phase === "error" ? overlay.statusText : overlay.recognisedText
+                text: overlay.phase === "error" ? overlay.statusText : overlay.displayText
                 color: "white"
                 wrapMode: Text.Wrap
                 maximumLineCount: 6
                 elide: Text.ElideRight
                 font.pixelSize: Units.gu(2)
+            }
+
+            // Translation target: a label, a tappable language chip (opens the
+            // picker), and — once translated — a way back to the original.
+            Row {
+                width: parent.width
+                spacing: Units.gu(1)
+                visible: overlay.phase === "result" && overlay.translateConfigured
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: overlay.translatedShown ? "Translated to" : "Translate to"
+                    color: "#aaaaaa"
+                    font.pixelSize: Units.gu(1.7)
+                }
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: Units.gu(4)
+                    width: chipRow.implicitWidth + Units.gu(2)
+                    radius: Units.gu(0.6)
+                    color: chipTap.pressed ? "#515153" : "#3a3a3c"
+                    Row {
+                        id: chipRow
+                        anchors.centerIn: parent
+                        spacing: Units.gu(0.5)
+                        Text { text: overlay._langName(overlay.targetLang); color: "white"; font.pixelSize: Units.gu(1.7) }
+                        Text { text: "▾"; color: "white"; font.pixelSize: Units.gu(1.7) }
+                    }
+                    MouseArea { id: chipTap; anchors.fill: parent; onClicked: overlay.langPickerOpen = true }
+                }
+                Item { width: Units.gu(0.5); height: 1 }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: overlay.translatedShown
+                    text: "Show original"
+                    color: "#4c8bf5"
+                    font.pixelSize: Units.gu(1.7)
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: { overlay.displayText = overlay.recognisedText; overlay.translatedShown = false; }
+                    }
+                }
             }
 
             Flow {
@@ -523,7 +644,7 @@ Item {
                         else overlay._search(overlay.recognisedText);
                     }
                 }
-                ActionButton { label: "Copy"; onActivated: overlay._copy(overlay.recognisedText) }
+                ActionButton { label: "Copy"; onActivated: overlay._copy(overlay.displayText) }
                 ActionButton { label: "Translate"; visible: overlay.translateConfigured; onActivated: overlay._translate(overlay.recognisedText) }
                 // Only offered when the primary action is not already a plain
                 // web search — i.e. when the text held a link or number, so the
@@ -537,10 +658,77 @@ Item {
         }
     }
 
+    // Language picker: a modal list over the sheet to choose the translation
+    // target. Tapping the scrim or a language closes it; the current target is
+    // highlighted. Declared after the sheet so it paints above it.
+    Rectangle {
+        id: langPicker
+        anchors.fill: parent
+        visible: overlay.langPickerOpen
+        color: "#99000000"
+
+        // Tap outside the panel dismisses without changing the target.
+        MouseArea { anchors.fill: parent; onClicked: overlay.langPickerOpen = false }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.min(parent.width * 0.8, Units.gu(42))
+            height: Math.min(parent.height * 0.7, Units.gu(52))
+            color: "#1e1e1e"
+            radius: Units.gu(1.5)
+
+            // Swallow taps on the panel so the scrim behind does not dismiss.
+            MouseArea { anchors.fill: parent }
+
+            Text {
+                id: pickerTitle
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.margins: Units.gu(2)
+                text: "Translate to"
+                color: "white"
+                font.pixelSize: Units.gu(2.2)
+            }
+
+            ListView {
+                anchors.top: pickerTitle.bottom
+                anchors.topMargin: Units.gu(1)
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.leftMargin: Units.gu(1)
+                anchors.rightMargin: Units.gu(1)
+                anchors.bottomMargin: Units.gu(1)
+                clip: true
+                model: overlay.languages
+                delegate: Rectangle {
+                    width: ListView.view ? ListView.view.width : 0
+                    height: Units.gu(5)
+                    radius: Units.gu(0.6)
+                    color: rowTap.pressed ? "#515153"
+                         : (modelData.code === overlay.targetLang ? "#2a3b5f" : "transparent")
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left
+                        anchors.leftMargin: Units.gu(1.5)
+                        text: modelData.name
+                        color: "white"
+                        font.pixelSize: Units.gu(1.9)
+                    }
+                    MouseArea { id: rowTap; anchors.fill: parent; onClicked: overlay._setTarget(modelData.code) }
+                }
+            }
+        }
+    }
+
     // Back key / gesture: dismiss rather than leak to the frozen app underneath.
     Keys.onReleased: (event) => {
         if (event.key === Qt.Key_Back || event.key === Qt.Key_Escape) {
-            overlay.close();
+            if (overlay.langPickerOpen)
+                overlay.langPickerOpen = false;
+            else
+                overlay.close();
             event.accepted = true;
         }
     }
