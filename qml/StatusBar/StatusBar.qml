@@ -19,6 +19,7 @@
 
 import QtQuick 2.5
 import LuneOS.Service 1.0
+import LuneOS.System 1.0
 import LunaNext.Common 0.1
 import LuneOS.Components 1.0
 
@@ -216,9 +217,40 @@ Item {
 
     signal showPowerMenu()
 
+    //! Whether telephonyd is on the bus: a ServiceStatus; a stand-in in the tests.
+    property QtObject telephony: telephonyStatus
+
+    /*
+     * The open subscriptions to telephonyd. A telephonyd that goes takes them
+     * with it and says nothing, so the operator's name stayed whatever it said
+     * last: after a restart that was "No service", while the bars, which
+     * TelephonyService subscribes to again, came back.
+     */
+    property var _networkStatusCall: null
+    property var _simListCall: null
+
+    ServiceStatus {
+        id: telephonyStatus
+        serviceName: "com.palm.telephony"
+        clientName: "com.webos.surfacemanager.cardshell"
+    }
+
+    Connections {
+        target: statusBar.telephony
+        ignoreUnknownSignals: true
+        function onAvailableChanged() {
+            if (statusBar.telephony.available) {
+                probeNetworkStatus();
+                probeSimList();
+            }
+        }
+    }
+
     function probeNetworkStatus()
     {
-        networkStatusQuery.subscribe(
+        if (_networkStatusCall)
+            _networkStatusCall.cancel();
+        _networkStatusCall = networkStatusQuery.subscribe(
                     "luna://com.palm.telephony/networkStatusQuery",
                     "{\"subscribe\":true}",
                     onNetworkStatusChanged, onError)
@@ -256,7 +288,9 @@ Item {
 
     function probeSimList()
     {
-        simListQuery.subscribe(
+        if (_simListCall)
+            _simListCall.cancel();
+        _simListCall = simListQuery.subscribe(
                     "luna://com.palm.telephony/simListQuery",
                     "{\"subscribe\":true}",
                     onSimListChanged, onSimListError)

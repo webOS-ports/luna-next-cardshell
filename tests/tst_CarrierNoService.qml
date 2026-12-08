@@ -68,6 +68,12 @@ Item {
         function launchApplication(id, params) {}
     }
 
+    // Stands in for the ServiceStatus of com.palm.telephony.
+    QtObject {
+        id: telephonyStandIn
+        property bool available: true
+    }
+
     Component {
         id: statusBarComponent
         StatusBar {
@@ -75,6 +81,7 @@ Item {
             height: barHeight
             windowManagerInstance: root.windowManagerInstance
             gestureHandlerInstance: root.gestureHandlerInstance
+            telephony: telephonyStandIn
         }
     }
 
@@ -127,6 +134,20 @@ Item {
             compare(carrier(), "Odido");
             bar.onNetworkStatusChanged({ "payload": JSON.stringify({ "returnValue": true }) });
             compare(carrier(), "Odido");
+        }
+
+        // A telephonyd that restarts drops the subscription without a word.
+        // Its last word before going was "No service", and the name stayed so
+        // while the new telephonyd was on the network.
+        function test_aRestartedTelephonydIsAskedAgain() {
+            status({ "state": "noservice", "registration": "noservice" });
+            compare(carrier(), "No service");
+
+            telephonyStandIn.available = false;
+            compare(carrier(), "No service", "nothing to ask while it is away");
+
+            telephonyStandIn.available = true;
+            compare(carrier(), "Test Carrier");
         }
     }
 }
