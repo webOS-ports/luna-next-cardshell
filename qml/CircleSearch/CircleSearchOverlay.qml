@@ -41,6 +41,11 @@ Item {
     //! path and returns it (empty on failure, e.g. secured content).
     property var screenShooter: null
 
+    //! CardsArea's virtual gesture area (the strip along the bottom edge). The
+    //! result sheet is kept clear of it so its buttons never sit on the gesture
+    //! handle and the back-swipe that dismisses the overlay stays reachable.
+    property Item gestureArea: null
+
     //! Full path of the frozen frame, as ScreenShooter.capture() returns it.
     //! capture() takes a PLAIN file name (no directory) and always writes into
     //! its own directory (/media/internal/screencaptures), handing back the
@@ -342,7 +347,7 @@ Item {
             function (message) {
                 var r = JSON.parse(message.payload);
                 if (!r.returnValue) {
-                    overlay.statusText = r.errorText || "Translation failed.";
+                    overlay.statusText = r.errorText || "Couldn't translate that.";
                     overlay.phase = "error";
                     return;
                 }
@@ -373,12 +378,52 @@ Item {
 
     // --- busy / error / result sheet ---------------------------------------
 
-    Text {
+    // Indeterminate activity: webOS shows a spinner (not a bare label) for a
+    // wait it cannot estimate. Drawn from QtQuick primitives and turned by an
+    // Animator, so it keeps spinning on the render thread regardless of what
+    // the GUI thread is doing — the same approach as the platform BusyIndicator.
+    Column {
         anchors.centerIn: parent
+        spacing: Units.gu(1.5)
         visible: overlay.phase === "recognizing"
-        text: "Searching…"
-        color: "white"
-        font.pixelSize: Units.gu(2.4)
+
+        Canvas {
+            id: spinner
+            width: Units.gu(5)
+            height: Units.gu(5)
+            anchors.horizontalCenter: parent.horizontalCenter
+            onVisibleChanged: if (visible) requestPaint()
+            onPaint: {
+                var ctx = getContext("2d");
+                ctx.clearRect(0, 0, width, height);
+                var lw = Units.gu(0.5);
+                var r = width / 2 - lw;
+                var cx = width / 2;
+                var cy = height / 2;
+                ctx.lineWidth = lw;
+                ctx.lineCap = "round";
+                ctx.strokeStyle = "#40ffffff";     // faint full track
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+                ctx.stroke();
+                ctx.strokeStyle = "#4c8bf5";       // bright accent arc
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, -Math.PI / 2, Math.PI);
+                ctx.stroke();
+            }
+            RotationAnimator on rotation {
+                running: overlay.phase === "recognizing"
+                loops: Animation.Infinite
+                from: 0; to: 360; duration: 800
+            }
+        }
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: "Searching…"
+            color: "white"
+            font.pixelSize: Units.gu(2.4)
+        }
     }
 
     MouseArea {
@@ -395,19 +440,26 @@ Item {
         enabled: overlay.phase === "capturing" || overlay.phase === "recognizing"
     }
 
+    //! Action button. webOS colour semantics (HP TouchPad UI guidelines): the
+    //! one prominent/primary action is drawn in the accent colour, used
+    //! sparingly, while every other action takes the neutral default. Both
+    //! carry an immediate pressed state, as every tappable webOS control must.
     component ActionButton: Rectangle {
         id: button
         property alias label: btnLabel.text
+        property bool primary: false
         signal activated()
         width: btnLabel.implicitWidth + Units.gu(3)
         height: Units.gu(5)
         radius: Units.gu(0.8)
-        color: tap.pressed ? "#3367d6" : "#4c8bf5"
+        color: primary ? (tap.pressed ? "#3367d6" : "#4c8bf5")
+                       : (tap.pressed ? "#515153" : "#3a3a3c")
         Text {
             id: btnLabel
             anchors.centerIn: parent
             color: "white"
             font.pixelSize: Units.gu(1.9)
+            font.bold: button.primary
         }
         MouseArea { id: tap; anchors.fill: parent; onClicked: button.activated() }
     }
@@ -416,16 +468,27 @@ Item {
         id: sheet
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.bottom: parent.bottom
         height: Math.min(parent.height * 0.5, sheetColumn.implicitHeight + Units.gu(4))
         color: "#1e1e1e"
         radius: Units.gu(1.5)
         visible: overlay.phase === "result" || overlay.phase === "error"
-        y: visible ? parent.height - height : parent.height
+
+        // The virtual gesture area owns the bottom strip of the screen. Reserve
+        // its full depth (strip height plus any notch inset below it) so the
+        // sheet rises to just above it rather than over it — taps on the buttons
+        // are never read as gestures, and the back-swipe stays reachable.
+        property real gestureReserve: overlay.gestureArea
+            ? Math.max(0, overlay.height - overlay.gestureArea.y) : 0
+        y: visible ? parent.height - height - gestureReserve : parent.height
         Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
-        // Swallow taps on the sheet so the dismiss MouseArea behind it does not fire.
-        MouseArea { anchors.fill: parent }
+        // While actions are shown, swallow taps so a stray one does not dismiss
+        // the sheet. In the error state there is nothing to act on, so let a tap
+        // anywhere close it — as the back gesture and a tap outside already do.
+        MouseArea {
+            anchors.fill: parent
+            onClicked: if (overlay.phase === "error") overlay.close()
+        }
 
         Column {
             id: sheetColumn
@@ -449,6 +512,7 @@ Item {
                 visible: overlay.phase === "result"
 
                 ActionButton {
+                    primary: true
                     label: overlay._firstUrl(overlay.recognisedText) !== "" ? "Open"
                          : overlay._firstPhone(overlay.recognisedText) !== "" ? "Call" : "Search"
                     onActivated: {
@@ -461,7 +525,14 @@ Item {
                 }
                 ActionButton { label: "Copy"; onActivated: overlay._copy(overlay.recognisedText) }
                 ActionButton { label: "Translate"; visible: overlay.translateConfigured; onActivated: overlay._translate(overlay.recognisedText) }
-                ActionButton { label: "Search web"; onActivated: overlay._search(overlay.recognisedText) }
+                // Only offered when the primary action is not already a plain
+                // web search — i.e. when the text held a link or number, so the
+                // primary opened/dialled it. Otherwise it would duplicate it.
+                ActionButton {
+                    label: "Search Web"
+                    visible: overlay._firstUrl(overlay.recognisedText) !== "" || overlay._firstPhone(overlay.recognisedText) !== ""
+                    onActivated: overlay._search(overlay.recognisedText)
+                }
             }
         }
     }

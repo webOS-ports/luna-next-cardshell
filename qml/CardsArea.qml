@@ -339,6 +339,7 @@ WindowManager {
         id: circleSearchOverlay
         anchors.fill: parent
         screenShooter: screenShooter
+        gestureArea: gestureAreaInstance
     }
 
     Connections {
