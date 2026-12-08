@@ -25,9 +25,10 @@ import LunaNext.Common 0.1
  *
  * telephonyd reports them as networkStatusQuery's extended.volte, from
  * oFono's IpMultimediaSystem Registered and VoiceCapable, whatever the
- * bearer, and extended.vowifi, from the MediaTek extension's
- * org.ofono.mtk.IpMultimediaSystem Bearer "wifi". A telephonyd without the
- * bearer never sets vowifi, and Wi-Fi calling then shows as VoLTE.
+ * bearer, and extended.vowifi, from oFono's org.ofono.IpMultimediaSystem
+ * Bearer "wifi" (or, from older MediaTek extensions,
+ * org.ofono.mtk.IpMultimediaSystem). A telephonyd without the bearer never
+ * sets vowifi, and Wi-Fi calling then shows as VoLTE.
  */
 BaseIndicator {
     id: volteIndicator
