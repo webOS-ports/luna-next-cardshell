@@ -16,7 +16,6 @@
  */
 
 import QtQuick 2.0
-import LuneOS.Service 1.0
 import LunaNext.Common 0.1
 
 import "../AppTweaks"
@@ -269,7 +268,6 @@ Item {
                 return;
             cardLoading.__card = cardLoading.cardView.addLoadingCard(cardLoading.__appId, cardLoading.__splashBackground);
             cardLoading.__cardAt = Date.now();
-            cardLoading.__lookUpIcons(cardLoading.__appId);
             // Not a Timer of interval 0: on the device that never fires (Q25).
             if (cardLoading.slideInInterval > 0)
                 slideInTimer.restart();
@@ -382,29 +380,23 @@ Item {
     }
 
     // The splash icon (appinfo "splashicon", as legacy webOS apps have it)
-    // and the launcher icon, both relative to the application's folder.
-    LunaService {
-        id: appInfoService
-        name: "com.webos.surfacemanager.cardshell"
+    // and the launcher icon, both relative to the application's folder, from
+    // the app info the card's wrapper asked for (CardWindowWrapper.appInfo).
+    Connections {
+        target: cardLoading.__card ? cardLoading.__card.userData : null
+        ignoreUnknownSignals: true
+        function onAppInfoChanged() { cardLoading.__showIcons(); }
     }
+    on__CardChanged: __showIcons()
 
-    function __lookUpIcons(appId) {
-        appInfoService.call("luna://com.webos.service.applicationManager/getAppInfo",
-            JSON.stringify({ "id": appId }),
-            function (message) {
-                var card = cardLoading.__card;
-                if (!card || card.appId !== appId)
-                    return;
-                var response = JSON.parse(message.payload);
-                if (!response.returnValue || !response.appInfo)
-                    return;
-                var info = response.appInfo;
-                card.splashIcon = cardLoading.__appPath(info, info.splashicon || info.splashIcon);
-                card.appIcon = cardLoading.__appPath(info, info.icon);
-            },
-            function (message) {
-                console.warn("CardLoading: no app info for " + appId + ": " + message);
-            });
+    function __showIcons() {
+        var card = __card;
+        var wrapper = card ? card.userData : null;
+        if (!wrapper || wrapper.appInfoFor !== card.appId)
+            return;
+        var info = wrapper.appInfo;
+        card.splashIcon = __appPath(info, info.splashicon || info.splashIcon);
+        card.appIcon = __appPath(info, info.icon);
     }
 
     function __appPath(info, path) {
