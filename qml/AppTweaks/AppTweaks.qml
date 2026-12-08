@@ -90,13 +90,13 @@ Item {
     }
 
     // LunaCE's wave launcher on a tablet: a finger drawn up along the left or
-    // right edge (QuickLaunchWave, EdgeSwipeUp). Off, as it was in LunaCE.
+    // right edge (QuickLaunchWave, EdgeSwipeUp). On; LunaCE had it opt-in.
     Tweak {
         id: waveLauncherTweak
         owner: appTweaks.owner
         serviceName: appTweaks.serviceName
         key: "waveLauncher"
-        defaultValue: false
+        defaultValue: true
     }
 
     // CardGroupListView

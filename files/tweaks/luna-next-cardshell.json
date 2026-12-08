@@ -103,7 +103,7 @@
                 "help": "Draw a finger up along the left or right edge of the screen to bring up the launch bar as a wave, as in LunaCE. Lift over an app to launch it, or at the right edge to open the launcher.",
                 "key": "waveLauncher",
                 "type": "ToggleButton",
-                "value": false
+                "value": true
             },
 			{
                 "group": "launcher",

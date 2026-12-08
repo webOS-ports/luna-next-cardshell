@@ -377,6 +377,7 @@ WindowManager {
         windowManagerInstance: windowManager
         appLifeEvents: LS.applicationManager
         launcherShown: launcherInstance.fullLauncherVisible
+        quickLaunchUp: quickLaunchStache.up || quickLaunchWave.up
 
         maximizedCardTopMargin: cardViewInstance.state === "fullscreenCard" ? 0 : statusBarInstance.y + statusBarInstance.height
 
@@ -985,9 +986,9 @@ WindowManager {
     }
 
     /*
-     * LunaCE's wave launcher, on a tablet with Tweaks' "Wave launcher" on: a
-     * finger drawn up along the left or right edge of the screen brings the
-     * launch bar up as a wave. Off by default, as in LunaCE. Not over a
+     * LunaCE's wave launcher, on a tablet with Tweaks' "Wave launcher" on (the
+     * default; LunaCE had it opt-in): a finger drawn up along the left or
+     * right edge of the screen brings the launch bar up as a wave. Not over a
      * fullscreen card, as the phones' quick launch.
      */
     QuickLaunchWave {
@@ -1009,11 +1010,12 @@ WindowManager {
         anchors.bottom: gestureAreaInstance.top
         anchors.left: parent.left
         anchors.right: parent.right
-        // LunaCE's 30 px, on the TouchPad's 100 px launch bar
-        border: 30 * quickLaunchWave.k
-        distance: 30 * quickLaunchWave.k
+        // LunaCE's 30 px, in TouchPad pixels (its grid unit is 10): a finger's
+        // width at the edge, as on the TouchPad, not a share of the launch bar
+        border: 30 * Units.gu(1) / 10
+        distance: 30 * Units.gu(1) / 10
 
-        enabled: Settings.tabletUi && AppTweaks.waveLauncherTweakValue === true
+        enabled: Settings.tabletUi && AppTweaks.waveLauncherTweakValue !== false
                  && windowManager.gesturesEnabled && cardViewInstance.state !== "fullscreenCard"
         z: 4.6 // watching over the cards and the keyboard
 

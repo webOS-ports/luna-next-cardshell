@@ -4,10 +4,10 @@ import QtTest 1.0
 import "../qml/Utils"
 
 /*
- * LunaCE's wave launcher trigger (EdgeSwipeUp): a finger drawn up along the
- * left or right edge, 30 px up, more up than across, still at the edge. Until
- * then the touch stays with what is under it - here a MouseArea standing in
- * for an application - which gets a cancel only once it has counted.
+ * The wave launcher's trigger (EdgeSwipeUp): a finger down at the left or
+ * right edge, 30 px up from there, at most 60 degrees from straight up. Until then the touch stays with what is under it -
+ * here a MouseArea standing in for an application - which gets a cancel only
+ * once it has counted.
  */
 Item {
     id: root
@@ -148,25 +148,76 @@ Item {
             compare(app.releases, 1);
         }
 
-        function test_not_more_across_than_up() {
-            stroke(5, 350, 29, 330, 5);
-            compare(starts.count, 0, "20 up, 24 across");
+        // Far more across than up: the application's
+        function test_not_too_far_across() {
+            stroke(5, 350, 60, 330, 5);
+            compare(starts.count, 0, "20 up, 55 across");
+            compare(app.releases, 1);
+            compare(app.aborts, 0);
+        }
+
+        // 60 degrees from straight up from where it went down
+        function test_up_to_sixty_degrees() {
+            stroke(10, 350, 10 + 69, 310, 1);
+            compare(starts.count, 1, "40 up, 69 across: 59.9 degrees");
+            stroke(10, 350, 10 + 71, 310, 1);
+            compare(starts.count, 1, "40 up, 71 across: 60.6 degrees, not it");
+            stroke(590, 350, 590 - 69, 310, 1);
+            compare(starts.count, 2, "the same in from the right edge");
+        }
+
+        // Not before 30 px up, whatever the angle
+        function test_thirty_up() {
+            stroke(10, 350, 10, 321, 1);
+            compare(starts.count, 0, "29 up");
+            stroke(10, 350, 10, 319, 1);
+            compare(starts.count, 1, "31 up");
+        }
+
+        // Up and in, away from the edge, as a thumb from the corner does
+        // (LunaCE wanted it still at the edge): it counts and follows
+        function test_up_and_in_as_a_thumb() {
+            var t = stroke(15, 380, 250, 130, 12, true);
+            held = t;
+            compare(starts.count, 1);
+            compare(app.aborts, 1);
+            var scene = root.mapToItem(null, 250, 130);
+            tryVerify(function() { return moves.count >= 1 && Math.abs(moves.signalArguments[moves.count - 1][0] - scene.x) <= 1; }, 500);
+            wait(10);
+            t.release(0, root, 250, 130).commit();
+            held = null;
+            compare(ends.count, 1);
+        }
+
+        // A thumb from the corner: across first, then curving up. It counts
+        // once the whole of it is steep enough, and the application, which
+        // had the touch so far, gets a cancel
+        function test_across_first_then_up() {
+            var t = touchEvent(root);
+            held = t;
+            t.press(0, root, 10, 350).commit();
+            for (var i = 1; i <= 5; ++i) { wait(10); t.move(0, root, 10 + i * 10, 350 - i * 2).commit(); }
+            compare(starts.count, 0, "50 across, 10 up: not yet");
+            for (i = 1; i <= 10; ++i) { wait(10); t.move(0, root, 60, 340 - i * 10).commit(); }
+            wait(10);
+            t.release(0, root, 60, 240).commit();
+            held = null;
+            compare(starts.count, 1, "50 across, 110 up");
+            compare(app.aborts, 1);
+            compare(ends.count, 1);
+        }
+
+        // Across all the way, up a little: the application's to the end
+        function test_across_with_a_little_up() {
+            stroke(10, 350, 300, 250, 20);
+            compare(starts.count, 0, "100 up, 290 across");
+            compare(app.aborts, 0);
             compare(app.releases, 1);
         }
 
-        // More across than up does not count, at the edge or not; with a
-        // border wider than the distance, as it is not in the shell
-        function test_not_more_across_than_up_in_a_wide_border() {
-            edges.border = 80;
-            stroke(5, 350, 75, 310, 10);
-            compare(starts.count, 0, "40 up, 70 across");
-            stroke(5, 350, 25, 300, 10);
-            compare(starts.count, 1, "50 up, 20 across");
-        }
-
-        // Away from the edge by the time it is far enough up
-        function test_not_once_off_the_edge() {
-            stroke(10, 350, 45, 300, 10);
+        // Pressed further in than the border is not at the edge
+        function test_not_pressed_off_the_edge() {
+            stroke(40, 350, 40, 250, 10);
             compare(starts.count, 0);
             compare(app.releases, 1);
         }

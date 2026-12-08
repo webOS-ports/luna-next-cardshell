@@ -44,6 +44,35 @@ Item {
     property real cardWindowHeight: height*cardScale
 
     property bool interactiveList: true
+    //! A quick launch is up (the tablets' wave, which a finger can start
+    //! with a swipe across the cards): the cards stop where they are, and go
+    //! back to the group they were at when the finger took them along
+    property bool quickLaunchUp: false
+    onQuickLaunchUpChanged: {
+        if (quickLaunchUp && internalListView.indexAtDrag >= 0)
+            Qt.callLater(function() {
+                var i = internalListView.indexAtDrag;
+                if (i < 0 || i >= internalListView.count)
+                    return;
+                // where that group rests, and there in 200 ms OutCubic: a
+                // list that is not interactive does not snap back itself
+                var from = internalListView.contentX;
+                internalListView.currentIndex = i;
+                internalListView.positionViewAtIndex(i, ListView.SnapPosition);
+                var to = internalListView.contentX;
+                internalListView.contentX = from;
+                backToRest.to = to;
+                backToRest.restart();
+            });
+    }
+    NumberAnimation {
+        id: backToRest
+        target: internalListView
+        property: "contentX"
+        duration: 200
+        easing.type: Easing.OutCubic
+        onStopped: internalListView.indexAtDrag = -1
+    }
     //! A card is loading: LunaSysMgr took every press on the card view then
     //! and did nothing with it (PreparingState, LoadingState).
     property bool loadingCardShown: false
@@ -412,7 +441,19 @@ Item {
             smooth: !internalListView.moving
             focus: true
             interactive: cardGroupListViewItem.interactiveList && !cardGroupListViewItem.draggedWindow &&
-                         !cardGroupListViewItem.loadingCardShown && !cardGroupListViewItem.fanScrolls
+                         !cardGroupListViewItem.loadingCardShown && !cardGroupListViewItem.fanScrolls &&
+                         !cardGroupListViewItem.quickLaunchUp
+            //! The middle group when a finger started dragging the list, until
+            //! it has come to rest again
+            property int indexAtDrag: -1
+            onDraggingChanged: {
+                if (!dragging)
+                    return;
+                backToRest.stop();
+                if (indexAtDrag < 0)
+                    indexAtDrag = currentIndex;
+            }
+            onMovementEnded: if (!cardGroupListViewItem.quickLaunchUp) indexAtDrag = -1
             snapMode: ListView.SnapOneItem
 
             // A horizontal drag while the middle group scrolls inside itself
@@ -423,6 +464,7 @@ Item {
                 target: null
                 yAxis.enabled: false
                 enabled: (cardGroupListViewItem.fanScrolls || active) && cardGroupListViewItem.interactiveList
+                         && !cardGroupListViewItem.quickLaunchUp
                 // Not given up once it has the touch: the cards turn as the
                 // fan moves, the finger's way across goes partly along a
                 // card's own up and down, and its swipe away took the touch.

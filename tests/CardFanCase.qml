@@ -88,6 +88,7 @@ TestCase {
     }
 
     function cleanup() {
+        cardView.quickLaunchUp = false;
         mouseRelease(cardView);
         list.cancelCardDrag();
         while (compositor.surfaceModel.count > 0)
@@ -223,6 +224,46 @@ TestCase {
         compare(middle, 1 - data.dir, "the swipe did not move one group");
         verify(list.listView.currentItem.fanned, "the new middle group did not fan out");
         compare(groupLayouts([byGroup[middle]])[0], fannedAt, "the new middle group is not fanned as the old one was");
+    }
+
+    // The wave launcher coming up over a swipe across the cards (a thumb
+    // from the corner, flat at first): the cards stop following the finger,
+    // and go back to the group they were at when it took them along
+    function test_the_cards_stay_under_a_quick_launch() {
+        var w = [];
+        for (var i = 0; i < 3; ++i)
+            w.push(openCard("app" + i));
+        cardView.setCurrentCardState(WindowState.Carded);
+        compare(groups.count, 3);
+        list.listView.currentIndex = 1;
+        settle(w);
+        var restX = list.listView.contentX;
+
+        var y = cardView.height / 2, x0 = cardView.width * 0.8;
+        mousePress(cardView, x0, y);
+        for (var k = 1; k <= 20; ++k)
+            mouseMove(cardView, x0 - k * cardView.width * 0.6 / 20, y, 16);
+        verify(list.listView.dragging, "the list did not take the swipe");
+        compare(list.listView.currentIndex, 2, "the swipe did not get past half a group");
+
+        cardView.quickLaunchUp = true;
+        tryCompare(list.listView, "currentIndex", 1);
+        verify(!list.listView.dragging);
+        var x = x0 - cardView.width * 0.6;
+        for (k = 1; k <= 10; ++k)
+            mouseMove(cardView, x - k * 10, y, 16);
+        mouseRelease(cardView, x - 100, y, Qt.LeftButton, Qt.NoModifier, 16);
+        tryVerify(function() { return !list.listView.moving; }, 2000);
+        compare(list.listView.currentIndex, 1);
+        fuzzyCompare(list.listView.contentX, restX, 1, "the cards are not back where they were");
+
+        // and once it is gone, the list is the finger's again
+        cardView.quickLaunchUp = false;
+        mousePress(cardView, x0, y);
+        for (k = 1; k <= 20; ++k)
+            mouseMove(cardView, x0 - k * cardView.width * 0.6 / 20, y, 16);
+        verify(list.listView.dragging);
+        mouseRelease(cardView, x0 - cardView.width * 0.6, y, Qt.LeftButton, Qt.NoModifier, 16);
     }
 
     function test_other_groups_are_a_pile() {

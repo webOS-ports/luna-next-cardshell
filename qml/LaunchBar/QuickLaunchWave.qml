@@ -19,10 +19,11 @@ import QtQuick
 import QtQuick.Shapes
 
 /*
- * LunaCE's wave launcher (WOCE, 2012; opt-in there too): the launch bar,
- * drawn as a dark hump with its icons on a sine wave peaking under the
- * finger, following it up from the bottom. Lifted, it launches the icon
- * under the finger, or, at the right edge, opens or closes the launcher.
+ * LunaCE's wave launcher (WOCE, 2012; opt-in there, on by default here):
+ * the launch bar, drawn as a dark hump with its icons on a sine wave
+ * peaking under the finger, following it up from the bottom. Lifted, it
+ * launches the icon under the finger, or, at the right edge, opens or
+ * closes the launcher.
  *
  * Everything is LunaCE's QuickLaunchBar (paintBackground, rearrangeIcons,
  * waveRelease) and SystemUiController::handleMouseEvent, on the TouchPad.

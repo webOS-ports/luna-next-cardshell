@@ -18,12 +18,16 @@
 import QtQuick
 
 /*
- * A finger drawn up along the left or right edge of the screen: LunaCE's
- * trigger for its wave launcher (SystemUiController::handleMouseEvent). It
- * counts once the finger is `distance` above where it went down, has moved
- * more up than across, and both where it went down and where it is now are
- * within `border` of the same edge. From then on it follows the finger
- * anywhere until it lifts.
+ * A finger drawn up from the left or right edge of the screen: the trigger
+ * for LunaCE's wave launcher. A finger that went down within `border` of an
+ * edge counts once it is `distance` above where it went down, and at most
+ * 60 degrees from straight up from there - also up and in, away from the
+ * edge, as a thumb from the corner goes, flat at first and curving up. From
+ * then on it follows the finger anywhere until it lifts.
+ *
+ * LunaCE (SystemUiController::handleMouseEvent) also wanted the finger still
+ * within the border by then, and more up than across: on a phone a thumb
+ * was most of the time already out of it.
  *
  * Unlike LunaCE, which ate every press in its 15 px border while the option
  * was on, the touch stays with whatever is under it - an application at the
@@ -41,8 +45,10 @@ Item {
     //! How far in from either edge a finger counts as at it (LunaCE: 30 px,
     //! twice kGestureBorderSize)
     property real border: 30
-    //! How far up before it counts (LunaCE: the same 30 px)
+    //! How far up before it counts (LunaCE: 30 px)
     property real distance: 30
+    //! The most across for each pixel up: tan(60 degrees)
+    readonly property real slope: Math.sqrt(3)
 
     signal started(real sceneX, real sceneY)
     signal moved(real sceneX, real sceneY)
@@ -66,10 +72,6 @@ Item {
         x: atRight ? edges.width - width : 0
         width: edges.border
         height: edges.height
-
-        function atEdge(x) {
-            return strip.atRight ? x >= edges.width - edges.border : x <= edges.border;
-        }
 
         // Follows the finger: a passive grab, which keeps hearing it whoever
         // has the touch - also a Flickable of the shell's own (the launcher)
@@ -108,7 +110,7 @@ Item {
                 var at = edges.mapFromItem(null, point.scenePosition.x, point.scenePosition.y);
                 var from = edges.mapFromItem(null, point.scenePressPosition.x, point.scenePressPosition.y);
                 var dx = at.x - from.x, dy = at.y - from.y;
-                if (dy < -edges.distance && Math.abs(dx) < Math.abs(dy) && atEdge(at.x)) {
+                if (dy < -edges.distance && Math.abs(dx) <= -dy * edges.slope) {
                     strip.waving = true;
                     take.armed = true;
                     edges.started(strip.lastX, strip.lastY);

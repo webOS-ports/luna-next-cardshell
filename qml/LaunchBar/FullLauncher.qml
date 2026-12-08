@@ -51,8 +51,9 @@ Item {
 
     property bool isEditionActive: false
     //! A quick launch is up over it (the tablets' wave, which can start on
-    //! top of it): the grid and its pages stop where they are, and a drag
-    //! the grid had already taken from the finger is let go
+    //! top of it): the grid and its pages stop, a drag they had already
+    //! taken from the finger is let go, and they go back to where it found
+    //! them
     property bool scrollingStopped: false
 
     //! The app being dragged out of the grid (its draggingActive says when).
@@ -414,6 +415,38 @@ Item {
         snapMode: ListView.SnapOneItem
 
         interactive: !draggedLauncherIcon.draggingActive && !fullLauncher.scrollingStopped
+        //! The page when a finger started dragging, until it has come to rest
+        property int indexAtDrag: -1
+        onDraggingChanged: if (dragging && indexAtDrag < 0) indexAtDrag = currentIndex
+        onMovementEnded: if (!fullLauncher.scrollingStopped) indexAtDrag = -1
+        Connections {
+            target: fullLauncher
+            function onScrollingStoppedChanged() {
+                if (fullLauncher.scrollingStopped && tabContentList.indexAtDrag >= 0)
+                    Qt.callLater(function() {
+                        var i = tabContentList.indexAtDrag;
+                        if (i < 0 || i >= tabContentList.count)
+                            return;
+                        // back to that page in 200 ms OutCubic: a list that
+                        // is not interactive does not snap back itself
+                        var from = tabContentList.contentX;
+                        tabContentList.currentIndex = i;
+                        tabContentList.positionViewAtIndex(i, ListView.SnapPosition);
+                        var to = tabContentList.contentX;
+                        tabContentList.contentX = from;
+                        pageBackToRest.to = to;
+                        pageBackToRest.restart();
+                    });
+            }
+        }
+        NumberAnimation {
+            id: pageBackToRest
+            target: tabContentList
+            property: "contentX"
+            duration: 200
+            easing.type: Easing.OutCubic
+            onStopped: tabContentList.indexAtDrag = -1
+        }
 
         preferredHighlightBegin: 0
         preferredHighlightEnd: width
@@ -457,6 +490,21 @@ Item {
                 width: Math.floor(fullLauncher.width / fullLauncher.cellWidth) * fullLauncher.cellWidth
                 height: parent.height
                 interactive: !fullLauncher.scrollingStopped
+                //! Where it was when a finger started dragging it, until it
+                //! has come to rest
+                property real yAtDrag: NaN
+                onDraggingChanged: if (dragging && isNaN(yAtDrag)) yAtDrag = contentY
+                onMovementEnded: if (!fullLauncher.scrollingStopped) yAtDrag = NaN
+                Connections {
+                    target: fullLauncher
+                    function onScrollingStoppedChanged() {
+                        if (fullLauncher.scrollingStopped && !isNaN(fullLauncherGridView.yAtDrag))
+                            Qt.callLater(function() {
+                                if (!isNaN(fullLauncherGridView.yAtDrag))
+                                    fullLauncherGridView.contentY = fullLauncherGridView.yAtDrag;
+                            });
+                    }
+                }
 
                 // list of icons, filtered on that tab
                 model: TabApplicationModel {
