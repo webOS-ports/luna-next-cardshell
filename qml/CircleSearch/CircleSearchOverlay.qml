@@ -53,6 +53,9 @@ Item {
     //! Transient: the service unlinks it the instant it has read it
     //! (recognizeText deleteAfter).
     property string framePath: ""
+    //! The circled region in captured-image pixels, kept so a visual search can
+    //! reuse the exact crop OCR used (set by _recogniseSelection).
+    property var selectionRect: null
 
     // capturing -> selecting -> recognizing -> result | error
     property string phase: "idle"
@@ -61,6 +64,12 @@ Item {
     //! Whether the backend has a translation endpoint. The Translate action is
     //! offered only when it does, so it never fails for want of configuration.
     property bool translateConfigured: false
+    //! Whether the backend has a visual-search (Vision) endpoint. The Identify
+    //! action is offered only when it does.
+    property bool visionConfigured: false
+    //! True when the current result came from a visual identify rather than OCR,
+    //! so the sheet can say "Looks like" instead of showing raw text.
+    property bool isIdentify: false
 
     //! What the sheet shows: the recognised text, or its translation once the
     //! user translates. recognisedText is kept pristine so re-translating (into
@@ -134,17 +143,25 @@ Item {
         overlay.translatedShown = false;
         overlay.langPickerOpen = false;
         overlay.statusText = "";
+        overlay.selectionRect = null;
+        overlay.isIdentify = false;
         strokeCanvas.reset();
         overlay.phase = "capturing";
 
-        // Learn whether translation is available, to decide whether to offer
-        // the Translate action by the time the result sheet appears.
+        // Learn what the backend can do, to decide which actions to offer by the
+        // time the result sheet appears (Translate, Identify).
         ocrService.call("luna://com.webos.service.circlesearch/getStatus", "{}",
             function (message) {
-                try { overlay.translateConfigured = !!JSON.parse(message.payload).translateConfigured; }
-                catch (e) { overlay.translateConfigured = false; }
+                try {
+                    var s = JSON.parse(message.payload);
+                    overlay.translateConfigured = !!s.translateConfigured;
+                    overlay.visionConfigured = !!s.visionConfigured;
+                } catch (e) {
+                    overlay.translateConfigured = false;
+                    overlay.visionConfigured = false;
+                }
             },
-            function (message) { overlay.translateConfigured = false; });
+            function (message) { overlay.translateConfigured = false; overlay.visionConfigured = false; });
 
         // Load the translate target: the saved preference if the user has ever
         // picked one, else the device language (Settings > Language). Best-
@@ -182,6 +199,14 @@ Item {
         overlay.phase = "idle";
         frozen.source = "";
         strokeCanvas.reset();
+        // The frozen frame is kept alive across OCR + Identify (deleteAfter is
+        // false now), so drop it here when the overlay goes away.
+        if (overlay.framePath && overlay.framePath.length > 0) {
+            ocrService.call("luna://com.webos.service.circlesearch/discardFrame",
+                JSON.stringify({ "path": overlay.framePath }),
+                function (message) { }, function (message) { });
+            overlay.framePath = "";
+        }
     }
 
     // --- frozen screen + dim ------------------------------------------------
@@ -306,10 +331,13 @@ Item {
             "w": Math.round(w * sx),
             "h": Math.round(h * sy)
         };
+        // Keep the crop so Identify can reuse the exact region (frame kept alive;
+        // deleteAfter is false and close() drops it via discardFrame).
+        overlay.selectionRect = rect;
 
         overlay.phase = "recognizing";
         ocrService.call("luna://com.webos.service.circlesearch/recognizeText",
-            JSON.stringify({ "path": overlay.framePath, "rect": rect, "deleteAfter": true }),
+            JSON.stringify({ "path": overlay.framePath, "rect": rect, "deleteAfter": false }),
             function (message) {
                 var r = JSON.parse(message.payload);
                 if (!r.returnValue) {
@@ -319,13 +347,58 @@ Item {
                 }
                 var text = (r.text || "").trim();
                 if (text.length === 0) {
-                    overlay.statusText = "No text found in that area.";
-                    overlay.phase = "error";
+                    // No text — if visual search is available, identify the image
+                    // instead of dead-ending (circle a photo -> "what is this").
+                    if (overlay.visionConfigured) {
+                        overlay._identify();
+                    } else {
+                        overlay.statusText = "No text found in that area.";
+                        overlay.phase = "error";
+                    }
                     return;
                 }
                 overlay.recognisedText = text;
                 overlay.displayText = text;
                 overlay.translatedShown = false;
+                overlay.isIdentify = false;
+                overlay.phase = "result";
+            },
+            function (message) {
+                overlay.statusText = "Circle Search service is unavailable.";
+                overlay.phase = "error";
+            });
+    }
+
+    // Visual search: identify the circled region (a photo, an object, a logo)
+    // via the Vision backend and present the best-guess label, which the Search
+    // action then looks up — "circle anything -> what is it".
+    function _identify() {
+        if (!overlay.framePath || !overlay.selectionRect) {
+            overlay.statusText = "Nothing to identify.";
+            overlay.phase = "error";
+            return;
+        }
+        overlay.phase = "recognizing";
+        ocrService.call("luna://com.webos.service.circlesearch/visualSearch",
+            JSON.stringify({ "path": overlay.framePath, "rect": overlay.selectionRect,
+                             "deleteAfter": false }),
+            function (message) {
+                var r = JSON.parse(message.payload);
+                if (!r.returnValue) {
+                    overlay.statusText = r.errorText || "Couldn't identify that.";
+                    overlay.phase = "error";
+                    return;
+                }
+                var label = (r.label || "").trim();
+                if (label.length === 0) {
+                    overlay.statusText = "Couldn't identify that.";
+                    overlay.phase = "error";
+                    return;
+                }
+                overlay.recognisedText = label;
+                overlay.displayText = label;
+                overlay.translatedShown = false;
+                overlay.isIdentify = true;
                 overlay.phase = "result";
             },
             function (message) {
@@ -577,6 +650,14 @@ Item {
 
             Text {
                 width: parent.width
+                visible: overlay.phase === "result" && overlay.isIdentify && !overlay.translatedShown
+                text: "Looks like"
+                color: "#aaaaaa"
+                font.pixelSize: Units.gu(1.7)
+            }
+
+            Text {
+                width: parent.width
                 text: overlay.phase === "error" ? overlay.statusText : overlay.displayText
                 color: "white"
                 wrapMode: Text.Wrap
@@ -646,6 +727,9 @@ Item {
                 }
                 ActionButton { label: "Copy"; onActivated: overlay._copy(overlay.displayText) }
                 ActionButton { label: "Translate"; visible: overlay.translateConfigured; onActivated: overlay._translate(overlay.recognisedText) }
+                // Visual search of the same circled region. Offered when a vision
+                // backend is configured and this result is not already an identify.
+                ActionButton { label: "Identify"; visible: overlay.visionConfigured && !overlay.isIdentify; onActivated: overlay._identify() }
                 // Only offered when the primary action is not already a plain
                 // web search — i.e. when the text held a link or number, so the
                 // primary opened/dialled it. Otherwise it would duplicate it.
