@@ -945,7 +945,8 @@ WindowManager {
      *
      * As 2.2.4 had it, a dashboard or the system menu that is open closes
      * first, and it is not there while locked or in dock mode (gesturesEnabled)
-     * or over a fullscreen card (the gesture area is hidden then).
+     * or over a fullscreen card (the gesture area is hidden then). Tweaks'
+     * "Wave Launcher" (on by default) turns it off, as the tablets' wave.
      */
     QuickLaunchStache {
         id: quickLaunchStache
@@ -986,7 +987,7 @@ WindowManager {
     }
 
     /*
-     * LunaCE's wave launcher, on a tablet with Tweaks' "Wave launcher" on (the
+     * LunaCE's wave launcher, on a tablet with Tweaks' "Wave Launcher" on (the
      * default; LunaCE had it opt-in): a finger drawn up along the left or
      * right edge of the screen brings the launch bar up as a wave. Not over a
      * fullscreen card, as the phones' quick launch.
@@ -1045,7 +1046,9 @@ WindowManager {
     LunaGestureArea {
         id: gestureAreaInstance
 
+        // Tweaks > Wave Launcher, as the tablets' edge wave; on until Tweaks answers
         quickLaunchEnabled: !Settings.tabletUi && windowManager.gesturesEnabled
+                            && AppTweaks.waveLauncherTweakValue !== false
 
         // Tweaks > Show gesture area; shown until Tweaks answers.
         enableGestureArea: AppTweaks.gestureAreaTweakValue !== false

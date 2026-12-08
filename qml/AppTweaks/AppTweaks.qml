@@ -89,8 +89,10 @@ Item {
         defaultValue: true
     }
 
-    // LunaCE's wave launcher on a tablet: a finger drawn up along the left or
-    // right edge (QuickLaunchWave, EdgeSwipeUp). On; LunaCE had it opt-in.
+    // The wave launcher: on a phone webOS 2.2.4's, a swipe up out of the
+    // gesture area held there (QuickLaunchStache); on a tablet LunaCE's, a
+    // finger drawn up along the left or right edge (QuickLaunchWave,
+    // EdgeSwipeUp). On; LunaCE had its own opt-in.
     Tweak {
         id: waveLauncherTweak
         owner: appTweaks.owner
