@@ -2,6 +2,7 @@ import QtQuick 2.0
 import LunaNext.Common 0.1
 import WebOSCompositorBase 1.0
 import WebOSCoreCompositor 1.0
+import LuneOS.Service 1.0
 
 import "../Utils"
 import "../DockMode"
@@ -27,6 +28,44 @@ Item {
         target: cardViewItem.compositorInstance
         property: "defaultWindowSize"
         value: Qt.size(cardViewItem.defaultWindowWidth, cardViewItem.defaultWindowHeight)
+    }
+
+    //! Asks for an application's appinfo.json (getAppInfo): calls done(info),
+    //! or done(null) when it could not be had. Each card asks once, through
+    //! its wrapper (CardWindowWrapper.appInfo); the tests replace it.
+    property var lookUpAppInfo: function (appId, done) {
+        appInfoService.call("luna://com.webos.service.applicationManager/getAppInfo",
+            JSON.stringify({ "id": appId }),
+            function (message) {
+                var response = JSON.parse(message.payload);
+                done(response.returnValue && response.appInfo ? response.appInfo : null);
+            },
+            function (message) {
+                console.warn("CardView: no app info for " + appId + ": " + message);
+                done(null);
+            });
+    }
+
+    LunaService {
+        id: appInfoService
+        name: "com.webos.surfacemanager.cardshell"
+    }
+
+    // The app info a loading card asked for, for the window that took its
+    // place: the card model lists a window before surfaceMapped wraps it
+    // (CardGroupModel.addWindow), so the window often has no wrapper yet.
+    property var __handedAppInfo: null
+
+    function __handOverAppInfo(loadingCard, window) {
+        var from = loadingCard ? loadingCard.userData : null;
+        if( !from || from.appInfoFor === "" || !window )
+            return;
+        if( window.appId && String(window.appId) !== from.appInfoFor )
+            return;
+        if( window.userData )
+            window.userData.takeAppInfo(from.appInfoFor, from.appInfo);
+        else
+            __handedAppInfo = { "window": window, "appId": from.appInfoFor, "info": from.appInfo };
     }
 
     property bool keepCurrentCardMaximized: false
@@ -94,7 +133,10 @@ Item {
         loadingCardShown: cardLoading.loadingCard !== null && !cardLoading.minimized
 
         onCardRemove: (window) => { cardViewItem.removeCard(window); }
-        onLoadingCardReplaced: (loadingCard, window) => cardLoading.replaced(loadingCard, window)
+        onLoadingCardReplaced: (loadingCard, window) => {
+            cardViewItem.__handOverAppInfo(loadingCard, window);
+            cardLoading.replaced(loadingCard, window);
+        }
         onCardSelect: (window) => {
             setCurrentCard(window);
             setCurrentCardState(cardViewItem.__openState(window));
@@ -527,6 +569,12 @@ Item {
             var windowWrapper = windowWrapperComponent.createObject(cardViewItem, {"x": gestureAreaInstance.x + gestureAreaInstance.width/2,
                                                                                    "y": gestureAreaInstance.y,
                                                                                    "cardView": cardViewItem});
+            // The application's loading card asked for its app info already.
+            var handed = __handedAppInfo;
+            if( handed && handed.window === window ) {
+                __handedAppInfo = null;
+                windowWrapper.takeAppInfo(handed.appId, handed.info);
+            }
             // Bind the container with its app window
             windowWrapper.setWrappedWindow(window);
             cardGroupListViewInstance.wrapperCount++;
@@ -596,6 +644,7 @@ Item {
         // set the card as the active one
         __setCurrentActiveWindow(window);
         window.userData.takeFocus();
+        window.userData.askAppInfo();   // if an earlier ask failed
 
         // switch the state to maximized
         window.userData.windowState = WindowState.Maximized;
@@ -610,6 +659,7 @@ Item {
         // set the card as the active one
         __setCurrentActiveWindow(window);
         window.userData.takeFocus();
+        window.userData.askAppInfo();   // if an earlier ask failed
 
         // switch the state to fullscreen
         window.userData.windowState = WindowState.Fullscreen;

@@ -42,18 +42,43 @@ Item {
     // opening the focused application's own menu.
     signal dockModeMenuToggled()
 
-    onActiveWindowAppIdChanged: {
-        // now, if the appId is valid, fetch the app name
-        if (activeWindowAppId.length > 0) {
-            service.call("luna://com.webos.service.applicationManager/getAppInfo",
-                         JSON.stringify({"id":activeWindowAppId}),
-                         handleGetAppInfoResponse, handleGetAppInfoError);
-        }
-        else
-        {
-            // reset window title
+    // The wrapper of the focused card (CardWindowWrapper), whose app info
+    // gives the title; null for the launcher.
+    property Item activeCard: null
+
+    onActiveWindowAppIdChanged: updateTitle()
+
+    Connections {
+        target: appMenu.activeCard
+        ignoreUnknownSignals: true
+        function onAppInfoChanged() { appMenu.updateTitle(); }
+    }
+
+    function updateTitle() {
+        if (activeWindowAppId.length === 0) {
             activeWindowTitle = defaultAppMenuTitle;
+            return;
         }
+        var card = activeCard;
+        if (card && card.wrappedWindow && card.wrappedWindow.appId === activeWindowAppId) {
+            // The card asks; its answer brings the title here.
+            if (card.appInfoFor === activeWindowAppId) {
+                activeWindowTitle = titleFrom(card.appInfo);
+            } else {
+                activeWindowTitle = defaultAppMenuTitle;
+                card.askAppInfo();
+            }
+            return;
+        }
+        // No card to ask: the launcher, or an appId found from the
+        // running list.
+        service.call("luna://com.webos.service.applicationManager/getAppInfo",
+                     JSON.stringify({"id":activeWindowAppId}),
+                     handleGetAppInfoResponse, handleGetAppInfoError);
+    }
+
+    function titleFrom(info) {
+        return info && (info.appmenu || info.title) ? (info.appmenu || info.title) : defaultAppMenuTitle;
     }
 
     LunaService {
@@ -68,10 +93,13 @@ Item {
 
     function determineActiveWindowAppId() {
         var appId = "";
+        activeCard = null;
         if (launcherInstance.state === "justTypeLauncher") {
             appId = "com.palm.launcher";
         } else {
-            appId = cardViewInstance.getAppIdForFocusApplication(); 
+            var focusWindow = cardViewInstance.currentActiveWindow();
+            activeCard = focusWindow && focusWindow.userData ? focusWindow.userData : null;
+            appId = cardViewInstance.getAppIdForFocusApplication();
 
             if (appId === "") {
                 // try to get the app id anyway
@@ -100,11 +128,7 @@ Item {
 
     function handleGetAppInfoResponse(message) {
         var response = JSON.parse(message.payload);
-        if (response.returnValue && response.appInfo && (response.appInfo.appmenu || response.appInfo.title)) {
-            activeWindowTitle = response.appInfo.appmenu ? response.appInfo.appmenu : response.appInfo.title;
-        } else {
-            activeWindowTitle = defaultAppMenuTitle;
-        }
+        activeWindowTitle = titleFrom(response.returnValue ? response.appInfo : null);
     }
 
     function handleRunningResponse(message) {

@@ -34,18 +34,22 @@ Item {
             mainShellLoader.item && mainShellLoader.item.appForegroundWindow
                 ? mainShellLoader.item.appForegroundWindow : null
         readonly property bool hasForegroundItem: currentItem !== null
-    }
 
-    AppOrientationLock {
-        id: appOrientationLock
-        window: foregroundView.currentItem
+        // The appinfo.json of the application in front, which its card asked
+        // for (CardWindowWrapper.appInfo); null while the shell's own UI is.
+        // A window holds the stage only once it is wrapped (CardView), so
+        // userData is there by the time currentItem names it.
+        readonly property var appInfo: currentItem && currentItem.userData
+                                       ? currentItem.userData.appInfo : null
     }
 
     OrientationHelper {
         id: orientationHelper
         automaticOrientation: false
         transitionEnabled: false
-        appAngle: appOrientationLock.angle
+        // A PDK title draws its whole frame already turned the way it plays
+        // and reads the accelerometer itself; webOS never turned one.
+        appAngle: foregroundView.appInfo && foregroundView.appInfo.type === "pdk" ? 0 : -1
 
         Loader {
             id: mainShellLoader

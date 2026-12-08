@@ -42,6 +42,16 @@ FocusScope {
 
     property bool isFullScreenMode: false
 
+    //! The application's appinfo.json, as getAppInfo gives it: {} until it
+    //! comes, or when it could not be had. Asked for once, when the wrapper
+    //! gets the application's window; read it here rather than asking again.
+    readonly property var appInfo: __appInfo
+    //! The application appInfo is for, "" until it came.
+    readonly property string appInfoFor: __appInfoFor
+    property var __appInfo: ({})
+    property string __appInfoFor: ""
+    property string __asking: ""
+
     //! The card of an application that is still starting (LoadingCardWindow):
     //! it cannot be opened, dragged or thrown away.
     readonly property bool loadingCard: !!wrappedWindow && wrappedWindow.loadingCard === true
@@ -243,6 +253,7 @@ FocusScope {
 
     function setWrappedWindow(window) {
         childWrapper.setWrappedChild(window);
+        askAppInfo();
         if( window ) {
             if( window.loadingCard )
                 window.setUserData(cardWrapperItem); // see LoadingCardWindow
@@ -252,6 +263,47 @@ FocusScope {
             if (fullScreenProperty === "true")
                 cardView.setFullScreenMode(window, true);
         }
+    }
+
+    //! Take the app info of appId that another card of it asked for (a
+    //! loading card's, for the window that takes its place).
+    function takeAppInfo(appId, info) {
+        if( appId === "" || !info )
+            return;
+        __appInfoFor = appId;
+        __appInfo = info;
+    }
+
+    // An application window gets its appId late when the shell has to look
+    // it up (AppMenu); ask then.
+    Connections {
+        target: cardWrapperItem.wrappedWindow
+        ignoreUnknownSignals: true
+        function onAppIdChanged() { cardWrapperItem.askAppInfo(); }
+    }
+
+    //! Ask for the app info, unless it is here or asked for already. The
+    //! wrapper asks when it gets its window; an ask that failed is made
+    //! again when the card is opened (CardView) or the app menu needs it.
+    function askAppInfo() {
+        var appId = wrappedWindow && wrappedWindow.appId ? String(wrappedWindow.appId) : "";
+        if( appId === "" || appId === __appInfoFor || appId === __asking )
+            return;
+        if( !cardView || typeof cardView.lookUpAppInfo !== "function" )
+            return;
+        __asking = appId;
+        cardView.lookUpAppInfo(appId, function (info) {
+            if( !cardWrapperItem )      // the card went meanwhile
+                return;
+            if( cardWrapperItem.__asking === appId )
+                cardWrapperItem.__asking = "";
+            var current = cardWrapperItem.wrappedWindow ? String(cardWrapperItem.wrappedWindow.appId) : "";
+            if( !info || current !== appId )
+                return;
+            // appInfoFor first: whoever hears appInfo change checks it.
+            cardWrapperItem.__appInfoFor = appId;
+            cardWrapperItem.__appInfo = info;
+        });
     }
 
     function setAsCurrentWindow() {

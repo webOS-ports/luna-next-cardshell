@@ -65,9 +65,9 @@ Item {
     // An angle set by hand (F6-F9 through setOrientation), kept until the
     // phone is turned; -1 when there is none.
     property int __manualAngle: -1
-    // The angle the application in front holds the screen at
-    // (AppOrientationLock), -1 for none. It goes before any other: a PDK
-    // title stays upright even with the rotation lock set sideways.
+    // The angle the application in front holds the screen at (LuneOSViewRoot:
+    // 0 for a PDK title), -1 for none. It goes before any other: a PDK title
+    // stays upright even with the rotation lock set sideways.
     property int appAngle: -1
     property int orientationAngle: appAngle >= 0 ? appAngle
                                    : locked ? __lockedRotationAngle
