@@ -247,6 +247,15 @@
                 "type": "TextField",
                 "value": "LuneOS",
 				"input": "text"
+            },
+            {
+                "group": "ui",
+                "restart": "none",
+                "label": "Unified Settings app",
+                "help": "Show one Settings app with every section, instead of the separate per-section apps.",
+                "key": "unifiedSettingsApp",
+                "type": "ToggleButton",
+                "value": false
             }
         ]
     }
