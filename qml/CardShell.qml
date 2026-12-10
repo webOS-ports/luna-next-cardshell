@@ -34,6 +34,7 @@ import "Utils"
 import "Notifications"
 import "Connectors"
 import "AppTweaks"
+import "Glance"
 
 Rectangle {
     id: root
@@ -227,6 +228,14 @@ Rectangle {
     SimRestartPromptArea {
         id: simRestartPrompt
         z: 950
+    }
+
+    /* Glance clock and double tap to wake while the display is off, on devices that
+       declare it (glanceScreenAvailable): see Glance/GlanceScreen.qml. */
+    GlanceScreen {
+        id: glanceScreen
+        z: 990
+        inCall: shellAudioOutputService.inCall
     }
 
     /* Over everything, the lock screen included: see CellBroadcastAlert. */
