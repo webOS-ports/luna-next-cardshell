@@ -968,12 +968,15 @@ Item {
         internalListView.currentIndex = groupIndex;
     }
 
-    //! Take a loading card out again; the group before it is the current one.
+    //! Take a loading card out again. In the middle, the group before it
+    //! goes there; anywhere else the middle group stays where it is - it
+    //! can be a card opened since, which stayed open beside the new middle.
     function removeLoadingCard(loadingCard) {
         var pos = listCardGroupsModel.find(loadingCard);
         if( !pos ) return;
+        var wasCurrent = pos.group === internalListView.currentIndex;
         listCardGroupsModel.removeWindow(loadingCard);
-        if( listCardGroupsModel.count > 0 )
+        if( wasCurrent && listCardGroupsModel.count > 0 )
             internalListView.currentIndex = Math.max(0, Math.min(pos.group - 1, listCardGroupsModel.count - 1));
     }
 

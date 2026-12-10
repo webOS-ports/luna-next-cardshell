@@ -180,6 +180,10 @@ Item {
     //! Put a loading card for appId in the middle of the card view, below
     //! the screen (CardLoading slides it in). Returns it.
     function addLoadingCard(appId, splashBackground) {
+        // The new application wins over a card left open under the launcher:
+        // that one goes back into the stack rather than being opened again
+        // beside the loading card, where it stayed open at full size.
+        behindLauncher = null;
         if( state !== "cardList" )
             windowManagerInstance.switchToCardView();
 
@@ -411,6 +415,7 @@ Item {
                     var lCurrentActiveWindow = cardViewItem.currentActiveWindow();
                     if( lCurrentActiveWindow )
                         __setToCard(lCurrentActiveWindow);
+                    __cardTheOthers(lCurrentActiveWindow);
                 }
             }
         },
@@ -634,6 +639,19 @@ Item {
         }
     }
 
+    // Only the card in the middle of the stack can be open. Opening a card
+    // or going back to the card view acts on that card alone, so a card left
+    // open when something else became the middle one - the stack moved
+    // under it - stayed open: drawn at full size beside the middle group,
+    // reaching down behind the launch bar, and nothing put it back.
+    function __cardTheOthers(keep) {
+        for( var i = 0; i < cardsModel.count; i++ ) {
+            var w = cardsModel.get(i);
+            if( w && w !== keep && w.userData && w.userData.windowState !== WindowState.Carded )
+                __setToCard(w);
+        }
+    }
+
     function __publishWindowState(window, state) {
         if (!window || window.loadingCard || typeof window.state === "undefined")
             return;
@@ -644,6 +662,7 @@ Item {
     function __setToMaximized(window) {
         if( window.loadingCard ) return;
         __clearStage(window);
+        __cardTheOthers(window);
         // set the card as the active one
         __setCurrentActiveWindow(window);
         window.userData.takeFocus();
@@ -659,6 +678,7 @@ Item {
     function __setToFullscreen(window) {
         if( window.loadingCard ) return;
         __clearStage(window);
+        __cardTheOthers(window);
         // set the card as the active one
         __setCurrentActiveWindow(window);
         window.userData.takeFocus();
