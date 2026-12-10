@@ -425,6 +425,7 @@ WindowManager {
         z: 1 // on top of cardview when no card is active
 
         onLaunchingApplication: (appId) => cardViewInstance.expectLaunch(appId)
+        openExistingCard: (appId) => cardViewInstance.openCardForLaunch(appId)
     }
 
     Loader {
