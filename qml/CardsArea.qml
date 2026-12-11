@@ -332,6 +332,9 @@ WindowManager {
     CircleSearchConnector {
         id: circleSearchConnector
         gestureArea: gestureAreaInstance
+        // Opt-in: off until Tweaks > enableCircleSearch is turned on. `=== true`
+        // (not `!== false`) so the long press stays a no-op until Tweaks answers.
+        enabled: AppTweaks.circleSearchTweakValue === true
         onTriggered: circleSearchOverlay.open()
     }
 

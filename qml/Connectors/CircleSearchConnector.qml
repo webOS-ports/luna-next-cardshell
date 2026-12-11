@@ -35,13 +35,17 @@ Item {
     //! press is a deliberate act, never something to act on with the screen off.
     property bool displayOn: true
 
+    //! The feature is opt-in: CardsArea binds the Item's built-in `enabled` to
+    //! the "enableCircleSearch" Tweak, which is off by default, so the long
+    //! press stays a no-op until the user turns Circle Search on.
+
     signal triggered()
 
     Connections {
         target: circleSearchConnector.gestureArea
         ignoreUnknownSignals: true
         function onPressAndHoldGesture(x, y) {
-            if (circleSearchConnector.displayOn)
+            if (circleSearchConnector.enabled && circleSearchConnector.displayOn)
                 circleSearchConnector.triggered();
         }
     }
