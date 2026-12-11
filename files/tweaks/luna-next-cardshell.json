@@ -256,6 +256,15 @@
                 "key": "unifiedSettingsApp",
                 "type": "ToggleButton",
                 "value": false
+            },
+            {
+                "group": "ui",
+                "restart": "none",
+                "label": "Enable Circle Search",
+                "help": "Long-press the gesture area to search what is on screen, like Android's Circle to Search. Off by default.",
+                "key": "enableCircleSearch",
+                "type": "ToggleButton",
+                "value": false
             }
         ]
     }
