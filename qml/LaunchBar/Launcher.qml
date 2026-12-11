@@ -74,6 +74,11 @@ Item {
     //! starts, before the launch request goes out (CardLoading waits for it).
     signal launchingApplication(string appId)
 
+    //! Opens the card an application already has and says whether it did:
+    //! CardView.openCardForLaunch(), set by the shell. Unset, every launch
+    //! goes through the card view as it always did.
+    property var openExistingCard: null
+
     property QtObject appLauncher: AppLauncher {
         id: appLauncher
         clientName: "com.webos.surfacemanager.cardshell"
@@ -282,8 +287,14 @@ Item {
 
     function launchApplication(id, params, successCB) {
         console.log("launching app " + id + " with params " + JSON.stringify(params));
-        state = "launchbar";
-        launchingApplication(id);
+        // An application with a card is opened there, by the shell, rather
+        // than put in the card view to wait for it to raise itself (see
+        // CardView.openCardForLaunch). The launch still goes out: it is what
+        // hands the application its parameters - the chat a toast was for.
+        if (!(openExistingCard && openExistingCard(id))) {
+            state = "launchbar";
+            launchingApplication(id);
+        }
         appLauncher.launch(id, params, successCB, handleLaunchAppError)
     }
 

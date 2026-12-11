@@ -366,6 +366,28 @@ Item {
         return false;
     }
 
+    /*!
+     * Open the card appId already has, for a launch of it - a tap on its
+     * notification, or on its icon - and say whether there was one.
+     *
+     * The launcher went to the card view first and left the opening to the
+     * application: WAM raises its window, which comes back here as
+     * fullscreenRequested. WAM only does that for a window it believes is not
+     * open, so for the card that was open until the launcher put it away, the
+     * raise went out before WAM had heard it was minimized and asked for
+     * nothing (Q25, a Messaging toast tapped over Messaging): the card stayed
+     * in the stack, a back swipe did nothing, and the next key typed went to
+     * Just Type.
+     *
+     * No card, or only a loading one, is left to the launch as before: the
+     * window opens its own card when it is mapped.
+     */
+    function openCardForLaunch(appId) {
+        if (!appId || appId === cardLoading.loadingAppId || !hasCard(appId))
+            return false;
+        return focusApplication(appId);
+    }
+
     function getAppIdForFocusApplication() {
         var lCurrentActiveWindow = currentActiveWindow();
 
