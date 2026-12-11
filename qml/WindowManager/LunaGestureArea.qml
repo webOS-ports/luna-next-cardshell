@@ -26,6 +26,7 @@ Item {
     property bool enableGestureArea: true
 
     signal tapGesture
+    signal pressAndHoldGesture(real x, real y)
     signal swipeUpGesture(int modifiers)
     signal swipeDownGesture(int modifiers)
     signal swipeLeftGesture(int modifiers)
@@ -102,5 +103,6 @@ Item {
         onQuickLaunchMoved: (sceneX, sceneY) => gestureAreaItem.quickLaunchMoved(sceneX, sceneY)
         onQuickLaunchEnded: (sceneX, sceneY) => gestureAreaItem.quickLaunchEnded(sceneX, sceneY)
         onQuickLaunchCanceled: gestureAreaItem.quickLaunchCanceled()
+        onPressAndHoldGesture: (x, y) => gestureAreaItem.pressAndHoldGesture(x, y);
     }
 }

@@ -36,6 +36,7 @@ import "Connectors"
 import "LockScreen"
 import "AppTweaks"
 import "NFC"
+import "CircleSearch"
 
 // The window manager manages the switch between different window modes
 //     (card, maximized, fullscreen, ...)
@@ -324,6 +325,24 @@ WindowManager {
             screenShooter.capture("");
             screenShooterGradient.startShootEffect();
         }
+    }
+
+    // Long press on the gesture area invokes Circle Search: freeze the screen,
+    // circle a region, OCR it and act on the text.
+    CircleSearchConnector {
+        id: circleSearchConnector
+        gestureArea: gestureAreaInstance
+        // Opt-in: off until Tweaks > enableCircleSearch is turned on. `=== true`
+        // (not `!== false`) so the long press stays a no-op until Tweaks answers.
+        enabled: AppTweaks.circleSearchTweakValue === true
+        onTriggered: circleSearchOverlay.open()
+    }
+
+    CircleSearchOverlay {
+        id: circleSearchOverlay
+        anchors.fill: parent
+        screenShooter: screenShooter
+        gestureArea: gestureAreaInstance
     }
 
     Connections {

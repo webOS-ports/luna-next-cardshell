@@ -7,6 +7,11 @@ MouseArea {
     //! A tap: pressed and let go without a swipe or a hold. Not clicked(),
     //! which MouseArea already has (clicked(mouse)).
     signal tapped()
+    //! A long press that stays put: pressed and held past the hold timeout
+    //! without moving beyond tapRadius. x and y are in this area's coordinates.
+    //! Circle Search is invoked from this, the way Android's long-press on the
+    //! navigation handle invokes Circle to Search.
+    signal pressAndHoldGesture(real x, real y)
     signal swipeCanceled()
     signal swipeUpGesture(int modifiers)
     signal swipeDownGesture(int modifiers)
@@ -120,8 +125,13 @@ MouseArea {
     }
 
     onPressAndHold: (mouse) => {
-        // just defining the function, so that mouse.wasHeld is true
+        // Defining this makes mouse.wasHeld true, so a held press no longer
+        // ends as a tap or a swipe (see onReleased). A press that has not
+        // wandered past tapRadius is a deliberate long press: invoke here, the
+        // moment the hold timeout fires, as Circle to Search does.
         mouse.accepted = false;
+        if (!_swipeInitiated)
+            pressAndHoldGesture(mouse.x, mouse.y);
     }
 
     onPositionChanged: (mouse) => {

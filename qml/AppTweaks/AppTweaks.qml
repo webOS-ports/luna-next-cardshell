@@ -31,6 +31,7 @@ Item {
     property alias dateTimeTweakValue: dateTimeTweak.value
     property alias dragNDropTweakValue: dragNDropTweak.value
     property alias gestureAreaTweakValue: gestureAreaTweak.value
+    property alias circleSearchTweakValue: circleSearchTweak.value
     property alias showTapRippleTweakValue: showTapRippleTweak.value
     property alias batteryIndicatorTypeValue: batteryIndicatorType.value
     property alias batteryPercentageColorOptionsValue: batteryPercentageColorOptions.value
@@ -117,6 +118,16 @@ Item {
         serviceName: appTweaks.serviceName
         key: "showGestureArea"
         defaultValue: true
+    }
+    // Circle Search (long press on the gesture area) is opt-in: off until the
+    // user turns it on in Tweaks, so the long press keeps its old no-op meaning
+    // for everyone who has not asked for the feature.
+    Tweak {
+        id: circleSearchTweak
+        owner: appTweaks.owner
+        serviceName: appTweaks.serviceName
+        key: "enableCircleSearch"
+        defaultValue: false
     }
 
     // StatusBar
