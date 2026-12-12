@@ -36,6 +36,9 @@ Item {
     property bool hardwareKeyboardPresent: false
     //! Whether it can be typed on right now. False on a slider that is closed.
     property bool hardwareKeyboardUsable: false
+    //! Whether the physical keyboard's Caps Lock is on: Shift tapped twice.
+    //! The keyboard has no lamp for it, so the status bar shows it.
+    property bool hardwareCapsLock: false
     //! Whether the on-screen keyboard has been asked for despite the above.
     property bool onScreenKeyboardForced: false
 
@@ -121,6 +124,8 @@ Item {
     //! holds once it has gone, and tries again a little later each time.
     function _lost() {
         keyboardService.inputFocus = false;
+        // The lock is the input method's own state, and went with it.
+        keyboardService.hardwareCapsLock = false;
         keyboardService.inputHasSelection = false;
         keyboardService.inputHasText = false;
         keyboardService.spellingWord = "";
@@ -156,6 +161,7 @@ Item {
         if (response.hardwareKeyboard !== undefined) {
             keyboardService.hardwareKeyboardPresent = response.hardwareKeyboard.present === true;
             keyboardService.hardwareKeyboardUsable = response.hardwareKeyboard.usable === true;
+            keyboardService.hardwareCapsLock = response.hardwareKeyboard.capsLock === true;
             keyboardService.keyFaceDigits =
                 response.hardwareKeyboard.keyFaceDigits !== undefined
                     ? response.hardwareKeyboard.keyFaceDigits : ({});
