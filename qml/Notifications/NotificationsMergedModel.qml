@@ -558,27 +558,31 @@ ListModel {
         }
     }
 
-    // have an object that surveys the count of notifications and notify the display if something interesting happens
-    property QtObject _mergedModelObserver: QtObject {
-        property int count: mergedModel.count
-        onCountChanged: {
-            if (count === 0 && __previousCount !== 0) {
-                // notify the display
-                displayService.call("luna://com.palm.display/control/alert",
-                                    JSON.stringify({"status": "banner-deactivated"}), undefined, onDisplayControlError)
-            }
-            else if (count !== 0 && __previousCount === 0){
-                // notify the display
-                displayService.call("luna://com.palm.display/control/alert",
-                                    JSON.stringify({"status": "banner-activated"}), undefined, onDisplayControlError)
-            }
-
-            __previousCount = count;
-        }
-        function onDisplayControlError(message) {
-            console.log("Failed to call display service: " + message);
-        }
-        property int __previousCount: 0
+    /*
+     * Whether the display is told a banner is up ("banner-activated"), which
+     * lights it from off until the banner goes, when it returns to the state
+     * it had.
+     *
+     * True while the list holds a notification. A dashboard window does not
+     * count: an application may keep one up for as long as it likes, and
+     * raising it is not news. The music player shows its dashboard while the
+     * device is locked and takes it away on unlock; when that counted, locking
+     * lit the display, which unlocked a device without a passcode, which took
+     * the dashboard away and turned the display off and locked again - on and
+     * off every second and a half until the power key was pressed.
+     */
+    property bool bannerShowing: false
+    onBannerShowingChanged: {
+        displayService.call("luna://com.palm.display/control/alert",
+                            JSON.stringify({"status": bannerShowing ? "banner-activated" : "banner-deactivated"}),
+                            undefined,
+                            function(message) { console.log("Failed to call display service: " + message); });
+    }
+    onCountChanged: {
+        var showing = false;
+        for (var i = 0; i < mergedModel.count && !showing; i++)
+            showing = (mergedModel.get(i).notifType === "notification");
+        bannerShowing = showing;
     }
     property LunaService notificationLunaService: LunaService {
         name: "com.webos.surfacemanager.cardshell"
