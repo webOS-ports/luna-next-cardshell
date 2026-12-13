@@ -281,6 +281,16 @@ WindowManager {
 
     VolumeControl {
         id: volumeControl
+        // An application in front, the screen unlocked, asks for the volume
+        // keys with the window property "LuneOS_volumeKeys" set to "true": the
+        // camera, to take a photo with them. Window properties arrive as
+        // strings.
+        passToWindow: {
+            if (!windowManager.applicationForeground || !windowManager.appForegroundWindow)
+                return false;
+            var properties = windowManager.appForegroundWindow.windowProperties;
+            return !!properties && String(properties["LuneOS_volumeKeys"]) === "true";
+        }
     }
 
     ScreenShooter {
