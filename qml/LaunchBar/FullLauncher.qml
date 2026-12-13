@@ -25,6 +25,7 @@ import LuneOS.Service 1.0
 import LuneOS.Components 1.0
 
 import "LauncherTabs.js" as LauncherTabs
+import "LaunchParams.js" as LaunchParams
 import "FullLauncherSelection.js" as Selection
 import "../Utils"
 import "../LunaSysAPI" as LunaSysAPI
@@ -536,7 +537,7 @@ Item {
                     modelTitle: model.title
                     modelIcon: model.icon
                     modelId: model.id
-                    modelParams:  (typeof model.params === "undefined") ? ({}) : model.params
+                    modelParams:  LaunchParams.fromModel(model.params)
                     modelIndex: index
                     modelRemovable: !!model.removable
                     modelHideable: false
@@ -657,7 +658,7 @@ Item {
                                  {title : drag.source.modelTitle,
                                    icon: drag.source.modelIcon,
                                    id: drag.source.modelId,
-                                   params: drag.source.modelParams,
+                                   params: LaunchParams.toModel(drag.source.modelParams),
                                    removable: drag.source.modelRemovable});
                     }
                 }
@@ -801,7 +802,7 @@ Item {
                                                 {title : draggedLauncherIcon.modelTitle,
                                                  icon: draggedLauncherIcon.modelIcon,
                                                  id: draggedLauncherIcon.modelId,
-                                                 params: draggedLauncherIcon.modelParams,
+                                                 params: LaunchParams.toModel(draggedLauncherIcon.modelParams),
                                                  removable: draggedLauncherIcon.modelRemovable});
                         }
 

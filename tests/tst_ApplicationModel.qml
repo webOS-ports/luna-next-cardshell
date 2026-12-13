@@ -3,6 +3,7 @@ import QtTest 1.0
 
 import "../qml/LunaSysAPI" as LunaSysAPI
 import "../qml/LaunchBar"
+import "../qml/LaunchBar/LaunchParams.js" as LaunchParams
 
 /*
  * ApplicationModel against a stand-in for SAM that holds every listLaunchPoints
@@ -201,5 +202,57 @@ TestCase {
         appManagerPosts(todayIcon, "removed");
         listed();
         compare(model.get(0).icon, samIcon);
+    }
+
+    /*
+     * A bookmark, or a web app put on the launcher from the browser, is a launch
+     * point of the browser's own, and what it opens is in its params. They were
+     * not kept, so its icon opened the browser on whatever it showed. They have
+     * to reach the icon's launch, also after the icon has been dragged, which
+     * puts a placeholder with params "" into the same model.
+     */
+    readonly property var webAppParams: ({ target: "atlas-webapp:https://squoosh.app/",
+                                           webApp: { id: "https://squoosh.app/", scope: "https://squoosh.app/",
+                                                     display: "standalone", name: "Squoosh" } })
+
+    function test_11_a_launch_points_params_reach_its_launch() {
+        failOnWarning(/different type|Can't assign|TypeError|ReferenceError/);
+        model.handleLaunchPointsPosted({ payload: JSON.stringify({ returnValue: true, launchPoints: [
+            { id: "org.webosports.app.atlas", launchPointId: "org.webosports.app.atlas_default", title: "Atlas" },
+            { id: "org.webosports.app.atlas", launchPointId: "org.webosports.app.atlas_239026", title: "Squoosh",
+              params: webAppParams, removable: true }
+        ] }) });
+        compare(LaunchParams.fromModel(model.get(0).params), {}, "an app's own launch point: none");
+        compare(LaunchParams.fromModel(model.get(1).params), webAppParams);
+
+        // What a tab shows, and FullLauncher's drag: a placeholder, then the
+        // dragged icon dropped onto it.
+        var tab = Qt.createQmlObject('import "../qml/LaunchBar"; TabApplicationModel { launcherTab: "apps"; isDefaultTab: true }',
+                                     model, "tab");
+        tab.appsModel = model;
+        tab.refreshConfig();
+        var at = -1;
+        for (var i = 0; i < tab.count; i++)
+            if (tab.get(i).title === "Squoosh") at = i;
+        verify(at >= 0, "the bookmark is on the tab");
+        var dragged = LaunchParams.fromModel(tab.get(at).params);
+        compare(dragged, webAppParams, "what the icon launches with");
+        tab.remove(at);
+        tab.insert(0, { title: "", icon: "", id: "", params: "", removable: false });
+        tab.set(0, { title: "Squoosh", icon: "", id: "org.webosports.app.atlas",
+                     params: LaunchParams.toModel(dragged), removable: true });
+        compare(LaunchParams.fromModel(tab.get(0).params), webAppParams, "kept through a drag");
+        tab.destroy();
+    }
+
+    function test_12_params_text_that_is_not_an_object_launches_with_none() {
+        compare(LaunchParams.fromModel(""), {});
+        compare(LaunchParams.fromModel(undefined), {});
+        compare(LaunchParams.fromModel("not json"), {});
+        compare(LaunchParams.fromModel("[1,2]"), {});
+        compare(LaunchParams.fromModel("\"text\""), {});
+        compare(LaunchParams.fromModel({ target: "x" }), { target: "x" });
+        compare(LaunchParams.toModel(undefined), "");
+        compare(LaunchParams.toModel("{\"a\":1}"), "{\"a\":1}");
     }
 }
