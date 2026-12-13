@@ -32,10 +32,22 @@ Item {
     signal volumeKeyPressed(int key)
     signal volumeKeyReleased(int key)
 
+    //! The volume keys go to the application in front instead of changing the
+    //! volume (a camera's shutter); never during a call, whose volume they are.
+    property bool passToWindow: false
+
     VolumeKeys {
         id: volumeKeys
         onVolumeUp: handleVolumeUp()
         onVolumeDown: handleVolumeDown()
+    }
+
+    // A Binding, not passToWindow: in VolumeKeys, so that a VolumeKeys without
+    // the property (an older luneos-components) only warns.
+    Binding {
+        target: volumeKeys
+        property: "passToWindow"
+        value: volumeControl.passToWindow && !volumeControl.inCall
     }
 
     // Not onKeyPressed in VolumeKeys itself: with a VolumeKeys that lacks the

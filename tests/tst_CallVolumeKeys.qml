@@ -46,6 +46,7 @@ TestCase {
 
     function init() {
         control.inCall = false;
+        control.passToWindow = false;
         control.currentVolume = 60;
         control.soundOutput = "pcm_output";
         alert.visible = false;
@@ -66,6 +67,30 @@ TestCase {
         verify(!control.inCall);
         control.handleVolumeUp();
         compare(control.currentVolume, 70);
+    }
+
+    // The VolumeKeys inside VolumeControl.
+    function volumeKeys() {
+        for (var i = 0; i < control.data.length; ++i) {
+            var o = control.data[i];
+            if (o && o.passToWindow !== undefined && o.keyPressed !== undefined)
+                return o;
+        }
+        return null;
+    }
+
+    function test_theKeysGoToTheWindowThatAsksButNotInACall() {
+        var keys = volumeKeys();
+        verify(keys !== null);
+        verify(!keys.passToWindow, "the shell keeps them by default");
+        control.passToWindow = true;
+        verify(keys.passToWindow, "given to the window that asks");
+        control.handlePhoneStatus(phone({ inCall: true }));
+        verify(!keys.passToWindow, "a call's volume keys stay with the call");
+        control.handlePhoneStatus(phone({ inCall: false }));
+        verify(keys.passToWindow, "given back after the call");
+        control.passToWindow = false;
+        verify(!keys.passToWindow);
     }
 
     function test_aFailedSubscriptionLeavesTheKeysOnTheMasterVolume() {
