@@ -55,6 +55,7 @@ Rectangle {
 
     ListView {
         id: clocksListView
+        objectName: "clocksList"
         anchors.fill: parent
         // Without clipping the horizontal list paints its neighbouring
         // delegates outside the view, so a second (and third) clock bleed
@@ -66,6 +67,11 @@ Rectangle {
         snapMode: ListView.SnapOneItem
         model: clockList
         boundsBehavior: Flickable.DragOverBounds
+
+        // Remembered for the glance, which draws the face picked here. Only a
+        // face the user moved to: the list starts on the first one every time.
+        onCurrentIndexChanged: if (moving)
+                                   ExhibitionState.lastClockFace = currentIndex
     }
 
     Row {

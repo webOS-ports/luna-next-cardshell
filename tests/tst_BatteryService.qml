@@ -148,4 +148,14 @@ TestCase {
         report(100);
         compare(plays(), 1);
     }
+
+    // A second instance that only reads the level (the glance's) is silent,
+    // so the status bar's is the only one heard.
+    function test_an_instance_told_not_to_stays_silent() {
+        service.playChargedSound = false;
+        report(50);
+        report(100);
+        compare(service.percentage, 100);
+        compare(plays(), 0);
+    }
 }

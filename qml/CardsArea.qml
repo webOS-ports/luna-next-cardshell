@@ -64,6 +64,8 @@ WindowManager {
         // the lock screen shows the list, with its dashboards, while it is up
         onLockScreen: lockScreen.dashboardsShown
     }
+    // For the glance (CardShell's GlanceView), which shows an icon per application in it.
+    readonly property var mergedNotificationsModel: notificationsModel
 
     // Where the notifications go may depend on how the screen is held. The
     // angle as well as the size: a square screen (the Titan Pocket's) is as

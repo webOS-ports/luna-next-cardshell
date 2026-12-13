@@ -18,6 +18,8 @@
 *
 * LICENSE@@@ */
 
+pragma ComponentBehavior: Bound
+
 import QtQuick 2.0
 import QtQml 2.2
 import LunaNext.Common 0.1
@@ -29,6 +31,14 @@ Item {
     property int glass: 1
     property variant type: ["matte","glass"]
     property bool timerRunning: false
+    /*
+     * The glance's face (GlanceView), drawn while the display is off: thin
+     * light-grey hour and minute hands and hour marks on black, no images,
+     * no seconds hand, no date, no animation, and no timer of its own - the
+     * glance sets hours and minutes. False everywhere else, so exhibition
+     * mode's faces are unchanged.
+     */
+    property bool lowPower: false
     // The user's locale ("en_us"), for the glass face's long date. Qt 6 has
     // no Qt.DefaultLocaleLongDate any more, and the shell runs with LANG=C,
     // so the long date has to be asked of the locale the user chose.
@@ -82,13 +92,15 @@ Item {
 
     Timer {
         interval: glass ? 30*1000 : 1000
-        running: timerRunning;
+        running: analogclock.timerRunning && !analogclock.lowPower;
         repeat: true;
         onTriggered: analogclock.timeChanged()
     }
 
      Image {
          id: face
+         // Everything below but the low-power face hangs from this image.
+         visible: !analogclock.lowPower
          source: "../images/dockmode/time/analog/"+type[glass]+"/base.png"
          anchors.centerIn: parent
          width: (analogclock.width > analogclock.height) ? analogclock.height * 0.75 : analogclock.width * 0.75
@@ -163,6 +175,7 @@ Item {
 
      Image {
          id: secondHand
+         objectName: "secondHand"
          // Hands are a full 508px canvas (pivot centred); the face is scaled to
          // width*0.75, so scale each hand by the same factor or it overshoots the
          // dial on a small screen. sourceSize is the natural 508px.
@@ -177,6 +190,72 @@ Item {
              angle: analogclock.seconds * 6
              Behavior on angle {
                  RotationAnimation{ direction: RotationAnimation.Clockwise; easing.type: Easing.OutBack; duration: 300 }
+             }
+         }
+     }
+
+     Item {
+         id: lowPowerFace
+         objectName: "lowPowerFace"
+         visible: analogclock.lowPower
+         anchors.centerIn: parent
+         width: Math.min(analogclock.width, analogclock.height) * 0.75
+         height: width
+
+         readonly property real radius: width / 2
+         readonly property real stroke: Math.max(2, Math.round(width / 120))
+
+         Repeater {
+             model: 12
+             Rectangle {
+                 // A mark per hour, a little longer at 12, 3, 6 and 9.
+                 id: tick
+                 required property int index
+                 width: lowPowerFace.stroke
+                 height: lowPowerFace.radius * (tick.index % 3 === 0 ? 0.12 : 0.06)
+                 x: lowPowerFace.radius - width / 2
+                 y: 0
+                 color: "#707070"
+                 antialiasing: true
+                 transform: Rotation {
+                     origin.x: lowPowerFace.stroke / 2
+                     origin.y: lowPowerFace.radius
+                     angle: tick.index * 30
+                 }
+             }
+         }
+
+         Rectangle {
+             id: lowPowerHourHand
+             objectName: "lowPowerHourHand"
+             width: lowPowerFace.stroke * 2
+             height: lowPowerFace.radius * 0.5
+             x: lowPowerFace.radius - width / 2
+             y: lowPowerFace.radius - height
+             radius: width / 2
+             color: "#a0a0a0"
+             antialiasing: true
+             transform: Rotation {
+                 origin.x: lowPowerHourHand.width / 2
+                 origin.y: lowPowerHourHand.height
+                 angle: (analogclock.hours % 12) * 30 + analogclock.minutes * 0.5
+             }
+         }
+
+         Rectangle {
+             id: lowPowerMinuteHand
+             objectName: "lowPowerMinuteHand"
+             width: lowPowerFace.stroke
+             height: lowPowerFace.radius * 0.8
+             x: lowPowerFace.radius - width / 2
+             y: lowPowerFace.radius - height
+             radius: width / 2
+             color: "#a0a0a0"
+             antialiasing: true
+             transform: Rotation {
+                 origin.x: lowPowerMinuteHand.width / 2
+                 origin.y: lowPowerMinuteHand.height
+                 angle: analogclock.minutes * 6
              }
          }
      }
