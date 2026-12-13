@@ -55,6 +55,18 @@ Row {
         enabled: false
     }*/
 
+    // First, so it appears at the row's left end and nothing else moves when
+    // it comes and goes. hardwareKeyboardStatus is the shell wide one from
+    // CardShell.qml.
+    CapsLockIndicator {
+        id: capsLockIndicator
+
+        anchors.top: indicatorsRow.top
+        anchors.bottom: indicatorsRow.bottom
+
+        enabled: hardwareKeyboardStatus.hardwareCapsLock
+    }
+
     // airplaneModeService is the shell wide one from CardShell.qml, so this
     // indicator reflects exactly the state the system menu applies.
 
