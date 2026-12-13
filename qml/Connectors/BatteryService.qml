@@ -62,6 +62,13 @@ Item {
 
     readonly property bool batterydAvailable: batterydStatus.available
 
+    /*
+     * Whether this instance plays the charged sound. The status bar's does; a
+     * second instance that only reads the level (the glance view's) turns it
+     * off, or both would play it when the battery reaches 100%.
+     */
+    property bool playChargedSound: true
+
     property bool _playSoundWhenCharged: false
 
     // Because powerd doesn't respond in error state, start there
@@ -84,7 +91,8 @@ Item {
             _playSoundWhenCharged = true;
         else if (percentage === 100 && _playSoundWhenCharged) {
             _playSoundWhenCharged = false;
-            chargedSound.play();
+            if (playChargedSound)
+                chargedSound.play();
         }
     }
 

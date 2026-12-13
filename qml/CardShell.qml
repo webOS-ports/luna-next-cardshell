@@ -34,6 +34,7 @@ import "Utils"
 import "Notifications"
 import "Connectors"
 import "AppTweaks"
+import "DockMode"
 
 Rectangle {
     id: root
@@ -333,6 +334,20 @@ Rectangle {
         anchors.centerIn: parent
 
         width: parent.width * 0.6
+    }
+
+    /*
+     * The glance, while the display is off and the display manager keeps the
+     * panel lit for it: over everything, the lock screen, the application
+     * windows and the alerts above included, since the panel shows nothing
+     * else then. Inert on a device that never has one: see GlanceView.
+     */
+    GlanceView {
+        id: glanceView
+        anchors.fill: parent
+        z: 1100
+
+        notificationsModel: cardsArea.mergedNotificationsModel
     }
 
     CardsArea {

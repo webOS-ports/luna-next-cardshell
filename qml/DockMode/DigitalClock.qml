@@ -31,7 +31,7 @@ Item {
     // neighbouring clocks. Shrink the whole face to fit the delegate width;
     // scale stays 1.0 on screens wide enough to hold it, so other devices are
     // unaffected.
-    scale: Math.min(1.0, (width * 0.92) /
+    scale: lowPower ? 1.0 : Math.min(1.0, (width * 0.92) /
                     Math.max(1, timeRow.implicitWidth, dateRow.implicitWidth))
     transformOrigin: Item.Center
 
@@ -43,6 +43,15 @@ Item {
     property int dateLandSize: Units.gu(5.2)
     property int datePortSize: Units.gu(3) 
     property bool timerRunning: false
+    /*
+     * The glance's face (GlanceView), drawn while the display is off: the
+     * time alone in thin light-grey digits on black, without the flip tiles,
+     * the date or a timer of its own - the glance sets hours and minutes.
+     * False everywhere else, so exhibition mode's face is unchanged.
+     */
+    property bool lowPower: false
+    // In the low-power face only: 1:05 PM rather than 13:05.
+    property bool twelveHour: false
 
     function setHours() {
         var d = new Date
@@ -100,13 +109,14 @@ Item {
 
     Timer {
         interval: 30*1000 // two refresh per minute
-        running: timerRunning
+        running: digitalclock.timerRunning && !digitalclock.lowPower
         repeat: true
         onTriggered: digitalclock.timeChanged()
     }
 
     Row {
         id: timeRow
+        visible: !digitalclock.lowPower
         spacing: 0
         anchors.centerIn: parent
         anchors.verticalCenterOffset: Units.gu(-4.8)
@@ -154,6 +164,7 @@ Item {
 
     Row {
         id: dateRow
+        visible: !digitalclock.lowPower
         spacing: 2
         anchors.centerIn: parent
         anchors.verticalCenterOffset: Units.gu(13.6)
@@ -383,6 +394,7 @@ Item {
     }
 
     Row {
+        visible: !digitalclock.lowPower
         spacing: 0
         anchors.centerIn: parent
         anchors.verticalCenterOffset: Units.gu(-4.8)
@@ -421,6 +433,7 @@ Item {
     }
 
     Row {
+        visible: !digitalclock.lowPower
         spacing: Units.gu(0.2)
         anchors.centerIn: parent
         anchors.verticalCenterOffset: Units.gu(13.6) 
@@ -478,6 +491,37 @@ Item {
             id: bgYear4Mask
             source: "../images/dockmode/time/digital/"
                     + orientation[isLandscape] + "/flippers-date-mask.png"
+        }
+    }
+
+    Row {
+        id: lowPowerTime
+        objectName: "lowPowerTime"
+        visible: digitalclock.lowPower
+        anchors.centerIn: parent
+        spacing: Math.round(lowPowerDigits.font.pixelSize * 0.1)
+
+        // "10:05", or "1:05" and "PM" with twelveHour
+        readonly property string text: lowPowerDigits.text +
+                                       (digitalclock.twelveHour ? " " + lowPowerAmPm.text : "")
+
+        Text {
+            id: lowPowerDigits
+            text: (digitalclock.twelveHour ? ((digitalclock.hours + 11) % 12 + 1) : digitalclock.hours)
+                  + ":" + (digitalclock.minutes < 10 ? "0" : "") + digitalclock.minutes
+            font.family: "prelude"
+            font.weight: Font.Light
+            font.pixelSize: Math.round(Math.min(digitalclock.width * 0.24, digitalclock.height * 0.8))
+            color: "#a0a0a0"
+        }
+        Text {
+            id: lowPowerAmPm
+            visible: digitalclock.twelveHour
+            anchors.baseline: lowPowerDigits.baseline
+            text: digitalclock.hours < 12 ? "AM" : "PM"
+            font.family: "prelude"
+            font.pixelSize: Math.round(lowPowerDigits.font.pixelSize * 0.3)
+            color: "#808080"
         }
     }
 }

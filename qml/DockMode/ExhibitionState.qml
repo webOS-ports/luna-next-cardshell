@@ -36,6 +36,15 @@ QtObject {
     // carousel and the card views agree on the spelling.
     readonly property string dockWindowType: "_WEBOS_WINDOW_TYPE_DOCK"
 
+    /*
+     * The clock face last swiped to on exhibition's clock page, as an index
+     * into Clocks' list (0 analog glass, 1 digital, 2 analog matte), for the
+     * glance (GlanceView) to draw the same one. -1 until one is picked. Kept
+     * in memory only, as DockMode's lastUsedIndex is: after a shell restart
+     * it is unknown again.
+     */
+    property int lastClockFace: -1
+
     // appIds exhibition mode currently owns.
     property var ownedAppIds: []
 
