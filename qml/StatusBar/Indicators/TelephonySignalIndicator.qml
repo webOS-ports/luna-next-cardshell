@@ -23,17 +23,20 @@ BaseIndicator {
     id: telephonySignalIndicator
 
     property int bars: 0
+    // no usable SIM in this slot: bars with an X, so it does not read as a
+    // SIM that merely has no signal
+    property bool noSim: false
 
-    imageSource: __getIconForStrengthValue(bars)
+    imageSource: __getIconForStrengthValue(bars, noSim)
 
-    function __getIconForStrengthValue(value) {
+    function __getIconForStrengthValue(value, noSim) {
         var baseName = "../../images/statusbar/network/rssi-";
 
-        var normalizedValue = bars;
-        if (value > 5)
-            normalizedValue = "5";
-        else if (value < 0)
+        var normalizedValue = value;
+        if (noSim || value < 0)
             normalizedValue = "error";
+        else if (value > 5)
+            normalizedValue = "5";
 
         return baseName + normalizedValue + ".png";
     }

@@ -198,6 +198,9 @@ Row {
             id: simIndicatorDelegate
 
             readonly property bool showBadge: telephonyService.sims.multiSim && model.powered
+            // A slot without a usable SIM shows the bars with an X, so "no SIM"
+            // is not taken for "no signal"
+            readonly property bool noSim: !model.present
 
             anchors.top: indicatorsRow.top
             anchors.bottom: indicatorsRow.bottom
@@ -220,6 +223,7 @@ Row {
 
                 enabled: model.powered
                 bars: model.bars
+                noSim: simIndicatorDelegate.noSim
             }
 
             SimSlotIndicator {
