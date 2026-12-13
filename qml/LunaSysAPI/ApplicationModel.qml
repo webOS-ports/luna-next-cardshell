@@ -21,6 +21,8 @@ import LuneOS.Service 1.0
 import LuneOS.System 1.0
 import LunaNext.Common 0.1
 
+import "../LaunchBar/LaunchParams.js" as LaunchParams
+
 ListModel {
     id: applicationModel
 
@@ -132,6 +134,11 @@ ListModel {
                                               // point, so a category set there arrives here even
                                               // though SAM itself makes no use of it
                                               category: launchPoint.category || "",
+                                              // What the launch point is launched with: a bookmark
+                                              // or a web app added with addLaunchPoint is its own
+                                              // app's launch point plus these, and opens nothing
+                                              // of its own without them. See LaunchParams.js.
+                                              params: LaunchParams.toModel(launchPoint.params),
                                               icon: _iconUpdates[launchPoint.launchPointId] || launchPoint.icon });
                 _samIcons[launchPoint.launchPointId] = launchPoint.icon;
             }
