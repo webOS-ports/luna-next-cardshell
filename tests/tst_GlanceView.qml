@@ -10,8 +10,9 @@ import "../qml/DockMode"
  * displayOff with glance false, displayOn and displayDimmed. A glanceTick
  * redraws it with the time of the tick and moves it a step. The clock is
  * exhibition's, in its low-power form: no seconds hand, no images. Nothing
- * is made on a device that never has a glance. Run against luneos-components'
- * mocks.
+ * is made on a device that never has a glance. The display manager is told
+ * when a displayOff's glance has been drawn: on the first frame swapped that
+ * took the scene in after it. Run against luneos-components' mocks.
  */
 Item {
     id: root
@@ -49,6 +50,8 @@ Item {
 
     Clocks { id: clocks; width: 300; height: 300; y: 400 }
 
+    SignalSpy { id: drawnSpy; target: glance; signalName: "drawn" }
+
     TestCase {
         name: "GlanceView"
         when: windowShown
@@ -81,6 +84,224 @@ Item {
             fakeNow = new Date(2026, 11, 13, 10, 41, 30);
             glance.currentTime = function () { return fakeNow; };
             notifications.clear();
+            glance._confirmsDraws = false;
+            glance.panelPowerState = "";
+        }
+
+        // A display manager that takes the glance in steps, and a compositor
+        // that says what the panel is in.
+        function inSteps(panel) {
+            glance._confirmsDraws = true;
+            glance.panelPowerState = panel;
+        }
+
+        // A frame, as the window's render loop would report it.
+        function frame() { glance._frameSynced(); glance._frameSwapped(); }
+
+        function test_drawn_once_the_glance_has_been_drawn() {
+            drawnSpy.clear();
+            show();
+            compare(drawnSpy.count, 0);
+            frame();
+            compare(drawnSpy.count, 1);
+            // Once per displayOff.
+            frame();
+            compare(drawnSpy.count, 1);
+            show();
+            frame();
+            compare(drawnSpy.count, 2);
+        }
+
+        function test_a_frame_from_before_is_not_the_glance() {
+            drawnSpy.clear();
+            show();
+            // Swapped without having taken the scene in since displayOff.
+            glance._frameSwapped();
+            compare(drawnSpy.count, 0);
+            frame();
+            compare(drawnSpy.count, 1);
+        }
+
+        function test_not_drawn_when_the_glance_went() {
+            drawnSpy.clear();
+            show();
+            glance._frameSynced();
+            status({ event: "displayOn" });
+            glance._frameSwapped();
+            frame();
+            compare(drawnSpy.count, 0);
+
+            status({ event: "displayOff", glance: false });
+            frame();
+            compare(drawnSpy.count, 0);
+        }
+
+        // The first reply is no displayOff: the display manager is not
+        // waiting, whatever came before it.
+        function test_first_reply_is_not_confirmed() {
+            drawnSpy.clear();
+            show();
+            status({ event: "displayOn" });
+            status({ event: "request", state: "off", glance: true, subscribed: true });
+            frame();
+            compare(drawnSpy.count, 0);
+
+            status({ event: "displayOff", glance: false });
+            status({ event: "request", state: "off", glance: true, subscribed: true });
+            frame();
+            compare(drawnSpy.count, 0);
+        }
+
+        function test_a_tick_is_not_confirmed() {
+            drawnSpy.clear();
+            show();
+            frame();
+            status({ event: "glanceTick" });
+            frame();
+            compare(drawnSpy.count, 1);
+        }
+
+        // The window's own frames, as the render loop sends them.
+        function test_drawn_by_the_window() {
+            drawnSpy.clear();
+            show();
+            drawnSpy.wait(5000);
+            compare(drawnSpy.count, 1);
+        }
+
+        function test_black_first_then_the_face_in_doze() {
+            inSteps("on");
+            drawnSpy.clear();
+            show();
+            verify(glance.visible);
+            verify(!item("glanceContent").visible);
+            frame();
+            compare(drawnSpy.count, 1);
+            compare(drawnSpy.signalArguments[0][0], false);
+
+            // The display manager has the panel in doze: the face comes, and
+            // is confirmed too, once its frames have stopped.
+            glance.panelPowerState = "doze";
+            verify(item("glanceContent").visible);
+            frame();
+            compare(drawnSpy.count, 1);
+            tryCompare(drawnSpy, "count", 2);
+            compare(drawnSpy.signalArguments[1][0], true);
+
+            // Doze-suspend after it changes nothing.
+            glance.panelPowerState = "dozeSuspend";
+            frame();
+            wait(glance.faceSettleMs * 2);
+            compare(drawnSpy.count, 2);
+        }
+
+        function test_face_at_once_without_steps() {
+            // A display manager without glanceDrawn.
+            glance.panelPowerState = "on";
+            drawnSpy.clear();
+            show();
+            verify(item("glanceContent").visible);
+            frame();
+            compare(drawnSpy.count, 1);
+            compare(drawnSpy.signalArguments[0][0], true);
+
+            // A compositor that does not say what the panel is in.
+            status({ event: "displayOn" });
+            inSteps("");
+            show();
+            verify(item("glanceContent").visible);
+        }
+
+        function test_face_at_once_on_a_dozing_panel() {
+            inSteps("dozeSuspend");
+            drawnSpy.clear();
+            show();
+            verify(item("glanceContent").visible);
+            frame();
+            tryCompare(drawnSpy, "count", 1);
+            compare(drawnSpy.signalArguments[0][0], true);
+        }
+
+        function test_black_frame_confirmed_before_the_face() {
+            inSteps("on");
+            drawnSpy.clear();
+            show();
+            // The panel dozes before the black frame was swapped: that frame
+            // still counts, as the face's.
+            glance.panelPowerState = "doze";
+            verify(item("glanceContent").visible);
+            frame();
+            tryCompare(drawnSpy, "count", 1);
+            compare(drawnSpy.signalArguments[0][0], true);
+        }
+
+        function test_face_waits_for_its_frames_to_stop() {
+            inSteps("doze");
+            drawnSpy.clear();
+            show();
+            frame();
+            // Its textures: more frames, each one restarting the wait.
+            for (var i = 0; i < 4; ++i) {
+                wait(glance.faceSettleMs / 2);
+                frame();
+            }
+            compare(drawnSpy.count, 0);
+            tryCompare(drawnSpy, "count", 1);
+            compare(drawnSpy.signalArguments[0][0], true);
+        }
+
+        // The same, with the frames the window draws.
+        function test_face_frames_by_the_window() {
+            inSteps("doze");
+            drawnSpy.clear();
+            show();
+            // The first frame with the face in it.
+            tryVerify(function () { return glance._faceSettling; }, 5000);
+            for (var i = 0; i < 6; ++i) {
+                glance._window.update();
+                wait(glance.faceSettleMs / 3);
+            }
+            compare(drawnSpy.count, 0);
+            tryCompare(drawnSpy, "count", 1);
+            compare(drawnSpy.signalArguments[0][0], true);
+        }
+
+        function test_no_face_confirmed_once_the_glance_went() {
+            inSteps("doze");
+            drawnSpy.clear();
+            show();
+            frame();
+            status({ event: "displayOn" });
+            wait(glance.faceSettleMs * 2);
+            compare(drawnSpy.count, 0);
+        }
+
+        function test_display_on_shows_the_face_again() {
+            inSteps("on");
+            show();
+            verify(!item("glanceContent").visible);
+            status({ event: "displayOn" });
+            glance.panelPowerState = "on";
+            // Up again from a first reply, with the face.
+            status({ event: "request", state: "off", glance: true, subscribed: true });
+            verify(item("glanceContent").visible);
+        }
+
+        function test_the_subscription_says_whether_in_steps() {
+            glance.panelPowerState = "on";
+            glance.handleGlanceDrawnReply({ payload: JSON.stringify({ returnValue: true, subscribed: true }) });
+            verify(glance._drawsInSteps);
+            glance.handleGlanceDrawnReply({ payload: JSON.stringify({ returnValue: false, errorCode: -1 }) });
+            verify(!glance._drawsInSteps);
+        }
+
+        function test_the_display_manager_is_told_which_step() {
+            inSteps("on");
+            compare(JSON.parse(glance._glanceDrawnPayload(false)), { face: false });
+            compare(JSON.parse(glance._glanceDrawnPayload(true)), { face: true });
+            // One that does not take it in steps gets what it always got.
+            glance._confirmsDraws = false;
+            compare(glance._glanceDrawnPayload(true), "{}");
         }
 
         function test_nothing_without_a_glance() {

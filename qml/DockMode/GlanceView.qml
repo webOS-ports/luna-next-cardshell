@@ -17,7 +17,8 @@
 
 pragma ComponentBehavior: Bound
 
-import QtQuick 2.0
+import QtQuick 2.5
+import QtQuick.Window 2.2
 import QtQml 2.2
 import QtQuick.Effects
 import LuneOS.Service 1.0
@@ -50,6 +51,19 @@ import "../Notifications"
  * date, the battery and an icon per application with notifications below
  * it. All of it light grey on black, nothing animated, and the whole of it
  * moved a few pixels at every redraw so no pixel stays lit in one place.
+ *
+ * The display manager dims the panel and puts it in its low-power mode only
+ * once the glance is on it: done before, the panel holds the screen it showed,
+ * the lock screen or an application, dimmed, until the glance replaces it. So
+ * on displayOff with the glance this says when the first frame with the glance
+ * in it has been swapped (control/glanceDrawn), and says at start that it will
+ * (a glanceDrawn subscription). A display manager without glanceDrawn answers
+ * the subscription with an error and dims at once, as before.
+ *
+ * That first frame is the glance's black only, where it can be: the face is
+ * drawn once the panel is in its low-power mode, and confirmed too. Drawn
+ * before, the face showed at the display's brightness and then stepped down
+ * to the low-power mode's own.
  *
  * There is no input here: double tap to wake is the display manager's.
  *
@@ -104,6 +118,53 @@ Item {
 
     property bool _glanceUp: false
     property bool _glanceSeen: false
+    /*
+     * The display manager waits for the glance to be drawn: _drawPending from
+     * displayOff until the frame is swapped, _drawSynced once a frame has
+     * taken the scene in since (the window's afterSynchronizing). Both
+     * signals come from the render thread on a threaded render loop and
+     * reach here queued, in the order they were sent, so a frame already
+     * being drawn when displayOff arrived is not the one confirmed.
+     */
+    property bool _drawPending: false
+    property bool _drawSynced: false
+    // What the frame waited for shows: the glance's face, or only its black.
+    property bool _drawFace: true
+
+    /*
+     * The face. On a panel outside its low-power mode the face would show
+     * at the display's brightness, then at the low-power mode's own: a step
+     * in brightness. So where the display manager takes the glance in two
+     * steps (it accepted the glanceDrawn subscription) and the compositor
+     * says what the panel is in (displayPowerState), displayOff draws the
+     * glance's black only, and the face comes once the panel is in a doze
+     * mode. Otherwise the face shows at once, as it always did.
+     */
+    property bool _confirmsDraws: false
+    readonly property var _window: glanceView.Window.window
+    property string panelPowerState: _window && _window.displayPowerState !== undefined
+                                     ? _window.displayPowerState : ""
+    readonly property bool _drawsInSteps: _confirmsDraws && panelPowerState !== ""
+    readonly property bool _panelDozing: panelPowerState === "doze" || panelPowerState === "dozeSuspend"
+    property bool _faceShown: true
+    /*
+     * The face takes more than one frame to come up (its textures), and in
+     * "dozeSuspend" every frame takes the panel to doze and back, which
+     * shows. So the face is confirmed once its frames have stopped for
+     * this long. The display manager suspends the panel anyway after 500 ms.
+     */
+    readonly property int faceSettleMs: 150
+    property bool _faceSettling: false
+
+    on_PanelDozingChanged: {
+        if (_panelDozing && _glanceUp && !_faceShown) {
+            _faceShown = true;
+            _waitForFrame(true);
+        }
+    }
+
+    // The glance is on the panel; the display manager is told. For the tests.
+    signal drawn(bool face)
     property var _shownTime: null
     property int _offsetIndex: 0
 
@@ -112,6 +173,10 @@ Item {
     function setGlance(up) {
         if (!up) {
             _glanceUp = false;
+            _drawPending = false;
+            _faceSettling = false;
+            faceSettleTimer.stop();
+            _faceShown = true;
             fallbackTimer.stop();
             return;
         }
@@ -136,6 +201,12 @@ Item {
         fallbackTimer.restart();
     }
 
+    // A display manager that knows glanceDrawn takes the glance in steps.
+    function handleGlanceDrawnReply(message) {
+        var response = JSON.parse(message.payload);
+        _confirmsDraws = response.returnValue !== false && response.subscribed === true;
+    }
+
     function handleDisplayStatus(message) {
         var response = JSON.parse(message.payload);
         if (response.returnValue === false)
@@ -150,6 +221,12 @@ Item {
         switch (response.event) {
         case "displayOff":
             setGlance(response.glance === true);
+            if (_glanceUp) {
+                _faceShown = !_drawsInSteps || _panelDozing;
+                _waitForFrame(_faceShown);
+            } else {
+                _drawPending = false;
+            }
             break;
         case "displayOn":
         case "displayDimmed":
@@ -174,9 +251,88 @@ Item {
     }
     property alias _fallbackTimer: fallbackTimer  // for the tests
 
+    // The display manager is told once a frame with this in it is swapped.
+    function _waitForFrame(face) {
+        _faceSettling = false;
+        faceSettleTimer.stop();
+        _drawPending = true;
+        _drawSynced = false;
+        _drawFace = face;
+        if (_window)
+            _window.update();
+    }
+
+    function _frameSynced() {
+        if (_drawPending)
+            _drawSynced = true;
+    }
+
+    function _frameSwapped() {
+        if (_faceSettling) {
+            faceSettleTimer.restart();
+            return;
+        }
+        if (!_drawPending || !_drawSynced)
+            return;
+        _drawPending = false;
+        _drawSynced = false;
+        if (!_glanceUp)
+            return;
+        if (_drawsInSteps && _drawFace) {
+            _faceSettling = true;
+            faceSettleTimer.restart();
+            return;
+        }
+        _confirmDrawn(_drawFace);
+    }
+
+    // A display manager that takes the glance in steps is told which step.
+    function _glanceDrawnPayload(face) {
+        return _drawsInSteps ? JSON.stringify({"face": face}) : "{}";
+    }
+
+    function _confirmDrawn(face) {
+        service.call("luna://com.palm.display/control/glanceDrawn",
+                     _glanceDrawnPayload(face),
+                     function (message) { },
+                     function (error) { });
+        drawn(face);
+    }
+
+    Timer {
+        id: faceSettleTimer
+        interval: glanceView.faceSettleMs
+        repeat: false
+        onTriggered: {
+            // setGlance(false) stops it.
+            glanceView._faceSettling = false;
+            glanceView._confirmDrawn(true);
+        }
+    }
+
+    Connections {
+        // Only while waiting: the shell's window swaps every frame the
+        // compositor draws.
+        target: glanceView._drawPending || glanceView._faceSettling ? glanceView._window : null
+        function onAfterSynchronizing() { glanceView._frameSynced(); }
+        function onFrameSwapped() { glanceView._frameSwapped(); }
+    }
+
     LunaService {
         id: service
         name: "com.webos.surfacemanager.cardshell"
+
+        // Says this shell confirms its glance draws; the display manager
+        // waits for them for as long as the subscription lasts.
+        function subscribeGlanceDrawn() {
+            service.subscribe("luna://com.palm.display/control/glanceDrawn",
+                              JSON.stringify({"subscribe": true}),
+                              glanceView.handleGlanceDrawnReply,
+                              function (error) {
+                                  glanceView._confirmsDraws = false;
+                                  console.warn("GlanceView: glanceDrawn subscription failed: " + JSON.stringify(error));
+                              });
+        }
 
         function subscribeDisplayStatus() {
             service.subscribe("luna://com.palm.display/control/status",
@@ -196,18 +352,27 @@ Item {
 
         onAvailableChanged: {
             if (available) {
+                service.subscribeGlanceDrawn();
                 service.subscribeDisplayStatus();
             } else {
                 // Nobody left to say when to take it down.
+                glanceView._confirmsDraws = false;
                 glanceView.setGlance(false);
             }
         }
+    }
+
+    // The glance's black, there from its first frame: the face comes on it.
+    Rectangle {
+        anchors.fill: parent
+        color: "black"
     }
 
     Loader {
         id: contentLoader
         anchors.fill: parent
         active: glanceView._glanceSeen
+        visible: glanceView._faceShown
         sourceComponent: glanceContent
     }
 
