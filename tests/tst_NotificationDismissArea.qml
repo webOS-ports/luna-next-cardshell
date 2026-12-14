@@ -54,6 +54,14 @@ Item {
         property bool justTypeLauncherActive: false
     }
 
+    // CardShell.qml's, which a tapped notification launches its app through
+    property QtObject launcherInstance: QtObject {
+        property var launched: []
+        function launchApplication(id, params) {
+            launched.push(id);
+        }
+    }
+
     // what a card or the launcher would be: anything under the dismiss area
     MouseArea {
         id: underneath

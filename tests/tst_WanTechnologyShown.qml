@@ -36,6 +36,11 @@ Item {
     property QtObject airplaneModeService: QtObject {
         property bool active: false
     }
+    // CardShell.qml's, for the Caps Lock indicator. Without it the indicator
+    // shows, and on brax3 it pushes the indicators into the camera.
+    property QtObject hardwareKeyboardStatus: QtObject {
+        property bool hardwareCapsLock: false
+    }
     property QtObject preferences: QtObject {
         property bool rotationLock: false
         property bool rotationInvalid: false
