@@ -14,8 +14,13 @@ TestCase {
     QtObject {
         id: fakeBus
         property var calls: []
+        // The status subscription, made once torchd's ServiceStatus is up.
+        property var subscriptions: []
         function call(uri, payload, onSuccess, onError) {
             calls.push(uri);
+        }
+        function subscribe(uri, payload, onSuccess, onError) {
+            subscriptions.push(uri);
         }
     }
 

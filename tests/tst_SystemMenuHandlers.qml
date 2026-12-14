@@ -25,11 +25,13 @@ Item {
     property QtObject airplaneModeService: QtObject {
         property bool active: false
         property bool inProgress: false
+        property string modeText: "Turn on Airplane Mode"
     }
     property QtObject preferences: QtObject {
         property bool rotationLock: false
         property bool rotationInvalid: false
         property int rotationLockAngle: 0
+        property string locale: "en_us"
     }
     property QtObject launcherInstance: QtObject {
         function launchApplication(id, params) { }

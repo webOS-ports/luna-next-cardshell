@@ -121,9 +121,11 @@ Item {
             mouseRelease(list, x, y + dy, Qt.LeftButton, Qt.NoModifier, 30);
         }
 
+        // Within settle()'s own 0.5 px: further off, its animation to the stop
+        // is still running, and that does not count as moving.
         function restsOnARowBottom(list) {
             for (var i = 0; i < list.count; i++) {
-                if (Math.abs(offRowBottom(list, i)) < 1)
+                if (Math.abs(offRowBottom(list, i)) < 0.5)
                     return true;
             }
             return false;
