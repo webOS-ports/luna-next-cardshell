@@ -34,6 +34,8 @@ Item {
         property bool gesturesEnabled: true
         height: 1612
         property Item gestureAreaInstance: null
+        function addTapAction(id, fct, data) {}
+        function removeTapAction(id) {}
         signal switchToLockscreen()
         signal switchToDockMode()
         signal switchToMaximize(var window)

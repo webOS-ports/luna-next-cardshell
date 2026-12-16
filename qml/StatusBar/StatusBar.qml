@@ -373,6 +373,19 @@ Item {
         height: windowManagerInstance ? windowManagerInstance.height : statusBar.height
         enabled: systemMenu !== null && systemMenu.state === "visible" && systemMenu.visible
         visible: enabled
+
+        // The gesture area is over the bar, so a tap there never gets here.
+        // It runs the last tap action instead of minimizing the card, as it
+        // does for the notifications and the alerts.
+        onEnabledChanged: {
+            if (!windowManagerInstance)
+                return;
+            if (enabled)
+                windowManagerInstance.addTapAction("hideSystemMenu", statusBar.hideSystemMenu, null);
+            else
+                windowManagerInstance.removeTapAction("hideSystemMenu");
+        }
+
         onPressed: (mouse) => {
             // A press on a part of the menu with nothing of its own to take it
             // is still inside the menu: let it through instead of closing.
