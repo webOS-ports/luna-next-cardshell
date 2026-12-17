@@ -849,10 +849,16 @@ Item {
     // ls2 launchPoint removal
     function removeApplication(id) {
         console.log("Removing app " + id);
-        lunaNextLS2Service.call("luna://com.webos.appInstallService/remove",
-            JSON.stringify({"id": id}), undefined, handleRemoveAppError)
+        fullLauncher.lunaNextLS2Service.call("luna://com.webos.appInstallService/remove",
+            JSON.stringify({"id": id}), handleRemoveAppReply, handleRemoveAppError)
+    }
+    // A refusal, by the bus or by appinstalld, is a reply: the error callback
+    // only hears of a call that could not be sent.
+    function handleRemoveAppReply(message) {
+        if (JSON.parse(message.payload).returnValue !== true)
+            handleRemoveAppError(message.payload);
     }
     function handleRemoveAppError(message) {
-        console.log("Could not remove application : " + message);
+        console.warn("Could not remove application: " + message);
     }
 }
