@@ -90,7 +90,7 @@ Item {
             anchors.right: parent.right
             height: Units.gu(4)
             z: 3
-            backInterceptor: statusBar.hideSystemMenu
+            onSwipeLeftGesture: (modifiers) => testCase.cardsArea.backHandler(modifiers)
         }
     }
 
@@ -105,8 +105,14 @@ Item {
                 testCase.cardTaps++;
         }
         function onSwipeUpGesture(modifiers) { testCase.cardUps++; }
-        function onSwipeLeftGesture(modifiers) { testCase.cardBacks++; }
     }
+    Connections {
+        target: windowManager
+        function onBackAction(modifiers) { testCase.cardBacks++; }
+    }
+
+    // CardsArea's name for the status bar, for its backHandler
+    property Item statusBarInstance: statusBar
 
     TestCase {
         id: testCase
@@ -116,8 +122,21 @@ Item {
         property int cardTaps: 0
         property int cardUps: 0
         property int cardBacks: 0
+        property QtObject cardsArea: null
+
+        // CardsArea needs the whole shell, so its backHandler is taken from the
+        // source and run here, on this file's windowManager and status bar.
+        function loadBackHandler() {
+            var xhr = new XMLHttpRequest();
+            xhr.open("GET", Qt.resolvedUrl("../qml/CardsArea.qml"), false);
+            xhr.send();
+            var found = /\n    function backHandler\(modifiers\) \{\n[\s\S]*?\n    \}\n/.exec(xhr.responseText);
+            verify(found, "no backHandler in CardsArea.qml");
+            return Qt.createQmlObject("import QtQuick 2.0\nQtObject {" + found[0] + "}", windowManager);
+        }
 
         function initTestCase() {
+            cardsArea = loadBackHandler();
             cardConnections.target = gestureArea;
         }
 

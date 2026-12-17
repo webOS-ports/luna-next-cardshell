@@ -558,13 +558,6 @@ Item {
                 cardViewItem.setCurrentCardState(cardViewItem.__openState(cardViewItem.currentActiveWindow()));
             }
         }
-        function onSwipeLeftGesture(modifiers) {
-            if( cardViewItem.isCurrentCardActive() ) {
-                var seat = compositor.defaultSeat
-                seat.sendKeyEvent(Qt.Key_Escape, true);
-                seat.sendKeyEvent(Qt.Key_Escape, false);
-            }
-        }
         /*
         function onSwipeRightGesture(modifiers) {
             if( cardViewItem.isCurrentCardActive() ) {
@@ -575,6 +568,20 @@ Item {
             }
         }
         */
+    }
+
+    // Back, whenever the gestures are the card view's. By target, not enabled:
+    // a back that closes the launcher gives them back to the card view while
+    // the signal is still being delivered, and must not reach the card too.
+    Connections {
+        target: gestureAreaConnections.target ? windowManagerInstance : null
+        function onBackAction(modifiers) {
+            if( cardViewItem.isCurrentCardActive() ) {
+                var seat = compositor.defaultSeat
+                seat.sendKeyEvent(Qt.Key_Escape, true);
+                seat.sendKeyEvent(Qt.Key_Escape, false);
+            }
+        }
     }
 
     ///////// private section //////////

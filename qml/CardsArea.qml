@@ -143,6 +143,17 @@ WindowManager {
             (launcherInstance.state === "fullLauncher") ? "launchbar" : "fullLauncher";
     }
 
+    //! Back, from a swipe left on the gesture area or the Escape key. With the
+    //! system menu open it closes that and nothing else, as on LunaSysMgr
+    //! (Key_CoreNavi_Back in SystemUiController::handleKeyEvent).
+    function backHandler(modifiers) {
+        if (statusBarInstance.systemMenuVisible) {
+            statusBarInstance.hideSystemMenu();
+            return;
+        }
+        windowManager.backAction(modifiers);
+    }
+
     focus: true
     Keys.forwardTo: [ gestureAreaInstance, launcherInstance, cardViewInstance, volumeControl ]
 
@@ -1078,9 +1089,7 @@ WindowManager {
     LunaGestureArea {
         id: gestureAreaInstance
 
-        // Back closes the system menu and nothing else, as on LunaSysMgr
-        // (Key_CoreNavi_Back in SystemUiController::handleKeyEvent).
-        backInterceptor: statusBarInstance.hideSystemMenu
+        onSwipeLeftGesture: (modifiers) => windowManager.backHandler(modifiers)
 
         // Tweaks > Wave Launcher, as the tablets' edge wave; on until Tweaks answers
         quickLaunchEnabled: !Settings.tabletUi && windowManager.gesturesEnabled

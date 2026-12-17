@@ -55,6 +55,7 @@ TestCase {
         signal switchToFullscreen(Item window)
         signal switchToCardView()
         signal switchToLauncherView()
+        signal backAction(int modifiers)
         signal switchToLockscreen()
         signal switchToDockMode()
         function isScreenLocked() { return false; }

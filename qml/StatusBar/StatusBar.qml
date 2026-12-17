@@ -202,14 +202,14 @@ Item {
     // which one gets loaded into systemMenuLoader.
     property Item systemMenu: systemMenuLoader.item
 
-    //! Close the system menu if it is open, as the outside tap does.
-    //! Returns whether it was.
+    readonly property bool systemMenuVisible: systemMenu !== null && systemMenu.state === "visible"
+
+    //! Close the system menu if it is open, as the outside tap does
     function hideSystemMenu() {
-        if (!systemMenu || systemMenu.state !== "visible")
-            return false;
-        systemMenu.resetMenu();
-        systemMenu.toggleState();
-        return true;
+        if (systemMenu && systemMenu.state === "visible") {
+            systemMenu.resetMenu();
+            systemMenu.toggleState();
+        }
     }
 
     // A swipe up closes the menu and still does what it does to the card and
