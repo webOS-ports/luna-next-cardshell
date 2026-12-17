@@ -36,6 +36,11 @@ Item {
     signal switchToDockMode
     signal switchToLockscreen
 
+    //! Back, for the card or the launcher: a swipe left on the gesture area or
+    //! the Escape key, when nothing in front of them used it (see
+    //! CardsArea.backHandler)
+    signal backAction(int modifiers)
+
     // utility functions that may be useful when we have dashboard apps
     property int nbRegisteredTapActionsBeforeTap: 0;
 

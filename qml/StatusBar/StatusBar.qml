@@ -202,12 +202,23 @@ Item {
     // which one gets loaded into systemMenuLoader.
     property Item systemMenu: systemMenuLoader.item
 
+    readonly property bool systemMenuVisible: systemMenu !== null && systemMenu.state === "visible"
+
     //! Close the system menu if it is open, as the outside tap does
     function hideSystemMenu() {
         if (systemMenu && systemMenu.state === "visible") {
             systemMenu.resetMenu();
             systemMenu.toggleState();
         }
+    }
+
+    // A swipe up closes the menu and still does what it does to the card and
+    // the launcher, as on LunaSysMgr (Key_CoreNavi_Launcher in
+    // SystemUiController::handleKeyEvent, webOS 2.2.4 and LunaCE).
+    Connections {
+        target: windowManagerInstance ? windowManagerInstance.gestureAreaInstance : null
+        ignoreUnknownSignals: true
+        function onSwipeUpGesture(modifiers) { statusBar.hideSystemMenu(); }
     }
 
     // Exhibition mode: the page on show, and a tap on the app menu asking for
@@ -373,6 +384,19 @@ Item {
         height: windowManagerInstance ? windowManagerInstance.height : statusBar.height
         enabled: systemMenu !== null && systemMenu.state === "visible" && systemMenu.visible
         visible: enabled
+
+        // The gesture area is over the bar, so a tap there never gets here.
+        // It runs the last tap action instead of minimizing the card, as it
+        // does for the notifications and the alerts.
+        onEnabledChanged: {
+            if (!windowManagerInstance)
+                return;
+            if (enabled)
+                windowManagerInstance.addTapAction("hideSystemMenu", statusBar.hideSystemMenu, null);
+            else
+                windowManagerInstance.removeTapAction("hideSystemMenu");
+        }
+
         onPressed: (mouse) => {
             // A press on a part of the menu with nothing of its own to take it
             // is still inside the menu: let it through instead of closing.

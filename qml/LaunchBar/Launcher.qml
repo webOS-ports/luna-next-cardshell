@@ -366,7 +366,12 @@ Item {
                 state = "launchbar";
             }
         }
-        function onSwipeLeftGesture(modifiers) {
+    }
+
+    // Back, whenever the gestures are the launcher's
+    Connections {
+        target: gestureAreaConnections.target ? windowManagerInstance : null
+        function onBackAction(modifiers) {
             state = "launchbar";
         }
     }

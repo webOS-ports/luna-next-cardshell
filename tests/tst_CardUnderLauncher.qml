@@ -1,4 +1,4 @@
-import QtQuick 2.0
+import QtQuick 2.15 // Connections.enabled
 import QtTest 1.0
 import WebOSCoreCompositor 1.0
 
@@ -24,7 +24,13 @@ TestCase {
     visible: true
     when: windowShown
 
-    Compositor { id: compositor }
+    Compositor {
+        id: compositor
+        property var keys: []
+        property QtObject defaultSeat: QtObject {
+            function sendKeyEvent(key, pressed) { compositor.keys.push([key, pressed]); }
+        }
+    }
 
     Item {
         id: windowManager
@@ -33,6 +39,7 @@ TestCase {
         signal switchToFullscreen(Item window)
         signal switchToCardView()
         signal switchToLauncherView()
+        signal backAction(int modifiers)
         signal switchToLockscreen()
         signal switchToDockMode()
         function isScreenLocked() { return false; }
@@ -46,6 +53,21 @@ TestCase {
         signal swipeDownGesture(int modifiers)
     }
 
+    // The launcher closes on back; heard before and after the card view.
+    property bool launcherUp: false
+    function closeLauncherOnBack() {
+        if (launcherUp) {
+            launcherUp = false;
+            windowManager.switchToCardView();
+        }
+    }
+    Connections {
+        enabled: testCase.launcherHearsFirst
+        target: windowManager
+        function onBackAction(modifiers) { testCase.closeLauncherOnBack(); }
+    }
+    property bool launcherHearsFirst: true
+
     CardView {
         id: cardView
         width: 480
@@ -53,6 +75,12 @@ TestCase {
         compositorInstance: compositor
         gestureAreaInstance: gestureArea
         windowManagerInstance: windowManager
+    }
+
+    Connections {
+        enabled: !testCase.launcherHearsFirst
+        target: windowManager
+        function onBackAction(modifiers) { testCase.closeLauncherOnBack(); }
     }
 
     SignalSpy { id: maximizeSpy; target: windowManager; signalName: "switchToMaximize" }
@@ -108,6 +136,29 @@ TestCase {
         wait(300);
         compare(cardView.state, "maximizedCard");
         compare(maximizeSpy.count, 1);
+    }
+
+    function test_back_closes_the_launcher_and_spares_the_card_data() {
+        return [ { tag: "launcher hears first", first: true },
+                 { tag: "card view hears first", first: false } ];
+    }
+    function test_back_closes_the_launcher_and_spares_the_card(data) {
+        launcherHearsFirst = data.first;
+        openCard("a");
+        compositor.keys = [];
+        windowManager.backAction(0);
+        compare(compositor.keys, [[Qt.Key_Escape, true], [Qt.Key_Escape, false]], "the open card got no back");
+
+        compositor.keys = [];
+        windowManager.switchToLauncherView();
+        launcherUp = true;
+        windowManager.backAction(0);
+        verify(!launcherUp);
+        compare(compositor.keys, [], "the card under the launcher got the back too");
+
+        tryCompare(maximizeSpy, "count", 1);
+        windowManager.backAction(0);
+        compare(compositor.keys.length, 2, "the next back did not reach the card");
     }
 
     function test_a_fullscreen_card_opens_fullscreen_again() {

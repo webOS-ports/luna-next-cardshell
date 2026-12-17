@@ -595,7 +595,7 @@ Item {
      * \brief Go back, as the shell's own back gesture does.
      *
      * By sending Escape to whatever has focus. That is not a guess: CardView's
-     * onSwipeLeftGesture - the back gesture - does exactly this, and webOS
+     * onBackAction - the back gesture - does exactly this, and webOS
      * applications take Escape as back.
      *
      * Two earlier attempts here were wrong and are worth recording. Letting
