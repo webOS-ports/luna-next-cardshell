@@ -1078,6 +1078,10 @@ WindowManager {
     LunaGestureArea {
         id: gestureAreaInstance
 
+        // Back closes the system menu and nothing else, as on LunaSysMgr
+        // (Key_CoreNavi_Back in SystemUiController::handleKeyEvent).
+        backInterceptor: statusBarInstance.hideSystemMenu
+
         // Tweaks > Wave Launcher, as the tablets' edge wave; on until Tweaks answers
         quickLaunchEnabled: !Settings.tabletUi && windowManager.gesturesEnabled
                             && AppTweaks.waveLauncherTweakValue !== false

@@ -202,12 +202,23 @@ Item {
     // which one gets loaded into systemMenuLoader.
     property Item systemMenu: systemMenuLoader.item
 
-    //! Close the system menu if it is open, as the outside tap does
+    //! Close the system menu if it is open, as the outside tap does.
+    //! Returns whether it was.
     function hideSystemMenu() {
-        if (systemMenu && systemMenu.state === "visible") {
-            systemMenu.resetMenu();
-            systemMenu.toggleState();
-        }
+        if (!systemMenu || systemMenu.state !== "visible")
+            return false;
+        systemMenu.resetMenu();
+        systemMenu.toggleState();
+        return true;
+    }
+
+    // A swipe up closes the menu and still does what it does to the card and
+    // the launcher, as on LunaSysMgr (Key_CoreNavi_Launcher in
+    // SystemUiController::handleKeyEvent, webOS 2.2.4 and LunaCE).
+    Connections {
+        target: windowManagerInstance ? windowManagerInstance.gestureAreaInstance : null
+        ignoreUnknownSignals: true
+        function onSwipeUpGesture(modifiers) { statusBar.hideSystemMenu(); }
     }
 
     // Exhibition mode: the page on show, and a tap on the app menu asking for

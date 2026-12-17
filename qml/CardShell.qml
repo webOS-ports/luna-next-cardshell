@@ -84,7 +84,7 @@ Rectangle {
         onEscapePressed: {
             console.log("Key: Escape");
             if (gestureItem !== null)
-                gestureItem.swipeLeftGesture(0);
+                gestureItem.back(0);
         }
         onF6Pressed: {
             console.log("Key: F6");

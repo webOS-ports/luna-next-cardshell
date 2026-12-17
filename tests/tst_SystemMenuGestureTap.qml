@@ -11,6 +11,10 @@ import "../qml/WindowManager"
  * and takes the press, so the bar's own outside-tap area never sees it; the
  * menu registers a tap action instead, as the notifications and alerts do.
  *
+ * A swipe up closes the menu and reaches the card as well; back closes the menu
+ * and does not. All three as SystemUiController::handleKeyEvent had them in
+ * webOS 2.2.4 and LunaCE.
+ *
  * The real StatusBar, WindowManager and LunaGestureArea, stacked as in
  * CardsArea. An Item is the root, not the TestCase, so mouse events arrive.
  */
@@ -86,6 +90,7 @@ Item {
             anchors.right: parent.right
             height: Units.gu(4)
             z: 3
+            backInterceptor: statusBar.hideSystemMenu
         }
     }
 
@@ -99,6 +104,8 @@ Item {
             if (windowManager.nbRegisteredTapActionsBeforeTap === 0)
                 testCase.cardTaps++;
         }
+        function onSwipeUpGesture(modifiers) { testCase.cardUps++; }
+        function onSwipeLeftGesture(modifiers) { testCase.cardBacks++; }
     }
 
     TestCase {
@@ -107,6 +114,8 @@ Item {
         when: windowShown
 
         property int cardTaps: 0
+        property int cardUps: 0
+        property int cardBacks: 0
 
         function initTestCase() {
             cardConnections.target = gestureArea;
@@ -118,6 +127,8 @@ Item {
             compare(statusBar.systemMenu.state, "hidden");
             compare(windowManager.nbRegisteredTapActions(), 0);
             cardTaps = 0;
+            cardUps = 0;
+            cardBacks = 0;
         }
 
         function cleanup() {
@@ -145,6 +156,36 @@ Item {
 
             tapGestureArea();
             compare(cardTaps, 1, "the next tap did not reach the card");
+        }
+
+        // A real swipe: from the middle of the gesture area, quick and straight
+        function swipe(dx, dy) {
+            var x = gestureArea.width / 2, y = gestureArea.height / 2;
+            mousePress(gestureArea, x, y);
+            for (var i = 1; i <= 5; i++)
+                mouseMove(gestureArea, x + dx * i / 5, y + dy * i / 5, 5);
+            mouseRelease(gestureArea, x + dx, y + dy);
+        }
+
+        function test_swipe_up_closes_the_menu_and_reaches_the_card() {
+            openMenu();
+            swipe(0, -200);
+            compare(statusBar.systemMenu.state, "hidden");
+            compare(cardUps, 1);
+            compare(windowManager.nbRegisteredTapActions(), 0);
+            swipe(0, -200);
+            compare(statusBar.systemMenu.state, "hidden", "a swipe up opened the menu");
+            compare(cardUps, 2);
+        }
+
+        function test_back_closes_the_menu_only() {
+            openMenu();
+            swipe(-200, 0);
+            compare(statusBar.systemMenu.state, "hidden");
+            compare(cardBacks, 0, "back reached the card too");
+            compare(windowManager.nbRegisteredTapActions(), 0);
+            swipe(-200, 0);
+            compare(cardBacks, 1, "the next back did not reach the card");
         }
 
         // Closed another way, it must not leave an action to eat the next tap.

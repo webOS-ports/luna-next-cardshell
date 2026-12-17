@@ -32,6 +32,18 @@ Item {
     signal swipeLeftGesture(int modifiers)
     signal swipeRightGesture(int modifiers)
 
+    //! Asked first on a back gesture: a function that returns true when it
+    //! used the gesture up, to close the system menu. The card and the
+    //! launcher then do not hear of it.
+    property var backInterceptor: null
+
+    //! The back gesture, or a key that stands in for it
+    function back(modifiers) {
+        if (backInterceptor && backInterceptor())
+            return;
+        swipeLeftGesture(modifiers);
+    }
+
     //! Quick launch: a swipe up, held still above the area (see SwipeArea).
     //! Positions are the scene's: the finger has left the area by then.
     property alias quickLaunchEnabled: gestureAreaInput.quickLaunchEnabled
@@ -93,7 +105,7 @@ Item {
         }
         onSwipeLeftGesture: (modifiers) => {
             glowRightToLeft.start();
-            gestureAreaItem.swipeLeftGesture(modifiers);
+            gestureAreaItem.back(modifiers);
         }
         onSwipeUpGesture: (modifiers) => { gestureAreaItem.swipeUpGesture(modifiers); }
         onSwipeDownGesture: (modifiers) =>  { gestureAreaItem.swipeDownGesture(modifiers); }
