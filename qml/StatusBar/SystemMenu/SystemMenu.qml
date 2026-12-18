@@ -80,6 +80,13 @@ Item {
         id: torchServiceConnector
     }
 
+    HotspotService {
+        id: hotspotServiceConnector
+
+        // No name or password yet: Settings is where they are set.
+        onSetupNeeded: launcherInstance.launchApplication("org.webosports.app.settings.tethering", {})
+    }
+
     width: Math.min(preferredWidth, Screen.width - Units.gu(2))
     // No taller than what is drawn, so the empty space under a short menu is
     // not counted as part of it when a tap decides whether to close it.
@@ -295,6 +302,23 @@ Item {
                 }
 
                 MenuDivider {visible: wifi.visible; widthOffset: dividerWidthOffset}
+
+                // Under Wi-Fi: it is that radio's, and needs it on.
+                HotspotElement {
+                    id: hotspot
+                    visible: hotspotServiceConnector.available
+                    ident: headerIdent
+                    on: hotspotServiceConnector.on
+
+                    onAction: {
+                        hotspotServiceConnector.toggle();
+
+                        closeMenuTimer.interval = 250;
+                        closeMenuTimer.start();
+                    }
+                }
+
+                MenuDivider {visible: hotspot.visible; widthOffset: dividerWidthOffset}
 
                 VpnElement {
                     id: vpn

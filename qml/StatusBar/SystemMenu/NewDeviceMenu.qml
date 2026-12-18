@@ -224,6 +224,13 @@ Item {
         }
     }
 
+    HotspotService {
+        id: hotspotService
+
+        // No name or password yet: Settings is where they are set.
+        onSetupNeeded: launcherInstance.launchApplication("org.webosports.app.settings.tethering", {})
+    }
+
     /*
      * torchd is not installed on every LuneOS device and it can start after the
      * shell does, so the subscription is made whenever it appears on the bus
@@ -475,6 +482,20 @@ Item {
                         model: wifiList
                         delegate: wifiListDelegate
                     }
+
+                    NewMenuToggleEntry {
+                        text: "Hotspot"
+                        // Here because it is the Wi-Fi radio's. Needs Wi-Fi on;
+                        // "Unavailable" rather than an Off that a tap could not change.
+                        statusText: !hotspotService.available ? "Unavailable"
+                                                              : (hotspotService.on ? "On" : "Off")
+                        active: hotspotService.available
+                        showSpinner: true
+                        spinning: hotspotService.switching
+                        onAction: hotspotService.toggle()
+                    }
+
+                    MenuDivider { widthOffset: dividerWidthOffset }
 
                     NewMenuToggleEntry {
                         text: "Wi-Fi Preferences"

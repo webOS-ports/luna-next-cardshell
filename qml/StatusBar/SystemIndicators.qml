@@ -145,6 +145,21 @@ Row {
         enabled: wifiService.powered
         signalBars: wifiService.signalBars
     }
+
+    // Beside Wi-Fi, whose radio it uses. An icon of its own: the hotspot runs
+    // next to the Wi-Fi connection, and shares mobile data when there is none.
+    HotspotService {
+        id: hotspotService
+    }
+
+    HotspotIndicator {
+        id: hotspotIndicator
+
+        anchors.top: indicatorsRow.top
+        anchors.bottom: indicatorsRow.bottom
+
+        enabled: hotspotService.on
+    }
     
     BluetoothIndicator {
         id: bluetoothIndicator
