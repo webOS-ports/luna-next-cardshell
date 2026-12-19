@@ -46,10 +46,15 @@ Item {
     readonly property bool waitingForFinger: sensorRadius > 0 &&
         (fpState === "FPSTATE_ENROLLING" || fpState === "FPSTATE_IDENTIFYING")
 
+    // set while something must not be covered, such as the lockscreen's
+    // PIN pad, whose keys are where the sensor is; it hides the marker at
+    // once, without the fade
+    property bool hidden: false
+
     readonly property real dpr: Screen.devicePixelRatio > 0 ? Screen.devicePixelRatio : 1
 
     enabled: false      // never takes a touch
-    visible: opacity > 0
+    visible: opacity > 0 && !hidden
     opacity: waitingForFinger ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: 150 } }
 

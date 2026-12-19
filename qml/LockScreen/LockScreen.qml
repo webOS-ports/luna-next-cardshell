@@ -29,6 +29,9 @@ Item {
 
     visible: locked
 
+    //! The PIN, password or pattern entry is up.
+    readonly property bool passcodeEntryShown: state === "pin-password" || state === "pattern"
+
     property Item windowManagerInstance;
 
     property bool isFirstUse: false

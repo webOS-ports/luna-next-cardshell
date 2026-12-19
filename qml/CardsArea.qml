@@ -119,6 +119,8 @@ WindowManager {
     //! includes first use, whose card is just as much an application in front.
     readonly property Item appForegroundWindow:
         launcherInstance.launcherActive ? null : cardViewInstance.stageWindow
+    //! The lockscreen's PIN, password or pattern entry is up.
+    readonly property bool passcodeEntryShown: lockScreen.passcodeEntryShown
     function isScreenLocked() {
         return lockScreen.locked;
     }

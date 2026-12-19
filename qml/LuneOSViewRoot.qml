@@ -87,5 +87,6 @@ Item {
     FingerprintSensorMarker {
         anchors.fill: parent
         z: 1000
+        hidden: mainShellLoader.item ? mainShellLoader.item.passcodeEntryShown === true : false
     }
 }
