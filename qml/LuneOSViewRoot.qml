@@ -19,6 +19,7 @@ import QtQuick 2.6
 
 import LunaNext.Common 0.1
 import WebOSCompositorBase 1.0
+import "Utils"
 
 Item {
     // This item is surface-manager's viewsRoot. getForegroundAppInfo, and with
@@ -77,5 +78,15 @@ Item {
             anchors.fill: parent
             z: 2 // above the main shell and the boot screen
         }
+    }
+
+    // Where an under-display fingerprint sensor is, while it waits for a
+    // finger. Outside the OrientationHelper: the sensor's location is in the
+    // panel's natural orientation, whichever way the shell is turned. Above
+    // everything, and it takes no input.
+    FingerprintSensorMarker {
+        anchors.fill: parent
+        z: 1000
+        hidden: mainShellLoader.item ? mainShellLoader.item.passcodeEntryShown === true : false
     }
 }

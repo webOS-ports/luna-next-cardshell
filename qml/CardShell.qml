@@ -44,6 +44,8 @@ Rectangle {
 
     // For LuneOSViewRoot, which reports it to SAM.
     readonly property Item appForegroundWindow: cardsArea.appForegroundWindow
+    // For the fingerprint sensor marker, which keeps off the passcode entry.
+    readonly property bool passcodeEntryShown: cardsArea.passcodeEntryShown
 
     Preferences {
         id: preferences
