@@ -54,12 +54,22 @@ Item {
     property real openDuration: AppTweaks.disableAnimations ? 0 : 300
     property real closeDuration: AppTweaks.disableAnimations ? 0 : 200
 
-    /* Advertise the wrapped window that the screen size has changed.
-     * Defer the sync so the new geometry has propagated down to the
-     * card wrapper before its size is read. */
-    onMaximizedHeightChanged: if( windowUserData ) Qt.callLater(windowUserData.syncClientWindowSize);
-    onFullscreenHeightChanged:  if( windowUserData ) Qt.callLater(windowUserData.syncClientWindowSize);
-    onFullWidthChanged: if( windowUserData ) Qt.callLater(windowUserData.syncClientWindowSize);
+    /* Advertise the wrapped window that the screen size has changed, once
+     * it has stopped changing. */
+    onMaximizedHeightChanged: if( windowUserData ) windowUserData.syncClientWindowSizeLater();
+    onFullscreenHeightChanged:  if( windowUserData ) windowUserData.syncClientWindowSizeLater();
+    onFullWidthChanged: if( windowUserData ) windowUserData.syncClientWindowSizeLater();
+
+    Binding {
+        target: cardDelegateContainer.windowUserData
+        property: "maximizedSize"
+        value: Qt.size(cardDelegateContainer.fullWidth, cardDelegateContainer.maximizedHeight)
+    }
+    Binding {
+        target: cardDelegateContainer.windowUserData
+        property: "fullscreenSize"
+        value: Qt.size(cardDelegateContainer.fullWidth, cardDelegateContainer.fullscreenHeight)
+    }
 
     Component.onCompleted: {
         y = Qt.binding( function() { return cardY; } );

@@ -42,6 +42,11 @@ FocusScope {
 
     property bool isFullScreenMode: false
 
+    //! The sizes an open card ends at, from its delegate. The client is told
+    //! these, not the size the card has while it is on its way there.
+    property size maximizedSize
+    property size fullscreenSize
+
     //! The application's appinfo.json, as getAppInfo gives it: {} until it
     //! comes, or when it could not be had. Asked for once, when the wrapper
     //! gets the application's window; read it here rather than asking again.
@@ -232,10 +237,10 @@ FocusScope {
     Connections {
         target: cardView
         function onDefaultWindowWidthChanged() {
-            Qt.callLater(syncClientWindowSize);
+            syncClientWindowSizeLater();
         }
         function onDefaultWindowHeightChanged() {
-            Qt.callLater(syncClientWindowSize);
+            syncClientWindowSizeLater();
         }
     }
 
@@ -311,14 +316,30 @@ FocusScope {
     }
     
     function syncClientWindowSize() {
-        if( cardWrapperItem.windowState !== WindowState.Carded && wrappedWindow ) {
-            /* Resize the real client window to have the right size */
-            wrappedWindow.changeSize(Qt.size(cardWrapperItem.width, cardWrapperItem.height));
+        clientSizeSettled.stop();
+        if( !wrappedWindow )
+            return;
+        /* Resize the real client window to have the right size */
+        var size = Qt.size(cardView.defaultWindowWidth, cardView.defaultWindowHeight);
+        if( cardWrapperItem.windowState !== WindowState.Carded ) {
+            var open = cardWrapperItem.windowState === WindowState.Fullscreen ? fullscreenSize : maximizedSize;
+            size = open.width > 0 && open.height > 0 ? open
+                                                     : Qt.size(cardWrapperItem.width, cardWrapperItem.height);
         }
-        else if(wrappedWindow) {
-            wrappedWindow.changeSize(Qt.size(cardView.defaultWindowWidth, cardView.defaultWindowHeight));
-        }
-    }    
+        wrappedWindow.changeSize(size);
+    }
+
+    //! As syncClientWindowSize, once the size has stopped changing: the cards
+    //! area changes height over several frames when the notification bar
+    //! slides in or out, and each size told makes the client lay out again.
+    function syncClientWindowSizeLater() {
+        clientSizeSettled.restart();
+    }
+    Timer {
+        id: clientSizeSettled
+        interval: 100
+        onTriggered: cardWrapperItem.syncClientWindowSize()
+    }
 
     function loseFocus() {
         cardWrapperItem.focus = false;
