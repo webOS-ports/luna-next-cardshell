@@ -186,6 +186,38 @@ Item {
             };
         }
 
+        // The texts drawn in the banner area.
+        function bannerTexts(item) {
+            var texts = item.text !== undefined ? [item.text] : [];
+            for (var i = 0; i < item.children.length; ++i)
+                texts = texts.concat(bannerTexts(item.children[i]));
+            return texts;
+        }
+
+        // A held toast's banner comes from a copy, a later one's from the
+        // toast model's row: both kinds have to be drawn, in either order.
+        function test_banners_after_first_use_have_their_text_data() { return areas_data(); }
+        function test_banners_after_first_use_have_their_text(data) {
+            var a = makeArea(data.tablet);
+            var popup = findChild(a.area, "bannerPopupArea");
+            addToast("light", "Held");
+            windowManager.state = "normal";
+            tryCompare(a.banners, "count", 1);
+            compare(bannerTexts(popup), ["Held: message " + serial]);
+
+            a.banners.clear();
+            addToast("light", "Later");
+            tryCompare(a.banners, "count", 1);
+            compare(bannerTexts(popup), ["Later: message " + serial]);
+
+            a.banners.clear();
+            windowManager.state = "firstuse";
+            addToast("light", "Held again");
+            windowManager.state = "normal";
+            tryCompare(a.banners, "count", 1);
+            compare(bannerTexts(popup), ["Held again: message " + serial]);
+        }
+
         function areas_data() {
             return [ { tag: "phone", tablet: false }, { tag: "tablet", tablet: true } ];
         }

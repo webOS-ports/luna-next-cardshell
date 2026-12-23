@@ -32,6 +32,11 @@ Item {
 
     property ListModel popupModel: ListModel {
         id: bannerItemsModel
+        // A toast held during First Use comes in as a plain copy, any other as
+        // the toast model's own row. Without dynamicRoles the first of them
+        // fixes the type of "object", and every one of the other kind after it
+        // is stored as undefined: a blank banner, until the shell restarts.
+        dynamicRoles: true
     }
 
     // What a tapped banner opens its app through (NotificationsMergedModel's
