@@ -139,14 +139,21 @@ Item {
     ]
 
     // background of the quick launch bar: webOS's translucent tile on a tablet
-    Image {
+    // The art is 105 TouchPad pixels tall, of which the bar shows the top.
+    // Stretched to that height rather than given it as a sourceSize, which
+    // never enlarges a PNG: on a denser screen than the TouchPad's it would
+    // have been tiled at its own size, over and over down the bar.
+    Item {
         anchors.fill: launchBarItem
         visible: launchBarItem.webOSTabletLayout
-        source: "../images/launcher/quicklaunch-bg.png"
-        fillMode: Image.Tile
-        sourceSize: Qt.size(launchBarItem.tpx(10), launchBarItem.tpx(105))
-        verticalAlignment: Image.AlignTop
-        horizontalAlignment: Image.AlignLeft
+        clip: true
+        Image {
+            width: parent.width
+            height: launchBarItem.tpx(105)
+            source: "../images/launcher/quicklaunch-bg.png"
+            fillMode: Image.TileHorizontally
+            horizontalAlignment: Image.AlignLeft
+        }
     }
     Rectangle {
         anchors.fill: launchBarItem

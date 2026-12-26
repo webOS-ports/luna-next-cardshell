@@ -242,8 +242,10 @@ Item {
         width: tabRowList.width
         height: fullLauncher.tpx(8)
         source: Qt.resolvedUrl("../images/launcher/tab-shadow.png");
-        fillMode: Image.Tile
-        sourceSize: Qt.size(fullLauncher.tpx(8), fullLauncher.tpx(8))
+        // Stretched to the strip's height, tiled along it: a sourceSize
+        // never enlarges a PNG, so Tile left a phone's strip with the
+        // art centred in it, repeated, and bare rows above it.
+        fillMode: Image.TileHorizontally
     }
 
     ListView {
@@ -462,12 +464,15 @@ Item {
         height: fullLauncher.tpx(8)
         visible: fullLauncher.webOSTabletLayout
         source: Qt.resolvedUrl("../images/launcher/quicklaunch-shadow.png")
-        fillMode: Image.Tile
-        sourceSize: Qt.size(fullLauncher.tpx(8), fullLauncher.tpx(8))
+        // Stretched to the strip's height, tiled along it: a sourceSize
+        // never enlarges a PNG, so Tile left a phone's strip with the
+        // art centred in it, repeated, and bare rows above it.
+        fillMode: Image.TileHorizontally
     }
 
     ListView {
         id: tabContentList
+        objectName: "tabContentList"
         anchors.top: tabRowList.bottom
         anchors.bottom: parent.bottom
         anchors.bottomMargin: fullLauncher.bottomMargin
@@ -484,12 +489,90 @@ Item {
         // sm-t520.
         cacheBuffer: Math.max(Settings.displayWidth, Settings.displayHeight) * tabRowList.model.count
 
-        snapMode: ListView.SnapOneItem
+        /*
+         * Paging moves as webOS's did (dimensionslauncher.cpp, §3.7 of the
+         * Lunacy shell reference), not with Qt's flick physics and snapping:
+         * the finger drags the pages, and on release
+         * - a flick goes one page on from the page the drag started on, in
+         *   OutCubic, for as long as that distance takes at the flick's
+         *   speed, 200 to 1200 ms;
+         * - anything slower settles on the nearest page in 250 ms InQuad,
+         *   which is also how a tap on a tab gets to its page.
+         * So the view neither snaps nor keeps its range itself; goToPage()
+         * does both.
+         */
+        snapMode: ListView.NoSnap
+        flickableDirection: Flickable.HorizontalFlick
 
         interactive: !draggedLauncherIcon.draggingActive && !fullLauncher.scrollingStopped
+
+        function pageX(i) { return originX + i * width; }
+        //! True while goToPage() itself changes currentIndex
+        property bool __pageMoveOwnIndex: false
+        function goToPage(i, duration, easingType) {
+            i = Math.max(0, Math.min(count - 1, i));
+            pageMove.stop();
+            __pageMoveOwnIndex = true;
+            currentIndex = i;
+            __pageMoveOwnIndex = false;
+            var to = pageX(i);
+            if (AppTweaks.disableAnimations || duration <= 0 || Math.abs(contentX - to) < 0.5) {
+                contentX = to;
+                return;
+            }
+            pageMove.to = to;
+            pageMove.duration = duration;
+            pageMove.easing.type = easingType;
+            pageMove.start();
+        }
+        NumberAnimation {
+            id: pageMove
+            target: tabContentList
+            property: "contentX"
+        }
+        //! Set when the release was a flick, which settles on its own terms
+        property bool __flicked: false
+        onFlickStarted: {
+            if (fullLauncher.scrollingStopped)
+                return;
+            var v = horizontalVelocity;
+            cancelFlick();
+            __flicked = true;
+            // Qt calls far slower releases flicks than webOS's recogniser,
+            // which wanted about 1500 TouchPad pixels a second
+            // (FlickGestureRecognizer.cpp: 500 in units of a third of that):
+            // anything slower settles on the nearest page.
+            if (Math.abs(v) < fullLauncher.tpx(1500)) {
+                goToPage(Math.round((contentX - originX) / width), 250, Easing.InQuad);
+                return;
+            }
+            var from = indexAtDrag >= 0 ? indexAtDrag : currentIndex;
+            var target = from + (v > 0 ? 1 : -1);
+            target = Math.max(0, Math.min(count - 1, target));
+            var distance = Math.abs(pageX(target) - contentX);
+            var duration = Math.max(200, Math.min(1200, distance / (Math.abs(v) / 1000)));
+            goToPage(target, duration, Easing.OutCubic);
+        }
+        onDraggingChanged: {
+            if (dragging) {
+                pageMove.stop();
+                __flicked = false;
+                if (indexAtDrag < 0)
+                    indexAtDrag = currentIndex;
+            } else if (!fullLauncher.scrollingStopped) {
+                // flickStarted, if this was a flick, comes after this
+                Qt.callLater(function() {
+                    if (!tabContentList.__flicked && !tabContentList.dragging)
+                        tabContentList.goToPage(Math.round((tabContentList.contentX - tabContentList.originX) / tabContentList.width),
+                                                250, Easing.InQuad);
+                });
+            }
+        }
+        // Keep a page in view whole when the pages change width or number
+        onWidthChanged: if (!pageMove.running) contentX = pageX(currentIndex)
+        onCountChanged: if (!pageMove.running && count > 0) contentX = pageX(Math.min(currentIndex, count - 1))
         //! The page when a finger started dragging, until it has come to rest
         property int indexAtDrag: -1
-        onDraggingChanged: if (dragging && indexAtDrag < 0) indexAtDrag = currentIndex
         onMovementEnded: if (!fullLauncher.scrollingStopped) indexAtDrag = -1
         Connections {
             target: fullLauncher
@@ -501,33 +584,17 @@ Item {
                             return;
                         // back to that page in 200 ms OutCubic: a list that
                         // is not interactive does not snap back itself
-                        var from = tabContentList.contentX;
-                        tabContentList.currentIndex = i;
-                        tabContentList.positionViewAtIndex(i, ListView.SnapPosition);
-                        var to = tabContentList.contentX;
-                        tabContentList.contentX = from;
-                        pageBackToRest.to = to;
-                        pageBackToRest.restart();
+                        tabContentList.goToPage(i, 200, Easing.OutCubic);
+                        tabContentList.indexAtDrag = -1;
                     });
             }
         }
-        NumberAnimation {
-            id: pageBackToRest
-            target: tabContentList
-            property: "contentX"
-            duration: 200
-            easing.type: Easing.OutCubic
-            onStopped: tabContentList.indexAtDrag = -1
-        }
 
-        preferredHighlightBegin: 0
-        preferredHighlightEnd: width
-        highlightRangeMode: ListView.StrictlyEnforceRange
-        highlightFollowsCurrentItem: true
-        // Instant on E Ink: a 300 ms slide is a dozen full-screen greyscale
-        // updates, each of which the panel flashes for (see AppTweaks.disableAnimations).
-        // webOS moved to a page in 250 ms (dimensionslauncher.cpp, dynamicssettings.cpp)
-        highlightMoveDuration: AppTweaks.disableAnimations ? 0 : 250
+        // Instant on E Ink (AppTweaks.disableAnimations, in goToPage()): a
+        // slide is a dozen full-screen greyscale updates, each of which the
+        // panel flashes for.
+        highlightRangeMode: ListView.NoHighlightRange
+        highlightFollowsCurrentItem: false
         // Move the tab row in step with the pages: one page of the grid is one
         // tab of the row, the current tab sitting at the row's left edge. The
         // row is left alone while the user scrolls it.
@@ -540,6 +607,10 @@ Item {
 
         onCurrentIndexChanged: {
             tabRowList.currentIndex = currentIndex;
+            // A tap on a tab, or an arrow, changes the index: go there as
+            // webOS did
+            if (!__pageMoveOwnIndex && !dragging)
+                goToPage(currentIndex, 250, Easing.InQuad);
             // All tabs share one vertical scroll position: start each tab at
             // its top instead of wherever the previous tab was scrolled to.
             flkMouseArea.contentY = 0;
@@ -933,16 +1004,20 @@ Item {
         height: fullLauncher.tpx(10)
         visible: fullLauncher.webOSTabletLayout
         source: Qt.resolvedUrl("../images/launcher/launcher-scrollfade-top.png")
-        fillMode: Image.Tile
-        sourceSize: Qt.size(fullLauncher.tpx(10), fullLauncher.tpx(10))
+        // Stretched to the strip's height, tiled along it: a sourceSize
+        // never enlarges a PNG, so Tile left a phone's strip with the
+        // art centred in it, repeated, and bare rows above it.
+        fillMode: Image.TileHorizontally
     }
     Image {
         anchors { left: parent.left; right: parent.right; bottom: tabContentList.bottom }
         height: fullLauncher.tpx(20)
         visible: fullLauncher.webOSTabletLayout
         source: Qt.resolvedUrl("../images/launcher/launcher-scrollfade-bottom.png")
-        fillMode: Image.Tile
-        sourceSize: Qt.size(fullLauncher.tpx(20), fullLauncher.tpx(20))
+        // Stretched to the strip's height, tiled along it: a sourceSize
+        // never enlarges a PNG, so Tile left a phone's strip with the
+        // art centred in it, repeated, and bare rows above it.
+        fillMode: Image.TileHorizontally
     }
 
     // ls2 management
