@@ -281,9 +281,27 @@ Item {
         // A tablet's tabs are as wide as webOS made them: an equal share of the
         // row, but never more than 150 px, so four of them leave the right of
         // the row empty (LunaCE pagetabbar.cpp).
+        //
+        // A phone's are the TouchPad's 150 px, scrolled rather than shrunk
+        // (Lunacy), except that a row with more tabs than fit always shows
+        // part of the next one, so it reads as one that scrolls: where 150 px
+        // would leave the last tab in view less than 30 % or more than 70 %
+        // there, the tabs widen until half of it shows. A 450 px wide phone
+        // showed exactly three tabs, nothing to say there were more.
         readonly property real scrollingTabWidth: fullLauncher.webOSTabletLayout
                                                   ? Math.min(width / Math.max(1, count), fullLauncher.tpx(150))
-                                                  : fullLauncher.tpx(150)
+                                                  : __peekingTabWidth(fullLauncher.tpx(150))
+        function __peekingTabWidth(tab) {
+            if (width <= 0 || tab <= 0 || count * tab <= width)
+                return tab;
+            var inView = width / tab, part = inView - Math.floor(inView);
+            if (part >= 0.3 && part <= 0.7)
+                return tab;
+            return width / (Math.max(1, Math.floor(inView - 0.3)) + 0.5);
+        }
+        //! How much of the tab beside the current one is kept in view when
+        //! the row scrolls to it, so there is still a tab to see beyond it
+        readonly property real __tabPeek: scrollingTabs && !fullLauncher.webOSTabletLayout ? 0.5 * scrollingTabWidth : 0
         readonly property bool scrollingTabs: fixedWidthTabs && count * scrollingTabWidth > width
 
         // Scrolling tabs: the current tab is brought fully into view, no
@@ -304,6 +322,10 @@ Item {
             if (!scrollingTabs || dragging || flicking || i < 0)
                 return;
             var left = originX + i * scrollingTabWidth, right = left + scrollingTabWidth;
+            if (i > 0)
+                left -= __tabPeek;
+            if (i < count - 1)
+                right += __tabPeek;
             var to = contentX;
             if (left < contentX)
                 to = left;
@@ -592,10 +614,12 @@ Item {
             cancelFlick();
             __flicked = true;
             // Qt calls far slower releases flicks than webOS's recogniser,
-            // which wanted about 1500 TouchPad pixels a second
-            // (FlickGestureRecognizer.cpp: 500 in units of a third of that):
-            // anything slower settles on the nearest page.
-            if (Math.abs(v) < fullLauncher.tpx(1500)) {
+            // which wanted 500 TouchPad pixels a second over the last three
+            // touch samples (FlickGestureRecognizer.cpp; only the velocity it
+            // reports is a third of px/s, not that threshold): anything
+            // slower settles on the nearest page. It was 1500, and a swipe of
+            // ordinary speed short of half a page bounced back.
+            if (Math.abs(v) < fullLauncher.tpx(500)) {
                 goToPage(Math.round((contentX - originX) / width), 250, Easing.InQuad);
                 return;
             }

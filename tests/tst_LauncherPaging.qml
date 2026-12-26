@@ -108,6 +108,22 @@ Item {
             compare(pages.contentX, pages.pageX(1));
         }
 
+        // A swipe at an ordinary speed, short of half a page, is a flick on
+        // webOS (over 500 TouchPad px a second); it used to need three times
+        // that and bounced back
+        function test_moderate_swipe_goes_one_page() {
+            var y = pages.height / 2;
+            mousePress(pages, pages.width * 0.6, y);
+            for (var i = 1; i <= 5; ++i) {
+                mouseMove(pages, pages.width * (0.6 - 0.05 * i), y, 30);
+                wait(30);
+            }
+            mouseRelease(pages, pages.width * 0.35, y, Qt.LeftButton, Qt.NoModifier, 30);
+            settle();
+            compare(pages.currentIndex, 1);
+            compare(pages.contentX, pages.pageX(1));
+        }
+
         function test_short_flick_still_goes_one_page() {
             var y = pages.height / 2;
             mousePress(pages, pages.width * 0.6, y);
