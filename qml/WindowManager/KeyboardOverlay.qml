@@ -24,6 +24,9 @@ import WebOSCoreCompositor 1.0
 Item {
     id: keyboardOverlayItem
     property var compositorInstance
+    //! The shell's KeyboardService: whether there is a physical keyboard, and
+    //! whether the keys are on screen in spite of it.
+    property var keyboardStatus: null
 
     //! The keyboard's own window, the screen-sized one its keys are drawn into.
     //! Null until the input method has put one up; cleared again if it goes.
@@ -65,6 +68,90 @@ Item {
             return none;
 
         return Qt.rect(window.x + panel.x, window.y + panel.y, panel.width, panel.height);
+    }
+
+    /*!
+     * \brief Close the keyboard, if there is one to close.
+     *
+     * Returns whether there was, so that back can stop there: see
+     * CardsArea.backHandler. Only the text field's input ends; the application
+     * keeps its focus, and a tap on the field brings the keyboard back. Coming
+     * back to the application does not: see dismissedOn.
+     *
+     * The suggestion bar on its own, under a physical keyboard, stays and does
+     * not count. It is up for as long as a field has the focus, so every back
+     * out of a field would take two swipes.
+     */
+    function dismissKeyboard() {
+        var popup = overlayBackgroundArea.associatedPopupWindow;
+        if (keyboardOverlayItem.visible && surfaceShowing(popup)) {
+            compositorInstance.closeWindow(popup);
+            overlayBackgroundArea.associatedPopupWindow = null;
+            return true;
+        }
+
+        // The bar is 5.5 gu (webos-keyboard's wordribbonHeight), and no set of
+        // keys is anywhere near as low as this.
+        if (keyboardOverlayItem.keyboardRect.height <= Units.gu(8))
+            return false;
+
+        // Keys brought up beside a physical keyboard, its Sym page among them,
+        // are put away as they were asked for. The field keeps its input: the
+        // physical keys are typed through the input method too, and without it
+        // lose their Alt and Sym characters, capitals and suggestions.
+        if (keyboardStatus && keyboardStatus.hardwareKeyboardPresent
+                && keyboardStatus.onScreenKeyboardForced) {
+            keyboardStatus.setOnScreenKeyboardForced(false);
+            return true;
+        }
+
+        dismissedOn = compositorInstance.inputMethod.targetSurfaceItem;
+        compositorInstance.inputMethod.deactivate();
+        return true;
+    }
+
+    /*!
+     * \brief The window whose keyboard was closed with dismissKeyboard().
+     *
+     * Its field still has the application's focus, so the application asks for
+     * the keyboard again each time its window gets the focus back: opening its
+     * card, or unlocking, put up a keyboard that had just been closed. A request
+     * that comes with the focus is turned down for as long as this is set. One
+     * at any other time is a field that was tapped, and ends it.
+     */
+    property Item dismissedOn: null
+
+    Connections {
+        target: keyboardOverlayItem.dismissedOn
+        function onActiveFocusChanged() {
+            if (keyboardOverlayItem.dismissedOn.activeFocus)
+                focusReturned.restart();
+            else
+                focusReturned.stop();
+        }
+    }
+
+    // The request follows the focus by some 10 ms on a Xperia X. Longer than
+    // that for a busy device, and shorter than it takes to tap a field in a card
+    // that is still opening.
+    Timer {
+        id: focusReturned
+        interval: 400
+    }
+
+    Connections {
+        target: keyboardOverlayItem.compositorInstance ? keyboardOverlayItem.compositorInstance.inputMethod : null
+        ignoreUnknownSignals: true
+        function onActiveChanged() {
+            var inputMethod = keyboardOverlayItem.compositorInstance.inputMethod;
+            if (!inputMethod.active || !keyboardOverlayItem.dismissedOn)
+                return;
+            if (focusReturned.running && inputMethod.targetSurfaceItem === keyboardOverlayItem.dismissedOn)
+                // Not from in here: the activation is still being carried out.
+                Qt.callLater(inputMethod.deactivate);
+            else
+                keyboardOverlayItem.dismissedOn = null;
+        }
     }
 
     //! Whether a keyboard window has anything on screen: a WebOSSurfaceItem whose
