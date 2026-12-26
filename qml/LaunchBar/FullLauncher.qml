@@ -1059,6 +1059,10 @@ Item {
 
                 delegate: DraggableAppIcon {
                     id: gridIcon
+                    objectName: model.id ? "" : "launcherDragPlaceholder"
+                    // The drag's placeholder keeps the dragged icon's place empty, as
+                    // webOS did, rather than drawing an app with no icon there
+                    visible: !!model.id
                     selected: fullLauncher.keyboardSelectionActive && GridView.isCurrentItem
                     modelMembers: model.members ? model.members : ""
                     groupTitleBelowArt: fullLauncher.webOSPhoneLayout

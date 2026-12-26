@@ -169,6 +169,21 @@ Item {
                    "calendar did not move past photos");
         }
 
+        function test_the_dragged_icons_place_stays_empty() {
+            launcher.isEditionActive = true;
+            wait(50);
+            var from = centre(icon("com.palm.app.calendar"));
+            mousePress(launcher, from.x, from.y);
+            for (var i = 1; i <= 6; ++i) { mouseMove(launcher, from.x + i * 4, from.y + i * 2); wait(16); }
+            wait(150);
+            var placeholder = find(launcher, "launcherDragPlaceholder");
+            verify(!!placeholder, "no placeholder in the grid");
+            verify(!placeholder.visible, "the placeholder is drawn");
+            mouseRelease(launcher, from.x + 24, from.y + 12);
+            wait(300);
+            endEdit();
+        }
+
         function test_making_a_group_does_not_rebuild_the_page() {
             var notes = icon("com.palm.app.notes");
             dragOnto("com.palm.app.calendar", "com.palm.app.email", 450);
