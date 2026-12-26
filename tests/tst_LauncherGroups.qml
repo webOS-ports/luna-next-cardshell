@@ -169,6 +169,17 @@ Item {
                    "calendar did not move past photos");
         }
 
+        function test_making_a_group_does_not_rebuild_the_page() {
+            var notes = icon("com.palm.app.notes");
+            dragOnto("com.palm.app.calendar", "com.palm.app.email", 450);
+            tryVerify(function() { return groupIds().length === 1; }, 2000);
+            verify(!!icon(groupIds()[0]));
+            // the same delegate: the tab was not cleared and filled again on the
+            // drop (leaving edit mode still rebuilds it, as it always has)
+            verify(icon("com.palm.app.notes") === notes, "the page was rebuilt");
+            endEdit();
+        }
+
         function test_a_quick_pass_does_not_make_a_group() {
             dragOnto("com.palm.app.calendar", "com.palm.app.email", 0);
             endEdit();
