@@ -165,7 +165,9 @@ WindowManager {
 
     //! Back, from a swipe left on the gesture area or the Escape key. With the
     //! system menu open it closes that and nothing else, as on LunaSysMgr
-    //! (Key_CoreNavi_Back in SystemUiController::handleKeyEvent).
+    //! (Key_CoreNavi_Back in SystemUiController::handleKeyEvent). With the
+    //! on-screen keyboard up it closes that and nothing else; the next one is an
+    //! ordinary back.
     function backHandler(modifiers) {
         if (circleSearchOverlay.phase !== "idle") {
             circleSearchOverlay.back();
@@ -175,6 +177,8 @@ WindowManager {
             statusBarInstance.hideSystemMenu();
             return;
         }
+        if (overlaysManagerInstance.dismissKeyboard())
+            return;
         windowManager.backAction(modifiers);
     }
 
