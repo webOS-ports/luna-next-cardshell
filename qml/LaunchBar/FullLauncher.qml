@@ -16,7 +16,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>
  */
 
-import QtQuick 2.0
+import QtQuick 2.15
 import QtQuick.Controls.LuneOS 2.0
 //import QtQuick.Controls.Styles 1.1
 import QtQml 2.15
@@ -116,9 +116,15 @@ Item {
 
     signal startLaunchApplication(string appId, var appParams)
 
-    onAndroidTabEnabledChanged: __syncAndroidTab();
+    onAndroidTabEnabledChanged: __syncTabs();
+    Connections {
+        target: fullLauncher.launcherTabConfig
+        function onUserTabsChanged() { fullLauncher.__syncTabs(); }
+        function onLabelsChanged() { fullLauncher.__syncTabs(); }
+    }
 
     onIsEditionActiveChanged: {
+        addTabShown = false;
         if( !fullLauncher.isEditionActive ) saveLauncherLayout();
     }
 
@@ -145,19 +151,83 @@ Item {
         fullLauncher.launcherTabConfig.setLayouts(layouts);
     }
 
-    function __syncAndroidTab() {
-        var androidTabIndex = -1;
-        for( var i = 0; i < launcherTabsModel.count; ++i ) {
-            if( launcherTabsModel.get(i).text === LauncherTabs.ANDROID_TAB ) {
-                androidTabIndex = i;
-                break;
+    /*
+     * The tab row holds the built-in tabs, the Android tab right after Apps
+     * when it is enabled, then the tabs the user added; each row's text is
+     * the tab's id and its label the name the user gave it, if any. Rows
+     * are moved, inserted and removed rather than rebuilt, so the pages of
+     * the tabs that stay are kept.
+     */
+    function __syncTabs() {
+        var config = fullLauncher.launcherTabConfig;
+        var wanted = LauncherTabs.DEFAULT_TABS.slice();
+        if( fullLauncher.androidTabEnabled )
+            wanted.splice(1, 0, LauncherTabs.ANDROID_TAB);
+        for( var u = 0; u < config.userTabs.length; ++u )
+            wanted.push(config.userTabs[u].tabId);
+
+        for( var i = 0; i < wanted.length; ++i ) {
+            var at = -1;
+            for( var j = i; j < launcherTabsModel.count; ++j ) {
+                if( launcherTabsModel.get(j).text === wanted[i] ) { at = j; break; }
+            }
+            if( at < 0 )
+                launcherTabsModel.insert(i, {text: wanted[i], label: config.labelOf(wanted[i])});
+            else {
+                if( at !== i )
+                    launcherTabsModel.move(at, i, 1);
+                launcherTabsModel.setProperty(i, "label", config.labelOf(wanted[i]));
             }
         }
+        if( launcherTabsModel.count > wanted.length )
+            launcherTabsModel.remove(wanted.length, launcherTabsModel.count - wanted.length);
+    }
 
-        if( fullLauncher.androidTabEnabled && androidTabIndex < 0 )
-            launcherTabsModel.insert(1, {text: LauncherTabs.ANDROID_TAB}); // right after Apps
-        else if( !fullLauncher.androidTabEnabled && androidTabIndex >= 0 )
-            launcherTabsModel.remove(androidTabIndex);
+    // ---- webOS CE's tab editing (LunaCE pagetabbar.cpp, dimensionslauncher.cpp) ----
+
+    //! The "+" that adds a tab shows, after a hold on the empty part of the tab row
+    property bool addTabShown: false
+
+    function renameTabAt(index) {
+        var row = launcherTabsModel.get(index);
+        if( !row ) return;
+        var config = fullLauncher.launcherTabConfig;
+        tabNameDialog.tabId = row.text;
+        tabNameDialog.show("Rename Tab", row.label || row.text, config.isUserTab(row.text), true);
+    }
+
+    function newTab() {
+        addTabShown = false;
+        if( !fullLauncher.launcherTabConfig.canAddTab ) return;
+        tabNameDialog.tabId = "";
+        tabNameDialog.show("New Tab", "New Tab", false, false);
+    }
+
+    //! A tab the user added goes, its apps to the end of the first tab
+    //! (LauncherObject::deleteUserTab)
+    function deleteTab(tabId) {
+        var config = fullLauncher.launcherTabConfig;
+        if( !config.isUserTab(tabId) ) return;
+        var index = -1, appsIndex = -1;
+        for( var i = 0; i < launcherTabsModel.count; ++i ) {
+            if( launcherTabsModel.get(i).text === tabId ) index = i;
+            if( launcherTabsModel.get(i).text === LauncherTabs.APPS_TAB ) appsIndex = i;
+        }
+        if( index < 0 ) return;
+        var ids = function(tabIndex) {
+            var item = tabContentList.itemAtIndex(tabIndex), out = [];
+            if( !item ) return out;
+            var m = item.launcherGridView.model;
+            for( var j = 0; j < m.count; ++j )
+                if( !!m.get(j).id ) out.push(m.get(j).id);
+            return out;
+        };
+        config.setLayouts([{tab: LauncherTabs.APPS_TAB, appIds: ids(appsIndex).concat(ids(index))},
+                           {tab: tabId, appIds: []}]);
+        var wasCurrent = tabRowList.currentIndex === index;
+        config.removeTab(tabId);
+        if( wasCurrent || tabRowList.currentIndex >= launcherTabsModel.count )
+            tabRowList.currentIndex = Math.max(0, index - 1);
     }
 
     state: "hidden"
@@ -178,7 +248,10 @@ Item {
      */
     property bool keyboardSelectionActive: false
 
-    onStateChanged: if( state !== "visible" ) Selection.reset();
+    onStateChanged: {
+        addTabShown = false;
+        if( state !== "visible" ) Selection.reset();
+    }
 
     Keys.onPressed: (event) => {
         switch( event.key ) {
@@ -397,6 +470,7 @@ Item {
 
         delegate: Button {
             id: tabRowDelegate
+            objectName: "launcherTab_" + model.text
             width: tabRowList.fixedWidthTabs ? tabRowList.scrollingTabWidth :
                    AppTweaks.tabIndicatorNumberTweakValue === "all" ? tabRowList.width / tabRowDelegate.ListView.view.count :
                                                                       tabRowList.width / AppTweaks.tabIndicatorNumberTweakValue
@@ -442,10 +516,29 @@ Item {
             }
 
             onClicked: {
+                if( tabRowDelegate.held ) return;
+                fullLauncher.addTabShown = false;
                 tabRowDelegate.ListView.view.currentIndex = index;
             }
-            text: AppTweaks.tabTitleCaseTweakValue === "upperCase" ? model.text.toString().toUpperCase() :
-                  AppTweaks.tabTitleCaseTweakValue === "lowerCase" ? model.text.toString().toLowerCase() : model.text
+            readonly property string title: model.label ? model.label : model.text
+            text: AppTweaks.tabTitleCaseTweakValue === "upperCase" ? title.toUpperCase() :
+                  AppTweaks.tabTitleCaseTweakValue === "lowerCase" ? title.toLowerCase() : title
+
+            // Held: rename it (LunaCE PageTab's long press, 700 ms here as in
+            // Lunacy); the release that ends the hold is not a tap
+            property bool held: false
+            onPressed: { held = false; if( !fullLauncher.isEditionActive && !draggedLauncherIcon.draggingActive ) tabHold.restart(); }
+            onReleased: tabHold.stop()
+            onCanceled: tabHold.stop()
+            Timer {
+                id: tabHold
+                interval: 700
+                onTriggered: {
+                    if( !tabRowDelegate.pressed || tabRowList.moving ) return;
+                    tabRowDelegate.held = true;
+                    fullLauncher.renameTabAt(index);
+                }
+            }
 
             // A divider just inside the left edge of every tab but the first;
             // the selected tab hides its own (LunaCE pagetab.cpp).
@@ -461,6 +554,68 @@ Item {
             }
         }
 
+        /*
+         * The empty part of the row after the last tab. Held for 650 ms
+         * (given up if the finger moves 16 px) it shows a "+" 12 px past the
+         * last tab, and a tap on that asks for a new tab's name (LunaCE
+         * PageTabBar). A phone's row, which scrolls, gets the room for it.
+         */
+        footer: Item {
+            id: addTabArea
+            objectName: "addTabArea"
+            readonly property real room: fullLauncher.tpx(12 + 28 + 8)
+            width: !tabRowList.fixedWidthTabs || !fullLauncher.launcherTabConfig.canAddTab ? 0
+                 : Math.max(room, tabRowList.width - tabRowList.count * tabRowList.scrollingTabWidth)
+            height: tabRowList.height
+
+            MouseArea {
+                anchors.fill: parent
+                enabled: parent.width > 0 && !fullLauncher.isEditionActive && !draggedLauncherIcon.draggingActive
+                property point down
+                //! The press that made the "+" appear: its release is no tap on it
+                property bool revealedByThisPress: false
+                onPressed: function(mouse) {
+                    down = Qt.point(mouse.x, mouse.y);
+                    revealedByThisPress = false;
+                    if( !addButton.contains(mapToItem(addButton, mouse.x, mouse.y)) || !fullLauncher.addTabShown )
+                        addHold.restart();
+                }
+                onPositionChanged: function(mouse) {
+                    if( Math.abs(mouse.x - down.x) + Math.abs(mouse.y - down.y) > fullLauncher.tpx(16) )
+                        addHold.stop();
+                }
+                onReleased: addHold.stop()
+                onCanceled: addHold.stop()
+                onClicked: function(mouse) {
+                    if( fullLauncher.addTabShown && !revealedByThisPress && addButton.contains(mapToItem(addButton, mouse.x, mouse.y)) )
+                        fullLauncher.newTab();
+                }
+                Timer {
+                    id: addHold
+                    interval: 650
+                    onTriggered: {
+                        parent.revealedByThisPress = true;
+                        fullLauncher.addTabShown = true;
+                        tabRowList.positionViewAtEnd();
+                    }
+                }
+            }
+
+            Image {
+                id: addButton
+                objectName: "addTabButton"
+                visible: fullLauncher.addTabShown && parent.width > 0
+                x: fullLauncher.tpx(12)
+                width: fullLauncher.tpx(28)
+                height: width
+                anchors.verticalCenter: parent.verticalCenter
+                // tab-add-icon.png's normal state is its upper half
+                source: Qt.resolvedUrl("../images/launcher/tab-add-icon.png")
+                sourceClipRect: Qt.rect(0, 0, 32, 32)
+                smooth: true
+            }
+        }
+
         model: ListModel {
             id: launcherTabsModel
 
@@ -470,11 +625,11 @@ Item {
             // views below bind to its content already.
             readonly property bool filled: {
                 for( var i = 0; i < LauncherTabs.DEFAULT_TABS.length; ++i )
-                    append({text: LauncherTabs.DEFAULT_TABS[i]});
+                    append({text: LauncherTabs.DEFAULT_TABS[i], label: ""});
                 return true;
             }
 
-            Component.onCompleted: fullLauncher.__syncAndroidTab();
+            Component.onCompleted: fullLauncher.__syncTabs();
         }
     }
     Button {
@@ -933,15 +1088,18 @@ Item {
             // Touching the list again stops it where it is.
             onMovementStarted: flingToEnd.stop()
 
-            contentHeight: tabContentList.currentItem.launcherGridView.contentHeight
-            contentWidth: tabContentList.currentItem.launcherGridView.contentWidth
+            // the current page can be missing for a moment, while a tab
+            // that was just added makes its own
+            readonly property GridView currentGrid: tabContentList.currentItem ? tabContentList.currentItem.launcherGridView : null
+            contentHeight: currentGrid ? currentGrid.contentHeight : 0
+            contentWidth: currentGrid ? currentGrid.contentWidth : 0
 
             // bind the Y with the Y of the grid
             Binding {
-                target: tabContentList.currentItem.launcherGridView
+                target: flkMouseArea.currentGrid
                 property: "contentY"
                 value: flkMouseArea.contentY
-                when: !!tabContentList.currentItem.launcherGridView
+                when: !!flkMouseArea.currentGrid
                 restoreMode: Binding.RestoreBinding
             }
 
@@ -953,7 +1111,7 @@ Item {
                 drag.target: held ? draggedLauncherIcon : undefined
                 drag.axis: (!held) ? Drag.XAxis : Drag.XAndYAxis
 
-                property GridView currentGridView: tabContentList.currentItem.launcherGridView
+                property GridView currentGridView: flkMouseArea.currentGrid
 
                 property bool held: false
                 Timer {
@@ -1120,5 +1278,24 @@ Item {
     }
     function handleRemoveAppError(message) {
         console.warn("Could not remove application: " + message);
+    }
+
+    TabNameDialog {
+        id: tabNameDialog
+        objectName: "tabNameDialog"
+        anchors.fill: parent
+        tpx: fullLauncher.tpx(1)
+        //! The tab being renamed, "" for a new one
+        property string tabId: ""
+        onAccepted: function(name) {
+            var config = fullLauncher.launcherTabConfig;
+            if( tabId === "" ) {
+                if( config.addTab(name) !== "" )
+                    tabRowList.currentIndex = launcherTabsModel.count - 1;
+            }
+            else
+                config.renameTab(tabId, name);
+        }
+        onDeleteRequested: fullLauncher.deleteTab(tabId)
     }
 }

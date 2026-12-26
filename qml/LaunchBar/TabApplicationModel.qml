@@ -23,6 +23,9 @@ ListModel {
 
     onAndroidTabEnabledChanged: refreshConfig();
 
+    property bool __alive: true
+    Component.onDestruction: __alive = false
+
     Component.onCompleted: {
         // Read the default tab configuation file
         var xhr = new XMLHttpRequest;
@@ -32,8 +35,13 @@ ListModel {
         else {
             xhr.open("GET", Qt.resolvedUrl("../Tests/default-launcher-page-layout.json"));
         }
+        // the tab, and this model with it, can be gone by the time the file
+        // has been read (a tab the user deletes): then there is nothing to fill
+        var self = tabAppsModel;
         xhr.onreadystatechange = function() {
             if( xhr.readyState === XMLHttpRequest.DONE ) {
+                if( !self || !self.__alive )
+                    return;
                 var fullDefaultConfig = JSON.parse(xhr.responseText);
                 _defaultTabConfig = [];
 
