@@ -180,7 +180,7 @@ Item {
         owner: appTweaks.owner
         serviceName: appTweaks.serviceName
         key: "tabTitleCase"
-        defaultValue: "capitalizedCase"
+        defaultValue: "upperCase" // as webOS showed them
     }
     Tweak {
         id: tabIndicatorNumberTweak

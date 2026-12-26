@@ -94,8 +94,13 @@ Item {
         mipmap: true
         source: imageSource
         anchors.left: indicatorRoot.left
-        anchors.bottom: indicatorRoot.bottom
-        height: indicatorRoot.height
+        anchors.bottom: textVisible || !Settings.tabletUi ? indicatorRoot.bottom : undefined
+        anchors.verticalCenter: textVisible || !Settings.tabletUi ? undefined : indicatorRoot.verticalCenter
+        // A tablet draws an icon at webOS's own size, centred in the bar
+        // (LunaCE StatusBarIcon): the artwork is 4x the TouchPad's, and a
+        // grid unit is 10 TouchPad pixels.
+        height: textVisible || !Settings.tabletUi ? indicatorRoot.height
+                                                  : Math.round(implicitHeight / 4 * Units.gu(1) / 10)
         transform: [
             Rotation { angle: textVisible?270:0; origin.x: indicatorImage.width/2; origin.y: indicatorImage.height/2 },
             Scale { xScale: 1; yScale: textVisible?0.5:1; origin.x: indicatorImage.width/2; origin.y: indicatorImage.height }
