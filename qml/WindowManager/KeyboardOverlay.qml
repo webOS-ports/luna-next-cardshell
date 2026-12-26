@@ -24,6 +24,9 @@ import WebOSCoreCompositor 1.0
 Item {
     id: keyboardOverlayItem
     property var compositorInstance
+    //! The shell's KeyboardService: whether there is a physical keyboard, and
+    //! whether the keys are on screen in spite of it.
+    property var keyboardStatus: null
 
     //! The keyboard's own window, the screen-sized one its keys are drawn into.
     //! Null until the input method has put one up; cleared again if it goes.
@@ -91,6 +94,16 @@ Item {
         // keys is anywhere near as low as this.
         if (keyboardOverlayItem.keyboardRect.height <= Units.gu(8))
             return false;
+
+        // Keys brought up beside a physical keyboard, its Sym page among them,
+        // are put away as they were asked for. The field keeps its input: the
+        // physical keys are typed through the input method too, and without it
+        // lose their Alt and Sym characters, capitals and suggestions.
+        if (keyboardStatus && keyboardStatus.hardwareKeyboardPresent
+                && keyboardStatus.onScreenKeyboardForced) {
+            keyboardStatus.setOnScreenKeyboardForced(false);
+            return true;
+        }
 
         dismissedOn = compositorInstance.inputMethod.targetSurfaceItem;
         compositorInstance.inputMethod.deactivate();

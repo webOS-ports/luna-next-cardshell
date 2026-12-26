@@ -38,7 +38,20 @@ Item {
         function closeWindow(window) { closed = closed.concat([window]); }
     }
 
+    // KeyboardService, on a device with no physical keyboard until a test says so
+    QtObject {
+        id: keyboardStatusStandIn
+        property bool hardwareKeyboardPresent: false
+        property bool onScreenKeyboardForced: false
+        // The keys go and the suggestion bar stays
+        function setOnScreenKeyboardForced(forced) {
+            onScreenKeyboardForced = forced;
+            testCase.showPanel(Units.gu(forced ? 24 : 5.5));
+        }
+    }
+
     property Item overlaysManagerInstance: KeyboardOverlay {
+        keyboardStatus: keyboardStatusStandIn
         parent: root
         width: root.width
         height: root.height - gestureArea.height
@@ -100,6 +113,8 @@ Item {
             inputMethodStandIn.active = false;
             inputMethodStandIn.targetSurfaceItem = null;
             inputMethodStandIn.deactivated = 0;
+            keyboardStatusStandIn.hardwareKeyboardPresent = false;
+            keyboardStatusStandIn.onScreenKeyboardForced = false;
             overlaysManagerInstance.dismissedOn = null;
             compositorStandIn.closed = [];
         }
@@ -148,6 +163,40 @@ Item {
             swipeBack();
             compare(inputMethodStandIn.deactivated, 0);
             compare(cardBacks, 1);
+        }
+
+        // The Sym page of a physical keyboard, or its on-screen keyboard turned
+        // on: the keys go, and the field can still be typed in.
+        function test_physical_keyboard_keeps_its_input() {
+            keyboardStatusStandIn.hardwareKeyboardPresent = true;
+            appWindow.forceActiveFocus();
+            requestKeyboard(appWindow);
+            keyboardStatusStandIn.onScreenKeyboardForced = true;
+            swipeBack();
+            compare(keyboardStatusStandIn.onScreenKeyboardForced, false);
+            compare(inputMethodStandIn.deactivated, 0);
+            verify(inputMethodStandIn.active, "the field lost its input");
+            compare(cardBacks, 0, "back reached the card too");
+
+            // Nor does it lose it by the card being left and opened again
+            otherWindow.forceActiveFocus();
+            inputMethodStandIn.active = false;
+            appWindow.forceActiveFocus();
+            inputMethodStandIn.active = true;
+            wait(50);
+            verify(inputMethodStandIn.active, "the field did not get its input back");
+
+            swipeBack();
+            compare(cardBacks, 1, "the next back did not reach the card");
+        }
+
+        // A slider that is closed: the on-screen keyboard is the only one
+        function test_physical_keyboard_not_in_use() {
+            keyboardStatusStandIn.hardwareKeyboardPresent = true;
+            showPanel(Units.gu(24));
+            swipeBack();
+            compare(inputMethodStandIn.deactivated, 1);
+            compare(cardBacks, 0);
         }
 
         function test_popup_first_then_the_keyboard() {

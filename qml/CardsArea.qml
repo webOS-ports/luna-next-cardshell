@@ -623,6 +623,7 @@ WindowManager {
 
     KeyboardOverlay {
         id: overlaysManagerInstance
+        keyboardStatus: hardwareKeyboardStatus
 
         anchors.top: statusBarInstance.bottom
         /*
