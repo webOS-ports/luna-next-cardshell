@@ -165,6 +165,9 @@ Item {
             verticalAlignment: Text.AlignVCenter
             font.pixelSize: appMenu.fontSize
             font.bold: true
+            // webOS set its tablet title at 90% letter spacing (LunaCE
+            // StatusBarTitle); QML only takes an absolute amount
+            font.letterSpacing: Settings.tabletUi ? -0.05 * appMenu.fontSize : 0
             text: defaultAppMenuTitle
         }
 
