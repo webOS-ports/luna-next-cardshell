@@ -67,6 +67,34 @@ Item {
         return Qt.rect(window.x + panel.x, window.y + panel.y, panel.width, panel.height);
     }
 
+    /*!
+     * \brief Close the keyboard, if there is one to close.
+     *
+     * Returns whether there was, so that back can stop there: see
+     * CardsArea.backHandler. Only the text field's input ends; the application
+     * keeps its focus, and a tap on the field brings the keyboard back.
+     *
+     * The suggestion bar on its own, under a physical keyboard, stays and does
+     * not count. It is up for as long as a field has the focus, so every back
+     * out of a field would take two swipes.
+     */
+    function dismissKeyboard() {
+        var popup = overlayBackgroundArea.associatedPopupWindow;
+        if (keyboardOverlayItem.visible && surfaceShowing(popup)) {
+            compositorInstance.closeWindow(popup);
+            overlayBackgroundArea.associatedPopupWindow = null;
+            return true;
+        }
+
+        // The bar is 5.5 gu (webos-keyboard's wordribbonHeight), and no set of
+        // keys is anywhere near as low as this.
+        if (keyboardOverlayItem.keyboardRect.height <= Units.gu(8))
+            return false;
+
+        compositorInstance.inputMethod.deactivate();
+        return true;
+    }
+
     //! Whether a keyboard window has anything on screen: a WebOSSurfaceItem whose
     //! surface is mapped. Hiding the window unmaps it.
     function surfaceShowing(window) {

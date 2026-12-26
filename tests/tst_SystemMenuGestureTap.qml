@@ -113,6 +113,10 @@ Item {
 
     // CardsArea's name for the status bar, for its backHandler
     property Item statusBarInstance: statusBar
+    // And for the on-screen keyboard: none here, see tst_KeyboardBack
+    property QtObject overlaysManagerInstance: QtObject {
+        function dismissKeyboard() { return false; }
+    }
 
     TestCase {
         id: testCase
