@@ -268,8 +268,16 @@ Item {
                 }
 
                 property real groupScale: slidingCardDelegate.isCurrentItem ? 1.0 : cardGroupListViewInstance.sideGroupScale
-                // Along with the slide of the groups, as LunaSysMgr scaled them
-                Behavior on groupScale { NumberAnimation { duration: AppTweaks.disableAnimations ? 0 : 300; easing.type: Easing.OutQuart } }
+                // Along with the slide of the groups, as LunaSysMgr scaled them.
+                // Not as the card is made: a new group is the current one a
+                // moment after it is created, and an application's card would
+                // have shrunk to a side group's size as it took the loading
+                // card's place, and grown back as it opened.
+                property bool __groupScaleAnimates: false
+                Behavior on groupScale {
+                    enabled: slidingCardDelegate.__groupScaleAnimates
+                    NumberAnimation { duration: AppTweaks.disableAnimations ? 0 : 300; easing.type: Easing.OutQuart }
+                }
 
                 interactive: isCurrentItem &&
                              !!windowUserData && !windowUserData.Drag.active &&
@@ -338,6 +346,7 @@ Item {
 
                 Component.onCompleted: {
                     console.log("Delegate " + slidingCardDelegate + " instantiated for window " + window);
+                    Qt.callLater(function() { slidingCardDelegate.__groupScaleAnimates = true; });
                 }
             }
     }

@@ -655,6 +655,8 @@ Item {
 
             Item {
                 id: cardWindowWrapper
+                // A card is let go of from here (CardWindowDelegate)
+                objectName: "draggedCardLayer"
 
                 anchors.fill: parent
 
