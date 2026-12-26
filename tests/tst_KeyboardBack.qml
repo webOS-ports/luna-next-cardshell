@@ -19,10 +19,13 @@ Item {
         id: inputMethodStandIn
         property rect panelRect: Qt.rect(0, 0, 0, 0)
         property int deactivated: 0
+        property bool active: false
+        property Item targetSurfaceItem: null
         // As the input method answers it: the panel window is unmapped, and the
         // last rectangle stays behind.
         function deactivate() {
             deactivated++;
+            active = false;
             panelWindow.surface.hasContent = false;
         }
     }
@@ -59,6 +62,10 @@ Item {
         onBackAction: testCase.cardBacks++
     }
 
+    // Two applications' windows
+    Item { id: appWindow }
+    Item { id: otherWindow }
+
     LunaGestureArea {
         id: gestureArea
         anchors.bottom: parent.bottom
@@ -90,7 +97,10 @@ Item {
         function init() {
             failOnWarning(/TypeError|ReferenceError/);
             cardBacks = 0;
+            inputMethodStandIn.active = false;
+            inputMethodStandIn.targetSurfaceItem = null;
             inputMethodStandIn.deactivated = 0;
+            overlaysManagerInstance.dismissedOn = null;
             compositorStandIn.closed = [];
         }
 
@@ -160,6 +170,78 @@ Item {
             compare(statusBarInstance.systemMenuVisible, false);
             compare(inputMethodStandIn.deactivated, 0);
             compare(cardBacks, 0);
+        }
+
+        // An application's text field asking for the keyboard
+        function requestKeyboard(window) {
+            inputMethodStandIn.targetSurfaceItem = window;
+            inputMethodStandIn.active = true;
+            showPanel(Units.gu(24));
+        }
+
+        // The keyboard closed on appWindow, which then loses the focus
+        function dismissAndLeave() {
+            appWindow.forceActiveFocus();
+            requestKeyboard(appWindow);
+            swipeBack();
+            verify(!inputMethodStandIn.active);
+            otherWindow.forceActiveFocus();
+        }
+
+        function test_stays_closed_when_the_card_is_opened_again() {
+            dismissAndLeave();
+            // Every time, not only the first
+            for (var i = 0; i < 2; i++) {
+                appWindow.forceActiveFocus();
+                requestKeyboard(appWindow);
+                tryCompare(inputMethodStandIn, "active", false);
+                compare(inputMethodStandIn.deactivated, 2 + i);
+                otherWindow.forceActiveFocus();
+            }
+        }
+
+        function test_tapping_the_field_brings_it_back() {
+            dismissAndLeave();
+            appWindow.forceActiveFocus();
+            wait(500);
+            requestKeyboard(appWindow);
+            wait(50);
+            verify(inputMethodStandIn.active, "a tapped field got no keyboard");
+            // And from then on it is as if it had never been closed
+            otherWindow.forceActiveFocus();
+            inputMethodStandIn.active = false;
+            appWindow.forceActiveFocus();
+            requestKeyboard(appWindow);
+            wait(50);
+            verify(inputMethodStandIn.active);
+        }
+
+        function test_tapping_the_field_without_leaving() {
+            appWindow.forceActiveFocus();
+            requestKeyboard(appWindow);
+            swipeBack();
+            requestKeyboard(appWindow);
+            wait(50);
+            verify(inputMethodStandIn.active, "a tapped field got no keyboard");
+        }
+
+        function test_another_application_gets_its_keyboard() {
+            dismissAndLeave();
+            requestKeyboard(otherWindow);
+            wait(50);
+            verify(inputMethodStandIn.active);
+        }
+
+        // Left with the keyboard up, it comes back with it, as before
+        function test_not_dismissed_comes_back() {
+            appWindow.forceActiveFocus();
+            requestKeyboard(appWindow);
+            otherWindow.forceActiveFocus();
+            inputMethodStandIn.active = false;
+            appWindow.forceActiveFocus();
+            requestKeyboard(appWindow);
+            wait(50);
+            verify(inputMethodStandIn.active);
         }
 
         function test_hidden_overlay_does_not_take_back() {

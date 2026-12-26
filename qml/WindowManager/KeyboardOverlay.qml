@@ -72,7 +72,8 @@ Item {
      *
      * Returns whether there was, so that back can stop there: see
      * CardsArea.backHandler. Only the text field's input ends; the application
-     * keeps its focus, and a tap on the field brings the keyboard back.
+     * keeps its focus, and a tap on the field brings the keyboard back. Coming
+     * back to the application does not: see dismissedOn.
      *
      * The suggestion bar on its own, under a physical keyboard, stays and does
      * not count. It is up for as long as a field has the focus, so every back
@@ -91,8 +92,53 @@ Item {
         if (keyboardOverlayItem.keyboardRect.height <= Units.gu(8))
             return false;
 
+        dismissedOn = compositorInstance.inputMethod.targetSurfaceItem;
         compositorInstance.inputMethod.deactivate();
         return true;
+    }
+
+    /*!
+     * \brief The window whose keyboard was closed with dismissKeyboard().
+     *
+     * Its field still has the application's focus, so the application asks for
+     * the keyboard again each time its window gets the focus back: opening its
+     * card, or unlocking, put up a keyboard that had just been closed. A request
+     * that comes with the focus is turned down for as long as this is set. One
+     * at any other time is a field that was tapped, and ends it.
+     */
+    property Item dismissedOn: null
+
+    Connections {
+        target: keyboardOverlayItem.dismissedOn
+        function onActiveFocusChanged() {
+            if (keyboardOverlayItem.dismissedOn.activeFocus)
+                focusReturned.restart();
+            else
+                focusReturned.stop();
+        }
+    }
+
+    // The request follows the focus by some 10 ms on a Xperia X. Longer than
+    // that for a busy device, and shorter than it takes to tap a field in a card
+    // that is still opening.
+    Timer {
+        id: focusReturned
+        interval: 400
+    }
+
+    Connections {
+        target: keyboardOverlayItem.compositorInstance ? keyboardOverlayItem.compositorInstance.inputMethod : null
+        ignoreUnknownSignals: true
+        function onActiveChanged() {
+            var inputMethod = keyboardOverlayItem.compositorInstance.inputMethod;
+            if (!inputMethod.active || !keyboardOverlayItem.dismissedOn)
+                return;
+            if (focusReturned.running && inputMethod.targetSurfaceItem === keyboardOverlayItem.dismissedOn)
+                // Not from in here: the activation is still being carried out.
+                Qt.callLater(inputMethod.deactivate);
+            else
+                keyboardOverlayItem.dismissedOn = null;
+        }
     }
 
     //! Whether a keyboard window has anything on screen: a WebOSSurfaceItem whose
