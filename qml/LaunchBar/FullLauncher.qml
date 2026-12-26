@@ -231,9 +231,21 @@ Item {
             var groupId = config.makeGroup(target.id, member.id);
             model.set(index, model.groupEntry(groupId, config.defaultGroupName, [first, member]));
         }
-        // Saved at once, not when edit mode ends: the tabs rebuild themselves
-        // from the saved layout, and the group must be in it by then
-        Qt.callLater(saveLauncherLayout);
+        // Saved at once, not when edit mode ends, so that whatever rebuilds the
+        // tabs from the saved layout next finds the group in it
+        Qt.callLater(saveGroupChange);
+    }
+
+    /*
+     * A group change is saved with the layout of every tab, but the tabs are
+     * not rebuilt from it: the grid shows the change already, and rebuilding
+     * every tab's icons is what made a drop onto a group hang on a phone.
+     */
+    property bool __savingGroupChange: false
+    function saveGroupChange() {
+        __savingGroupChange = true;
+        saveLauncherLayout();
+        __savingGroupChange = false;
     }
 
     //! The model the open group is in
@@ -276,7 +288,7 @@ Item {
             model.setProperty(index, "members", JSON.stringify(left));
             groupOverlay.members = left;
         }
-        Qt.callLater(saveLauncherLayout);
+        Qt.callLater(saveGroupChange);
     }
 
     function renameGroup(groupId, name) {
@@ -1038,7 +1050,7 @@ Item {
                 Connections {
                     target: fullLauncher.launcherTabConfig
                     function onPlacementsChanged() {
-                        gridTabModel.refreshConfig();
+                        if( !fullLauncher.__savingGroupChange ) gridTabModel.refreshConfig();
                     }
                     function onGroupsLoaded() {
                         gridTabModel.refreshConfig();
