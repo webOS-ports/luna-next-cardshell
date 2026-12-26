@@ -37,59 +37,47 @@ Item {
      */
     signal showJustType(int pressedKey, int modifiers)
 
-    Image {
-        id: bgLeft
-        anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
+    /*
+     * The field is webOS 3's search pill (LunaCE OverlayWindowManager), on a
+     * phone as well, as Lunacy drew it there (Docs/phone.md):
+     * its 90x50 background stretched between 40 px end caps, the search icon
+     * 15 px in from the right, and "Just type..." in Prelude 18 oblique at 80%
+     * white, 20 px in from the left and 45 px clear of the right edge.
+     */
+    readonly property bool webOSTabletLayout: Settings.tabletUi
+    function tpx(v) { return Units.gu(v / 10); }
 
-        fillMode: Image.PreserveAspectFit
-        layer.mipmap: true
-
-        source: "../images/search-field-bg-launcher-left.png"
+    // The art's caps are 40 TouchPad pixels: drawn at that scale, or they
+    // would shrink on a screen denser than the TouchPad's
+    BorderImage {
+        readonly property real unit: justTypeFieldItem.tpx(1)
+        transformOrigin: Item.TopLeft
+        scale: unit
+        width: parent.width / unit
+        height: parent.height / unit
+        smooth: true
+        border { left: 40; right: 40 }
+        source: "../images/launcher/search-field-bg-launcher.png"
     }
     Image {
-        id: bgRight
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-
-        fillMode: Image.PreserveAspectFit
-        layer.mipmap: true
-
-        source: "../images/search-field-bg-launcher-right.png"
-    }
-    Image {
-        id: bgCenter
-
-        anchors.left: bgLeft.right
-        anchors.right: bgRight.left
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-
-        layer.mipmap: true
-
-        source: "../images/search-field-bg-launcher-center.png"
-    }
-    Image {
-        anchors.right: bgCenter.right
-        anchors.verticalCenter: bgCenter.verticalCenter
-        height: bgCenter.height * 0.8
-
-        fillMode: Image.PreserveAspectFit
-        layer.mipmap: true
-
-        source: "../images/search-button-launcher.png"
+        anchors { right: parent.right; rightMargin: justTypeFieldItem.tpx(15); verticalCenter: parent.verticalCenter }
+        width: justTypeFieldItem.tpx(32); height: width
+        sourceSize: Qt.size(width, height)
+        source: "../images/launcher/search-button-launcher.png"
     }
     Text {
-        anchors.fill: bgCenter
-
+        anchors { fill: parent; leftMargin: justTypeFieldItem.tpx(20); rightMargin: justTypeFieldItem.tpx(45) }
+        anchors.topMargin: -justTypeFieldItem.tpx(1)
         verticalAlignment: Text.AlignVCenter
-        font.pixelSize: bgCenter.height * 0.4;
+        elide: Text.ElideRight
+        font.family: "Prelude"
+        font.italic: true
+        font.pixelSize: justTypeFieldItem.tpx(18)
         text: "Just type..."
         color: "white"
-        font.family: Settings.fontStatusBar
+        opacity: 0.8
     }
+
     MouseArea {
         anchors.fill: parent
         enabled: justTypeFieldItem.state === "visible"
@@ -114,7 +102,8 @@ Item {
         }
     ]
 
-    transitions: Transition { NumberAnimation { duration: 100 } }
+    // webOS faded it in 200 ms OutCubic (OverlayWindowManager)
+    transitions: Transition { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
 
     Connections {
         target: windowManagerInstance

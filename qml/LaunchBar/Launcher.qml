@@ -93,8 +93,11 @@ Item {
         windowManagerInstance: launcherItem.windowManagerInstance
 
         anchors.top: parent.top
-        anchors.topMargin: Units.gu(1);
-        width: parent.width * 0.8
+        // webOS 3's: 9 px under the status bar, 0.75 of the screen's short
+        // side wide, as tall as its 50 px art; on a phone too (Lunacy's
+        // JustType.kt)
+        anchors.topMargin: Units.gu(0.9)
+        width: Math.round(0.75 * Math.min(Settings.displayWidth, Settings.displayHeight))
         height: Units.gu(5);
         anchors.horizontalCenter: parent.horizontalCenter
 
@@ -132,7 +135,7 @@ Item {
     FullLauncher {
         id: fullLauncherInstance
 
-        iconSize: Units.gu(6);
+        iconSize: webOSTabletLayout ? tpx(64) : tpx(56);
         bottomMargin: launchBarInstance.height;
 
         anchors.left: parent.left
@@ -145,7 +148,8 @@ Item {
     LaunchBar {
         id: launchBarInstance
 
-        height: Units.gu(8);
+        // webOS's 100 px on a tablet, Lunacy's 95 on a phone (TouchPad px)
+        height: Settings.tabletUi ? Units.gu(10) : Units.gu(9.5);
         anchors.left: parent.left
         anchors.right: parent.right
         appsModel: launcherItem.appsModel
@@ -165,6 +169,23 @@ Item {
         property: "opacity"
         value: 0
         when: launcherItem.quickLaunchUp
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+
+    // Naming a tab: the shell's keyboard takes the bottom of the screen, so
+    // the bar goes, and takes no touches meanwhile
+    Binding {
+        target: launchBarInstance
+        property: "opacity"
+        value: 0
+        when: fullLauncherInstance.tabDialogShown
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+    Binding {
+        target: launchBarInstance
+        property: "enabled"
+        value: false
+        when: fullLauncherInstance.tabDialogShown
         restoreMode: Binding.RestoreBindingOrValue
     }
 

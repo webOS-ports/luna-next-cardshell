@@ -16,7 +16,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>
  */
 
-import QtQuick 2.0
+import QtQuick 2.15
 import QtQuick.Controls.LuneOS 2.0
 //import QtQuick.Controls.Styles 1.1
 import QtQml 2.15
@@ -38,17 +38,62 @@ Item {
     property real iconSize: Units.gu(12)
     property real bottomMargin: Units.gu(8)
 
+    /*
+     * On a tablet the launcher is laid out the way webOS 3 laid it out on the
+     * TouchPad (LunaCE launcher3, conf/launcher3/*.conf): 128 px cells with a
+     * 64 px icon, at most 7 to a row, rows 10 px apart, the grid 27 px in from
+     * the left and 20 px under the tabs. Those numbers are TouchPad pixels;
+     * tpx() turns them into this screen's, a grid unit being 10 of them.
+     */
+    readonly property bool webOSTabletLayout: Settings.tabletUi
+    function tpx(v) { return Units.gu(v / 10); }
+
+    /*
+     * A phone is laid out as Lunacy laid webOS 3's launcher out on one
+     * (Lunacy Docs/phone.md, Launcher.Phone), the TouchPad's parts tightened
+     * for a screen a third as wide: cells 84 wide and 112 tall around a 56 px
+     * icon, as many columns as fit between 6 px margins with the rest shared
+     * out as gaps either side of each cell, rows 9 px apart and 14 px under
+     * a 40 px tab bar whose 150 px tabs scroll sideways.
+     */
+    readonly property bool webOSPhoneLayout: !Settings.tabletUi
+    readonly property real webOSCellWidth: webOSTabletLayout ? tabletCellSize : tpx(84)
+    readonly property real webOSCellHeight: webOSTabletLayout ? tabletCellSize : tpx(112)
+    readonly property real phoneMargin: tpx(6)
+    readonly property int phoneColumns: Math.max(1, Math.floor((width - 2 * phoneMargin) / webOSCellWidth))
+    readonly property real phoneColumnGap: Math.max(0, Math.floor((width - 2 * phoneMargin - phoneColumns * webOSCellWidth) / phoneColumns))
+
+    readonly property real tabletCellSize: tpx(128)
+    readonly property real tabletGridLeftMargin: tpx(27)
+    readonly property real tabletGridTopMargin: tpx(20)
+    readonly property real tabletRowGap: tpx(10)
+    // LunaCE's reorderableiconlayout: try 7 columns, then fewer, until the
+    // spacing left between them is positive. 12 px per column of the widest
+    // row may overlap the cells' transparent margins.
+    readonly property int tabletColumns: {
+        for (var n = 7; n > 2; --n) {
+            if (tabletColumnGap(n) > 0) return n;
+        }
+        return 2;
+    }
+    function tabletColumnGap(n) {
+        var free = width - tabletCellSize * (n + 1) + tpx(12) * 7;
+        return Math.floor(free / (n - 1));
+    }
+
     function calculateAppIconHMargin(_parent, appIconWidth) {
         var nbCellsPerLine = Math.floor(_parent.width / (appIconWidth + 10));
         var remainingHSpace = _parent.width - nbCellsPerLine * appIconWidth;
         return Math.floor(remainingHSpace / nbCellsPerLine);
     }
 
-    property real appIconWidth: iconSize*1.5
+    property real appIconWidth: webOSTabletLayout ? tpx(100) : tpx(80)
     property real appIconHMargin: calculateAppIconHMargin(fullLauncher, appIconWidth)
 
-    property real cellWidth: appIconWidth + appIconHMargin
-    property real cellHeight: iconSize + Units.gu(1.4)*2 + Units.gu(3)  // we give margin for two lines of text
+    property real cellWidth: webOSTabletLayout ? tabletCellSize + Math.max(0, tabletColumnGap(tabletColumns))
+                                               : webOSCellWidth + phoneColumnGap
+    property real cellHeight: webOSTabletLayout ? tabletCellSize + tabletRowGap
+                                                : webOSCellHeight + tpx(9)
 
     property bool isEditionActive: false
     //! A quick launch is up over it (the tablets' wave, which can start on
@@ -71,9 +116,15 @@ Item {
 
     signal startLaunchApplication(string appId, var appParams)
 
-    onAndroidTabEnabledChanged: __syncAndroidTab();
+    onAndroidTabEnabledChanged: __syncTabs();
+    Connections {
+        target: fullLauncher.launcherTabConfig
+        function onUserTabsChanged() { fullLauncher.__syncTabs(); }
+        function onLabelsChanged() { fullLauncher.__syncTabs(); }
+    }
 
     onIsEditionActiveChanged: {
+        addTabShown = false;
         if( !fullLauncher.isEditionActive ) saveLauncherLayout();
     }
 
@@ -100,19 +151,233 @@ Item {
         fullLauncher.launcherTabConfig.setLayouts(layouts);
     }
 
-    function __syncAndroidTab() {
-        var androidTabIndex = -1;
-        for( var i = 0; i < launcherTabsModel.count; ++i ) {
-            if( launcherTabsModel.get(i).text === LauncherTabs.ANDROID_TAB ) {
-                androidTabIndex = i;
-                break;
+    /*
+     * App groups (webOS CE's launcher folders, LunaCE reorderablepage.cpp and
+     * groupoverlay.cpp). An app dragged so that its icon stays over the middle
+     * 60 % of another for 300 ms lights that one up, and dropped there the two
+     * make a group named "Group", or it joins that group. Over the rest of a
+     * cell the drag reorders, as before. A group can be dragged like an app,
+     * but not into another group, nor onto the launch bar.
+     */
+    readonly property real groupCore: 0.6
+    readonly property int groupDwellMs: 300
+    //! The id of the icon the drag has stayed over the middle of: a drop now makes a group
+    property string groupTargetId: ""
+    property string __groupHoverId: ""
+    Timer {
+        id: groupDwell
+        interval: fullLauncher.groupDwellMs
+        onTriggered: fullLauncher.groupTargetId = fullLauncher.__groupHoverId
+    }
+
+    //! Whether the drag at point (in grid coordinates) is over the middle of
+    //! another icon, and so waits there rather than reorders
+    function hoverForGroup(grid, source, point) {
+        var contentPoint = Qt.point(point.x, point.y + grid.contentY);
+        // The drag's hot spot is the dragged cell's centre; the icon is
+        // drawn in the webOS cell at its top left
+        contentPoint.x -= (fullLauncher.cellWidth - fullLauncher.webOSCellWidth) / 2;
+        contentPoint.y -= (fullLauncher.cellHeight - fullLauncher.webOSCellHeight) / 2;
+        var index = grid.indexAt(contentPoint.x, contentPoint.y);
+        var item = index >= 0 ? grid.itemAtIndex(index) : null;
+        if( source && !source.isGroup && item && item.modelId !== "" && item.modelId !== source.modelId ) {
+            var half = fullLauncher.webOSCellWidth * groupCore / 2;
+            var centreX = item.x + fullLauncher.webOSCellWidth / 2;
+            var centreY = item.y + fullLauncher.webOSCellHeight / 2;
+            if( Math.abs(contentPoint.x - centreX) < half && Math.abs(contentPoint.y - centreY) < half ) {
+                if( item.modelId !== __groupHoverId ) {
+                    __groupHoverId = item.modelId;
+                    groupTargetId = "";
+                    groupDwell.restart();
+                }
+                return true;
             }
         }
+        endGroupHover();
+        return false;
+    }
+    function endGroupHover() {
+        groupDwell.stop();
+        __groupHoverId = "";
+        groupTargetId = "";
+    }
 
-        if( fullLauncher.androidTabEnabled && androidTabIndex < 0 )
-            launcherTabsModel.insert(1, {text: LauncherTabs.ANDROID_TAB}); // right after Apps
-        else if( !fullLauncher.androidTabEnabled && androidTabIndex >= 0 )
-            launcherTabsModel.remove(androidTabIndex);
+    function __memberOf(source) {
+        return { id: source.modelId, title: source.modelTitle, icon: source.modelIcon,
+                 params: LaunchParams.toModel(source.modelParams), removable: !!source.modelRemovable };
+    }
+    function __indexOfId(model, id) {
+        for( var i = 0; i < model.count; ++i )
+            if( model.get(i).id === id ) return i;
+        return -1;
+    }
+
+    //! The dragged app (source) let go over targetId, which is lit
+    function dropIntoGroup(model, targetId, source) {
+        var config = fullLauncher.launcherTabConfig;
+        var index = __indexOfId(model, targetId);
+        if( index < 0 ) return;
+        var member = __memberOf(source);
+        var target = model.get(index);
+        if( config.isGroup(targetId) ) {
+            var members = JSON.parse(target.members);
+            members.push(member);
+            config.addToGroup(targetId, member.id);
+            model.setProperty(index, "members", JSON.stringify(members));
+        }
+        else {
+            var first = { id: target.id, title: target.title, icon: target.icon,
+                          params: LaunchParams.toModel(target.params), removable: !!target.removable };
+            var groupId = config.makeGroup(target.id, member.id);
+            model.set(index, model.groupEntry(groupId, config.defaultGroupName, [first, member]));
+        }
+        // Saved at once, not when edit mode ends, so that whatever rebuilds the
+        // tabs from the saved layout next finds the group in it
+        Qt.callLater(saveGroupChange);
+    }
+
+    /*
+     * A group change is saved with the layout of every tab, but the tabs are
+     * not rebuilt from it: the grid shows the change already, and rebuilding
+     * every tab's icons is what made a drop onto a group hang on a phone.
+     */
+    property bool __savingGroupChange: false
+    function saveGroupChange() {
+        __savingGroupChange = true;
+        saveLauncherLayout();
+        __savingGroupChange = false;
+    }
+
+    //! The model the open group is in
+    property var __groupModel: null
+
+    function openGroup(icon) {
+        var model = flkMouseArea.currentGrid ? flkMouseArea.currentGrid.model : null;
+        if( !model || !icon.isGroup ) return;
+        __groupModel = model;
+        var members = [];
+        try { members = JSON.parse(icon.modelMembers); } catch (e) {}
+        var from = icon.mapToItem(fullLauncher, fullLauncher.webOSCellWidth / 2, fullLauncher.webOSCellHeight / 2);
+        groupOverlay.open(icon.modelId, icon.modelTitle, members, from);
+    }
+
+    //! Held in the open group: the member goes back onto the page, after the group
+    function popOutOfGroup(appId) {
+        var model = __groupModel, groupId = groupOverlay.groupId;
+        var index = model ? __indexOfId(model, groupId) : -1;
+        if( index < 0 ) return;
+        var members = groupOverlay.members.slice();
+        var popped = null, left = [];
+        for( var i = 0; i < members.length; ++i ) {
+            if( members[i].id === appId ) popped = members[i];
+            else left.push(members[i]);
+        }
+        if( !popped ) return;
+        fullLauncher.launcherTabConfig.removeFromGroup(groupId, appId);
+        var appEntry = function(m) {
+            return { title: m.title, icon: m.icon, id: m.id, params: LaunchParams.toModel(m.params), removable: !!m.removable, members: "" };
+        };
+        model.insert(index + 1, appEntry(popped));
+        if( left.length < 2 ) {
+            // one member left is no group: it shows as itself
+            if( left.length === 1 ) model.set(index, appEntry(left[0]));
+            else model.remove(index);
+            groupOverlay.close();
+        }
+        else {
+            model.setProperty(index, "members", JSON.stringify(left));
+            groupOverlay.members = left;
+        }
+        Qt.callLater(saveGroupChange);
+    }
+
+    function renameGroup(groupId, name) {
+        fullLauncher.launcherTabConfig.renameGroup(groupId, name);
+        var model = __groupModel;
+        var index = model ? __indexOfId(model, groupId) : -1;
+        if( index >= 0 ) model.setProperty(index, "title", String(name).trim());
+        if( groupOverlay.groupId === groupId ) groupOverlay.name = String(name).trim();
+    }
+
+    /*
+     * The tab row holds the built-in tabs, the Android tab right after Apps
+     * when it is enabled, then the tabs the user added; each row's text is
+     * the tab's id and its label the name the user gave it, if any. Rows
+     * are moved, inserted and removed rather than rebuilt, so the pages of
+     * the tabs that stay are kept.
+     */
+    function __syncTabs() {
+        var config = fullLauncher.launcherTabConfig;
+        var wanted = LauncherTabs.DEFAULT_TABS.slice();
+        if( fullLauncher.androidTabEnabled )
+            wanted.splice(1, 0, LauncherTabs.ANDROID_TAB);
+        for( var u = 0; u < config.userTabs.length; ++u )
+            wanted.push(config.userTabs[u].tabId);
+
+        for( var i = 0; i < wanted.length; ++i ) {
+            var at = -1;
+            for( var j = i; j < launcherTabsModel.count; ++j ) {
+                if( launcherTabsModel.get(j).text === wanted[i] ) { at = j; break; }
+            }
+            if( at < 0 )
+                launcherTabsModel.insert(i, {text: wanted[i], label: config.labelOf(wanted[i])});
+            else {
+                if( at !== i )
+                    launcherTabsModel.move(at, i, 1);
+                launcherTabsModel.setProperty(i, "label", config.labelOf(wanted[i]));
+            }
+        }
+        if( launcherTabsModel.count > wanted.length )
+            launcherTabsModel.remove(wanted.length, launcherTabsModel.count - wanted.length);
+    }
+
+    // ---- webOS CE's tab editing (LunaCE pagetabbar.cpp, dimensionslauncher.cpp) ----
+
+    //! The "+" that adds a tab shows, after a hold on the empty part of the tab row
+    property bool addTabShown: false
+    //! The Rename Tab / New Tab dialog is up, with the shell's keyboard
+    readonly property bool tabDialogShown: tabNameDialog.visible
+
+    function renameTabAt(index) {
+        var row = launcherTabsModel.get(index);
+        if( !row ) return;
+        var config = fullLauncher.launcherTabConfig;
+        tabNameDialog.tabId = row.text;
+        tabNameDialog.show("Rename Tab", row.label || row.text, config.isUserTab(row.text), true);
+    }
+
+    function newTab() {
+        addTabShown = false;
+        if( !fullLauncher.launcherTabConfig.canAddTab ) return;
+        tabNameDialog.tabId = "";
+        tabNameDialog.show("New Tab", "New Tab", false, false);
+    }
+
+    //! A tab the user added goes, its apps to the end of the first tab
+    //! (LauncherObject::deleteUserTab)
+    function deleteTab(tabId) {
+        var config = fullLauncher.launcherTabConfig;
+        if( !config.isUserTab(tabId) ) return;
+        var index = -1, appsIndex = -1;
+        for( var i = 0; i < launcherTabsModel.count; ++i ) {
+            if( launcherTabsModel.get(i).text === tabId ) index = i;
+            if( launcherTabsModel.get(i).text === LauncherTabs.APPS_TAB ) appsIndex = i;
+        }
+        if( index < 0 ) return;
+        var ids = function(tabIndex) {
+            var item = tabContentList.itemAtIndex(tabIndex), out = [];
+            if( !item ) return out;
+            var m = item.launcherGridView.model;
+            for( var j = 0; j < m.count; ++j )
+                if( !!m.get(j).id ) out.push(m.get(j).id);
+            return out;
+        };
+        config.setLayouts([{tab: LauncherTabs.APPS_TAB, appIds: ids(appsIndex).concat(ids(index))},
+                           {tab: tabId, appIds: []}]);
+        var wasCurrent = tabRowList.currentIndex === index;
+        config.removeTab(tabId);
+        if( wasCurrent || tabRowList.currentIndex >= launcherTabsModel.count )
+            tabRowList.currentIndex = Math.max(0, index - 1);
     }
 
     state: "hidden"
@@ -133,7 +398,11 @@ Item {
      */
     property bool keyboardSelectionActive: false
 
-    onStateChanged: if( state !== "visible" ) Selection.reset();
+    onStateChanged: {
+        addTabShown = false;
+        if( state !== "visible" ) groupOverlay.close();
+        if( state !== "visible" ) Selection.reset();
+    }
 
     Keys.onPressed: (event) => {
         switch( event.key ) {
@@ -179,7 +448,9 @@ Item {
 
             SequentialAnimation {
                 PropertyAction { target: fullLauncher; property: "visible" }
-                AnchorAnimation { easing.type:Easing.InOutQuad;  duration: 150 }
+                // webOS's launcherDuration and curve on the TouchPad
+                // (/etc/palm/lunaAnimations.conf): 350 ms InOutQuint, no fade
+                AnchorAnimation { easing.type: Easing.InOutQuint; duration: AppTweaks.disableAnimations ? 0 : 350 }
             }
         }
     ]
@@ -189,6 +460,9 @@ Item {
         anchors.fill: parent
         source: "../images/launcher/launcher-bg.png"
         fillMode: Image.Tile
+        // The artwork is the TouchPad's 180 px tile drawn at 4x: tile it at
+        // the size webOS did, not at the size of the file.
+        sourceSize: Qt.size(fullLauncher.tpx(180), fullLauncher.tpx(180))
 
         MouseArea {
             anchors.fill: parent
@@ -205,16 +479,19 @@ Item {
     Image {
         anchors.top: tabRowList.bottom
         width: tabRowList.width
-        height: 8
+        height: fullLauncher.tpx(8)
         source: Qt.resolvedUrl("../images/launcher/tab-shadow.png");
-        fillMode: Image.Tile
+        // Stretched to the strip's height, tiled along it: a sourceSize
+        // never enlarges a PNG, so Tile left a phone's strip with the
+        // art centred in it, repeated, and bare rows above it.
+        fillMode: Image.TileHorizontally
     }
 
     ListView {
         id: tabRowList
         anchors.top: parent.top
         width: parent.width
-        height: Units.gu(4)        
+        height: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(50) : fullLauncher.tpx(40)
         orientation: ListView.Horizontal
 
         // A row whose tabs all fit (a tablet) has nothing to scroll to.
@@ -225,17 +502,69 @@ Item {
         // first tab is, whichever tab it is, and the footer lets the last tabs
         // scroll that far too. Where they do fit the row stays where it is.
         readonly property bool fixedWidthTabs: AppTweaks.tabIndicatorNumberTweakValue === "default"
-        readonly property real scrollingTabWidth: Units.gu(20)
+        // A tablet's tabs are as wide as webOS made them: an equal share of the
+        // row, but never more than 150 px, so four of them leave the right of
+        // the row empty (LunaCE pagetabbar.cpp).
+        //
+        // A phone's are the TouchPad's 150 px, scrolled rather than shrunk
+        // (Lunacy), except that a row with more tabs than fit always shows
+        // part of the next one, so it reads as one that scrolls: where 150 px
+        // would leave the last tab in view less than 30 % or more than 70 %
+        // there, the tabs widen until half of it shows. A 450 px wide phone
+        // showed exactly three tabs, nothing to say there were more.
+        readonly property real scrollingTabWidth: fullLauncher.webOSTabletLayout
+                                                  ? Math.min(width / Math.max(1, count), fullLauncher.tpx(150))
+                                                  : __peekingTabWidth(fullLauncher.tpx(150))
+        function __peekingTabWidth(tab) {
+            if (width <= 0 || tab <= 0 || count * tab <= width)
+                return tab;
+            var inView = width / tab, part = inView - Math.floor(inView);
+            if (part >= 0.3 && part <= 0.7)
+                return tab;
+            return width / (Math.max(1, Math.floor(inView - 0.3)) + 0.5);
+        }
+        //! How much of the tab beside the current one is kept in view when
+        //! the row scrolls to it, so there is still a tab to see beyond it
+        readonly property real __tabPeek: scrollingTabs && !fullLauncher.webOSTabletLayout ? 0.5 * scrollingTabWidth : 0
         readonly property bool scrollingTabs: fixedWidthTabs && count * scrollingTabWidth > width
 
-        // Scrolling tabs follow the pages below instead (see tabContentList's
-        // onContentXChanged), so they move with the finger rather than after it.
+        // Scrolling tabs: the current tab is brought fully into view, no
+        // further, in 250 ms InQuad along with the page (Lunacy's phone tab
+        // bar). It used to move in step with the pages, the current tab at
+        // the left edge, so the whole row slid by a tab at every page.
         highlightRangeMode: scrollingTabs ? ListView.NoHighlightRange : ListView.ApplyRange
         preferredHighlightBegin: 0
-        preferredHighlightEnd: scrollingTabs ? scrollingTabWidth : tabRowList.width
-        footer: Item {
-            width: tabRowList.scrollingTabs ? Math.max(0, tabRowList.width - tabRowList.scrollingTabWidth) : 0
-            height: tabRowList.height
+        preferredHighlightEnd: tabRowList.width
+        NumberAnimation {
+            id: tabReveal
+            target: tabRowList
+            property: "contentX"
+            duration: 250
+            easing.type: Easing.InQuad
+        }
+        function reveal(i) {
+            if (!scrollingTabs || dragging || flicking || i < 0)
+                return;
+            var left = originX + i * scrollingTabWidth, right = left + scrollingTabWidth;
+            if (i > 0)
+                left -= __tabPeek;
+            if (i < count - 1)
+                right += __tabPeek;
+            var to = contentX;
+            if (left < contentX)
+                to = left;
+            else if (right > contentX + width)
+                to = right - width;
+            to = Math.max(originX, Math.min(to, originX + contentWidth - width));
+            if (Math.abs(to - contentX) < 0.5)
+                return;
+            tabReveal.stop();
+            if (AppTweaks.disableAnimations) {
+                contentX = to;
+                return;
+            }
+            tabReveal.to = to;
+            tabReveal.start();
         }
         highlightMoveDuration: AppTweaks.disableAnimations ? 0 : 500
         highlightMoveVelocity: -1
@@ -252,7 +581,8 @@ Item {
             source: Qt.resolvedUrl("../images/launcher/dark-arrow-left.png")
             height: Units.gu(2.5)
             fillMode: Image.PreserveAspectFit
-            visible: !tabRowList.atXBeginning
+            // none in webOS's scrolling tab bar (Lunacy's phone layout)
+            visible: !tabRowList.atXBeginning && !fullLauncher.webOSPhoneLayout
             smooth: true
             MouseArea {
                 anchors.fill: parent
@@ -272,7 +602,7 @@ Item {
                         "../images/launcher/dark-arrow-right.png")
             height: Units.gu(2.5)
             fillMode: Image.PreserveAspectFit
-            visible: !tabRowList.atXEnd
+            visible: !tabRowList.atXEnd && !fullLauncher.webOSPhoneLayout
             smooth: true
             MouseArea {
                 anchors.fill: parent
@@ -291,36 +621,149 @@ Item {
 
         delegate: Button {
             id: tabRowDelegate
+            objectName: "launcherTab_" + model.text
             width: tabRowList.fixedWidthTabs ? tabRowList.scrollingTabWidth :
                    AppTweaks.tabIndicatorNumberTweakValue === "all" ? tabRowList.width / tabRowDelegate.ListView.view.count :
                                                                       tabRowList.width / AppTweaks.tabIndicatorNumberTweakValue
             height: tabRowList.height
             checked: tabRowDelegate.ListView.isCurrentItem
+            // the raised selected tab covers the dividers at its edges
+            z: checked ? 1 : 0
+            padding: 0
+
+            // webOS's tab label: Prelude bold, light grey, white when selected
+            contentItem: Text {
+                text: tabRowDelegate.text
+                font.family: "Prelude"
+                font.bold: true
+                font.pixelSize: fullLauncher.tpx(16)
+                color: tabRowDelegate.checked || tabRowDelegate.highlight ? "#FFFFFF" : "#C8C8C8"
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.WordWrap
+                elide: Text.ElideRight
+            }
 
             property bool highlight: false
 
-            background: BorderImage {
-                readonly property string neutralButtonImage: Qt.resolvedUrl("../images/launcher/tab-bg.png");
-                readonly property string neutralButtonImagePressed: Qt.resolvedUrl("../images/launcher/tab-selected-bg.png");
-                readonly property string neutralButtonImageHighlight: Qt.resolvedUrl("../images/launcher/tab-highlight.png");
+            // The art is the TouchPad's, its slices in TouchPad pixels: drawn
+            // at that scale, or its 20 px caps would shrink on a denser screen
+            background: Item {
+                BorderImage {
+                    readonly property string neutralButtonImage: Qt.resolvedUrl("../images/launcher/tab-bg.png");
+                    readonly property string neutralButtonImagePressed: Qt.resolvedUrl("../images/launcher/tab-selected-bg.png");
+                    readonly property string neutralButtonImageHighlight: Qt.resolvedUrl("../images/launcher/tab-highlight.png");
 
-                property int borderSize: tabRowDelegate.checked ? 20 : 4
-                border { top: 20; bottom: 20; left: borderSize; right: borderSize }
-                source: tabRowDelegate.highlight ? neutralButtonImageHighlight : tabRowDelegate.checked ? neutralButtonImagePressed: neutralButtonImage;
+                    readonly property real unit: fullLauncher.tpx(1)
+                    transformOrigin: Item.TopLeft
+                    scale: unit
+                    width: parent.width / unit
+                    height: parent.height / unit
+                    smooth: true
+                    property int borderSize: tabRowDelegate.checked ? 20 : 4
+                    border { top: 20; bottom: 20; left: borderSize; right: borderSize }
+                    source: tabRowDelegate.highlight ? neutralButtonImageHighlight : tabRowDelegate.checked ? neutralButtonImagePressed: neutralButtonImage;
+                }
             }
 
             onClicked: {
+                if( tabRowDelegate.held ) return;
+                fullLauncher.addTabShown = false;
                 tabRowDelegate.ListView.view.currentIndex = index;
             }
-            text: AppTweaks.tabTitleCaseTweakValue === "upperCase" ? model.text.toString().toUpperCase() :
-                  AppTweaks.tabTitleCaseTweakValue === "lowerCase" ? model.text.toString().toLowerCase() : model.text
+            readonly property string title: model.label ? model.label : model.text
+            text: AppTweaks.tabTitleCaseTweakValue === "upperCase" ? title.toUpperCase() :
+                  AppTweaks.tabTitleCaseTweakValue === "lowerCase" ? title.toLowerCase() : title
 
-            // the separator on the left should only be visible if is not adjacent to a selected tab
-            Image {
-                anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+            // Held: rename it (LunaCE PageTab's long press, 700 ms here as in
+            // Lunacy); the release that ends the hold is not a tap
+            property bool held: false
+            onPressed: { held = false; if( !fullLauncher.isEditionActive && !draggedLauncherIcon.draggingActive ) tabHold.restart(); }
+            onReleased: tabHold.stop()
+            onCanceled: tabHold.stop()
+            Timer {
+                id: tabHold
+                interval: 700
+                onTriggered: {
+                    if( !tabRowDelegate.pressed || tabRowList.moving ) return;
+                    tabRowDelegate.held = true;
+                    fullLauncher.renameTabAt(index);
+                }
+            }
+
+            // A divider just inside the left edge of every tab but the first;
+            // the selected tab hides its own (LunaCE pagetab.cpp).
+            BorderImage {
+                x: 0
+                transformOrigin: Item.TopLeft
+                scale: fullLauncher.tpx(1)
+                height: parent.height / scale
+                border { top: 20; bottom: 20 }
+                smooth: true
                 source: Qt.resolvedUrl("../images/launcher/tab-divider.png");
-                visible: !tabRowDelegate.ListView.isCurrentItem &&
-                         tabRowDelegate.ListView.view.currentIndex !== index + 1
+                visible: index > 0 && !tabRowDelegate.ListView.isCurrentItem
+            }
+        }
+
+        /*
+         * The empty part of the row after the last tab. Held for 650 ms
+         * (given up if the finger moves 16 px) it shows a "+" 12 px past the
+         * last tab, and a tap on that asks for a new tab's name (LunaCE
+         * PageTabBar). A phone's row, which scrolls, gets the room for it.
+         */
+        footer: Item {
+            id: addTabArea
+            objectName: "addTabArea"
+            readonly property real room: fullLauncher.tpx(12 + 28 + 8)
+            width: !tabRowList.fixedWidthTabs || !fullLauncher.launcherTabConfig.canAddTab ? 0
+                 : Math.max(room, tabRowList.width - tabRowList.count * tabRowList.scrollingTabWidth)
+            height: tabRowList.height
+
+            MouseArea {
+                anchors.fill: parent
+                enabled: parent.width > 0 && !fullLauncher.isEditionActive && !draggedLauncherIcon.draggingActive
+                property point down
+                //! The press that made the "+" appear: its release is no tap on it
+                property bool revealedByThisPress: false
+                onPressed: function(mouse) {
+                    down = Qt.point(mouse.x, mouse.y);
+                    revealedByThisPress = false;
+                    if( !addButton.contains(mapToItem(addButton, mouse.x, mouse.y)) || !fullLauncher.addTabShown )
+                        addHold.restart();
+                }
+                onPositionChanged: function(mouse) {
+                    if( Math.abs(mouse.x - down.x) + Math.abs(mouse.y - down.y) > fullLauncher.tpx(16) )
+                        addHold.stop();
+                }
+                onReleased: addHold.stop()
+                onCanceled: addHold.stop()
+                onClicked: function(mouse) {
+                    if( fullLauncher.addTabShown && !revealedByThisPress && addButton.contains(mapToItem(addButton, mouse.x, mouse.y)) )
+                        fullLauncher.newTab();
+                }
+                Timer {
+                    id: addHold
+                    interval: 650
+                    onTriggered: {
+                        parent.revealedByThisPress = true;
+                        fullLauncher.addTabShown = true;
+                        tabRowList.positionViewAtEnd();
+                    }
+                }
+            }
+
+            Image {
+                id: addButton
+                objectName: "addTabButton"
+                visible: fullLauncher.addTabShown && parent.width > 0
+                x: fullLauncher.tpx(12)
+                width: fullLauncher.tpx(28)
+                height: width
+                anchors.verticalCenter: parent.verticalCenter
+                // tab-add-icon.png's normal state is its upper half
+                source: Qt.resolvedUrl("../images/launcher/tab-add-icon.png")
+                sourceClipRect: Qt.rect(0, 0, 32, 32)
+                smooth: true
             }
         }
 
@@ -333,11 +776,11 @@ Item {
             // views below bind to its content already.
             readonly property bool filled: {
                 for( var i = 0; i < LauncherTabs.DEFAULT_TABS.length; ++i )
-                    append({text: LauncherTabs.DEFAULT_TABS[i]});
+                    append({text: LauncherTabs.DEFAULT_TABS[i], label: ""});
                 return true;
             }
 
-            Component.onCompleted: fullLauncher.__syncAndroidTab();
+            Component.onCompleted: fullLauncher.__syncTabs();
         }
     }
     Button {
@@ -395,8 +838,22 @@ Item {
 
     property ListModel commonAppsModel
 
+    // Edges of the page, as webOS drew them: a shadow under the tabs and one
+    // over the launch bar painted under the icons, and over the icons a fade
+    // where they scroll in under the tabs and out over the launch bar.
+    Image {
+        anchors { left: parent.left; right: parent.right; bottom: tabContentList.bottom }
+        height: fullLauncher.tpx(8)
+        source: Qt.resolvedUrl("../images/launcher/quicklaunch-shadow.png")
+        // Stretched to the strip's height, tiled along it: a sourceSize
+        // never enlarges a PNG, so Tile left a phone's strip with the
+        // art centred in it, repeated, and bare rows above it.
+        fillMode: Image.TileHorizontally
+    }
+
     ListView {
         id: tabContentList
+        objectName: "tabContentList"
         anchors.top: tabRowList.bottom
         anchors.bottom: parent.bottom
         anchors.bottomMargin: fullLauncher.bottomMargin
@@ -413,12 +870,92 @@ Item {
         // sm-t520.
         cacheBuffer: Math.max(Settings.displayWidth, Settings.displayHeight) * tabRowList.model.count
 
-        snapMode: ListView.SnapOneItem
+        /*
+         * Paging moves as webOS's did (dimensionslauncher.cpp, §3.7 of the
+         * Lunacy shell reference), not with Qt's flick physics and snapping:
+         * the finger drags the pages, and on release
+         * - a flick goes one page on from the page the drag started on, in
+         *   OutCubic, for as long as that distance takes at the flick's
+         *   speed, 200 to 1200 ms;
+         * - anything slower settles on the nearest page in 250 ms InQuad,
+         *   which is also how a tap on a tab gets to its page.
+         * So the view neither snaps nor keeps its range itself; goToPage()
+         * does both.
+         */
+        snapMode: ListView.NoSnap
+        flickableDirection: Flickable.HorizontalFlick
 
         interactive: !draggedLauncherIcon.draggingActive && !fullLauncher.scrollingStopped
+
+        function pageX(i) { return originX + i * width; }
+        //! True while goToPage() itself changes currentIndex
+        property bool __pageMoveOwnIndex: false
+        function goToPage(i, duration, easingType) {
+            i = Math.max(0, Math.min(count - 1, i));
+            pageMove.stop();
+            __pageMoveOwnIndex = true;
+            currentIndex = i;
+            __pageMoveOwnIndex = false;
+            var to = pageX(i);
+            if (AppTweaks.disableAnimations || duration <= 0 || Math.abs(contentX - to) < 0.5) {
+                contentX = to;
+                return;
+            }
+            pageMove.to = to;
+            pageMove.duration = duration;
+            pageMove.easing.type = easingType;
+            pageMove.start();
+        }
+        NumberAnimation {
+            id: pageMove
+            target: tabContentList
+            property: "contentX"
+        }
+        //! Set when the release was a flick, which settles on its own terms
+        property bool __flicked: false
+        onFlickStarted: {
+            if (fullLauncher.scrollingStopped)
+                return;
+            var v = horizontalVelocity;
+            cancelFlick();
+            __flicked = true;
+            // Qt calls far slower releases flicks than webOS's recogniser,
+            // which wanted 500 TouchPad pixels a second over the last three
+            // touch samples (FlickGestureRecognizer.cpp; only the velocity it
+            // reports is a third of px/s, not that threshold): anything
+            // slower settles on the nearest page. It was 1500, and a swipe of
+            // ordinary speed short of half a page bounced back.
+            if (Math.abs(v) < fullLauncher.tpx(500)) {
+                goToPage(Math.round((contentX - originX) / width), 250, Easing.InQuad);
+                return;
+            }
+            var from = indexAtDrag >= 0 ? indexAtDrag : currentIndex;
+            var target = from + (v > 0 ? 1 : -1);
+            target = Math.max(0, Math.min(count - 1, target));
+            var distance = Math.abs(pageX(target) - contentX);
+            var duration = Math.max(200, Math.min(1200, distance / (Math.abs(v) / 1000)));
+            goToPage(target, duration, Easing.OutCubic);
+        }
+        onDraggingChanged: {
+            if (dragging) {
+                pageMove.stop();
+                __flicked = false;
+                if (indexAtDrag < 0)
+                    indexAtDrag = currentIndex;
+            } else if (!fullLauncher.scrollingStopped) {
+                // flickStarted, if this was a flick, comes after this
+                Qt.callLater(function() {
+                    if (!tabContentList.__flicked && !tabContentList.dragging)
+                        tabContentList.goToPage(Math.round((tabContentList.contentX - tabContentList.originX) / tabContentList.width),
+                                                250, Easing.InQuad);
+                });
+            }
+        }
+        // Keep a page in view whole when the pages change width or number
+        onWidthChanged: if (!pageMove.running) contentX = pageX(currentIndex)
+        onCountChanged: if (!pageMove.running && count > 0) contentX = pageX(Math.min(currentIndex, count - 1))
         //! The page when a finger started dragging, until it has come to rest
         property int indexAtDrag: -1
-        onDraggingChanged: if (dragging && indexAtDrag < 0) indexAtDrag = currentIndex
         onMovementEnded: if (!fullLauncher.scrollingStopped) indexAtDrag = -1
         Connections {
             target: fullLauncher
@@ -430,44 +967,24 @@ Item {
                             return;
                         // back to that page in 200 ms OutCubic: a list that
                         // is not interactive does not snap back itself
-                        var from = tabContentList.contentX;
-                        tabContentList.currentIndex = i;
-                        tabContentList.positionViewAtIndex(i, ListView.SnapPosition);
-                        var to = tabContentList.contentX;
-                        tabContentList.contentX = from;
-                        pageBackToRest.to = to;
-                        pageBackToRest.restart();
+                        tabContentList.goToPage(i, 200, Easing.OutCubic);
+                        tabContentList.indexAtDrag = -1;
                     });
             }
         }
-        NumberAnimation {
-            id: pageBackToRest
-            target: tabContentList
-            property: "contentX"
-            duration: 200
-            easing.type: Easing.OutCubic
-            onStopped: tabContentList.indexAtDrag = -1
-        }
 
-        preferredHighlightBegin: 0
-        preferredHighlightEnd: width
-        highlightRangeMode: ListView.StrictlyEnforceRange
-        highlightFollowsCurrentItem: true
-        // Instant on E Ink: a 300 ms slide is a dozen full-screen greyscale
-        // updates, each of which the panel flashes for (see AppTweaks.disableAnimations).
-        highlightMoveDuration: AppTweaks.disableAnimations ? 0 : 300
-        // Move the tab row in step with the pages: one page of the grid is one
-        // tab of the row, the current tab sitting at the row's left edge. The
-        // row is left alone while the user scrolls it.
-        onContentXChanged: {
-            if( !tabRowList.scrollingTabs || tabRowList.dragging || tabRowList.flicking || width <= 0 )
-                return;
-            tabRowList.contentX = tabRowList.originX +
-                (contentX - originX) * tabRowList.scrollingTabWidth / width;
-        }
-
+        // Instant on E Ink (AppTweaks.disableAnimations, in goToPage()): a
+        // slide is a dozen full-screen greyscale updates, each of which the
+        // panel flashes for.
+        highlightRangeMode: ListView.NoHighlightRange
+        highlightFollowsCurrentItem: false
         onCurrentIndexChanged: {
             tabRowList.currentIndex = currentIndex;
+            tabRowList.reveal(currentIndex);
+            // A tap on a tab, or an arrow, changes the index: go there as
+            // webOS did
+            if (!__pageMoveOwnIndex && !dragging)
+                goToPage(currentIndex, 250, Easing.InQuad);
             // All tabs share one vertical scroll position: start each tab at
             // its top instead of wherever the previous tab was scrolled to.
             flkMouseArea.contentY = 0;
@@ -485,11 +1002,17 @@ Item {
 
             GridView {
                 id: fullLauncherGridView
-                anchors.horizontalCenter: parent.horizontalCenter
+                // webOS anchored the grid at the left, not in the middle
+                // a phone's is centred, each cell with half its gap either side
+                x: fullLauncher.webOSTabletLayout ? fullLauncher.tabletGridLeftMargin
+                 : fullLauncher.webOSPhoneLayout ? Math.round((parent.width - width) / 2 + fullLauncher.phoneColumnGap / 2)
+                                                  : Math.round((parent.width - width) / 2)
                 anchors.top: parent.top
-                anchors.topMargin: Units.gu(1)
-                width: Math.floor(fullLauncher.width / fullLauncher.cellWidth) * fullLauncher.cellWidth
-                height: parent.height
+                anchors.topMargin: fullLauncher.webOSTabletLayout ? fullLauncher.tabletGridTopMargin : fullLauncher.tpx(14)
+                width: fullLauncher.webOSTabletLayout ? fullLauncher.tabletColumns * fullLauncher.cellWidth
+                     : fullLauncher.webOSPhoneLayout ? fullLauncher.phoneColumns * fullLauncher.cellWidth
+                                                      : Math.floor(fullLauncher.width / fullLauncher.cellWidth) * fullLauncher.cellWidth
+                height: parent.height - anchors.topMargin
                 interactive: !fullLauncher.scrollingStopped
                 //! Where it was when a finger started dragging it, until it
                 //! has come to rest
@@ -527,12 +1050,24 @@ Item {
                 Connections {
                     target: fullLauncher.launcherTabConfig
                     function onPlacementsChanged() {
+                        if( !fullLauncher.__savingGroupChange ) gridTabModel.refreshConfig();
+                    }
+                    function onGroupsLoaded() {
                         gridTabModel.refreshConfig();
                     }
                 }
 
                 delegate: DraggableAppIcon {
+                    id: gridIcon
+                    objectName: model.id ? "" : "launcherDragPlaceholder"
+                    // The drag's placeholder keeps the dragged icon's place empty, as
+                    // webOS did, rather than drawing an app with no icon there
+                    visible: !!model.id
                     selected: fullLauncher.keyboardSelectionActive && GridView.isCurrentItem
+                    modelMembers: model.members ? model.members : ""
+                    groupTitleBelowArt: fullLauncher.webOSPhoneLayout
+                    groupTarget: fullLauncher.groupTargetId !== "" && fullLauncher.groupTargetId === model.id
+                    onOpenGroup: if( !fullLauncher.isEditionActive ) fullLauncher.openGroup(gridIcon)
 
                     modelTitle: model.title
                     modelIcon: model.icon
@@ -544,6 +1079,18 @@ Item {
 
                     iconWidth: fullLauncher.appIconWidth
                     iconSize: fullLauncher.iconSize
+
+                    cellWidth: fullLauncher.webOSCellWidth
+                    cellHeight: fullLauncher.webOSCellHeight
+                    tpx: fullLauncher.tpx(1)
+                    iconLift: fullLauncher.webOSTabletLayout ? 11 : 10
+                    badgeDx: fullLauncher.webOSTabletLayout ? -50 : -30
+                    badgeDy: fullLauncher.webOSTabletLayout ? -50 : -44
+                    titleSpacing: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(2) : fullLauncher.tpx(4)
+                    titlePixelSize: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(14) : fullLauncher.tpx(13)
+                    titleFontFamily: "Prelude"
+                    titleLineHeight: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(19) : fullLauncher.tpx(17)
+                    elideLongWords: fullLauncher.webOSPhoneLayout
 
                     editionMode: fullLauncher.isEditionActive
 
@@ -567,7 +1114,7 @@ Item {
 
                 /* Drop areas of the grid */
                 DropArea {
-                    keys: [ "launcher-app" ] // launcher icons only, not ones off the launch bar
+                    keys: [ "launcher-app", "launcher-group" ] // launcher icons only, not ones off the launch bar
                     // drop area on the left side of the grid
                     anchors {
                         top: parent.top; bottom: parent.bottom; left: parent.left
@@ -594,7 +1141,7 @@ Item {
                     }
                 }
                 DropArea {
-                    keys: [ "launcher-app" ] // launcher icons only, not ones off the launch bar
+                    keys: [ "launcher-app", "launcher-group" ] // launcher icons only, not ones off the launch bar
                     // drop area on the right side of the grid
                     anchors {
                         top: parent.top; bottom: parent.bottom; right: parent.right
@@ -619,14 +1166,19 @@ Item {
                     }
                 }
                 DropArea {
-                    keys: [ "launcher-app" ] // launcher icons only, not ones off the launch bar
+                    id: gridDropArea
+                    keys: [ "launcher-app", "launcher-group" ] // launcher icons only, not ones off the launch bar
                     // main drop area covering the grid
                     property int placeHolderPosition;
                     anchors {
                         fill: parent
                         margins: Units.gu(1)
                     }
-                    onEntered: {
+                    onEntered: function(drag) {
+                        // a new drag: its speed is measured from here
+                        lastDrag = Qt.point(drag.x, drag.y);
+                        lastDragAt = Date.now();
+                        moveEvents = 0;
                         // Find what index the drag is covering
                         var coordsDragInGridView = mapToItem(fullLauncherGridView, drag.x, drag.y);
                         placeHolderPosition = fullLauncherGridView.indexAt(coordsDragInGridView.x, coordsDragInGridView.y+fullLauncherGridView.contentY);
@@ -636,11 +1188,44 @@ Item {
                             placeHolderPosition = gridTabModel.count;
                         }
 
-                        gridTabModel.insert(placeHolderPosition, {title: "", icon: "", id: "", params: "", removable: false});
+                        gridTabModel.insert(placeHolderPosition, {title: "", icon: "", id: "", params: "", removable: false, members: ""});
                     }
-                    onPositionChanged: {
+                    /*
+                     * LunaCE's ReorderablePage looks at the layout only while the finger
+                     * is all but still (DynamicsSettings): on every fourth move slower than
+                     * 1/8 TouchPad px per ms (its Manhattan distance, shifted left by 3,
+                     * over the ms since the last one, below 1), or after 60 ms without a
+                     * move. An icon carried across the others does not shuffle them, and
+                     * the one it is aimed at stays put for it to be dropped onto.
+                     */
+                    property point lastDrag: Qt.point(0, 0)
+                    property real lastDragAt: 0
+                    property int moveEvents: 0
+                    Timer {
+                        id: dragStill
+                        interval: 60
+                        onTriggered: gridDropArea.sampleDrag()
+                    }
+                    onPositionChanged: function(drag) {
+                        var now = Date.now();
+                        var dist = Math.round((Math.abs(drag.x - lastDrag.x) + Math.abs(drag.y - lastDrag.y)) / fullLauncher.tpx(1));
+                        var dt = now - lastDragAt;
+                        var slow = dt > 0 && Math.floor(dist * 8 / dt) < 1;
+                        lastDrag = Qt.point(drag.x, drag.y);
+                        lastDragAt = now;
+                        dragStill.stop();
+                        if( ++moveEvents >= 4 && slow ) sampleDrag();
+                        else dragStill.restart();
+                    }
+                    function sampleDrag() {
+                        moveEvents = 0;
+                        if( !drag.source ) return;
+                        var coordsDragInGridView = mapToItem(fullLauncherGridView, lastDrag.x, lastDrag.y);
+                        // Over the middle of another icon, the drag waits to make a group
+                        // rather than moving the placeholder there
+                        if( fullLauncher.hoverForGroup(fullLauncherGridView, drag.source, coordsDragInGridView) )
+                            return;
                         // Move the placeholder where the drag is
-                        var coordsDragInGridView = mapToItem(fullLauncherGridView, drag.x, drag.y);
                         var destPlaceHolderPosition = fullLauncherGridView.indexAt(coordsDragInGridView.x, coordsDragInGridView.y+fullLauncherGridView.contentY);
                         if( destPlaceHolderPosition >= 0 && destPlaceHolderPosition < gridTabModel.count &&
                             placeHolderPosition !== destPlaceHolderPosition ) {
@@ -649,17 +1234,29 @@ Item {
                         }
                     }
                     onExited: {
+                        dragStill.stop();
+                        fullLauncher.endGroupHover();
                         // The placeholder represents a real data: remove it
                         gridTabModel.remove(placeHolderPosition);
                     }
                     onDropped: {
+                        dragStill.stop();
+                        var groupTarget = fullLauncher.groupTargetId;
+                        fullLauncher.endGroupHover();
+                        if( groupTarget !== "" && !drag.source.isGroup ) {
+                            // onto another icon: the two make a group, or it goes into that group
+                            gridTabModel.remove(placeHolderPosition);
+                            fullLauncher.dropIntoGroup(gridTabModel, groupTarget, drag.source);
+                            return;
+                        }
                         // The placeholder represents a real data: remove it
                         gridTabModel.set(placeHolderPosition,
                                  {title : drag.source.modelTitle,
                                    icon: drag.source.modelIcon,
                                    id: drag.source.modelId,
                                    params: LaunchParams.toModel(drag.source.modelParams),
-                                   removable: drag.source.modelRemovable});
+                                   removable: drag.source.modelRemovable,
+                                   members: drag.source.modelMembers});
                     }
                 }
             }
@@ -704,15 +1301,18 @@ Item {
             // Touching the list again stops it where it is.
             onMovementStarted: flingToEnd.stop()
 
-            contentHeight: tabContentList.currentItem.launcherGridView.contentHeight
-            contentWidth: tabContentList.currentItem.launcherGridView.contentWidth
+            // the current page can be missing for a moment, while a tab
+            // that was just added makes its own
+            readonly property GridView currentGrid: tabContentList.currentItem ? tabContentList.currentItem.launcherGridView : null
+            contentHeight: currentGrid ? currentGrid.contentHeight : 0
+            contentWidth: currentGrid ? currentGrid.contentWidth : 0
 
             // bind the Y with the Y of the grid
             Binding {
-                target: tabContentList.currentItem.launcherGridView
+                target: flkMouseArea.currentGrid
                 property: "contentY"
                 value: flkMouseArea.contentY
-                when: !!tabContentList.currentItem.launcherGridView
+                when: !!flkMouseArea.currentGrid
                 restoreMode: Binding.RestoreBinding
             }
 
@@ -724,7 +1324,7 @@ Item {
                 drag.target: held ? draggedLauncherIcon : undefined
                 drag.axis: (!held) ? Drag.XAxis : Drag.XAndYAxis
 
-                property GridView currentGridView: tabContentList.currentItem.launcherGridView
+                property GridView currentGridView: flkMouseArea.currentGrid
 
                 property bool held: false
                 Timer {
@@ -803,7 +1403,8 @@ Item {
                                                  icon: draggedLauncherIcon.modelIcon,
                                                  id: draggedLauncherIcon.modelId,
                                                  params: LaunchParams.toModel(draggedLauncherIcon.modelParams),
-                                                 removable: draggedLauncherIcon.modelRemovable});
+                                                 removable: draggedLauncherIcon.modelRemovable,
+                                                 members: draggedLauncherIcon.modelMembers});
                         }
 
                         draggedLauncherIcon.draggingActive = false;
@@ -818,6 +1419,19 @@ Item {
 
             iconWidth: fullLauncher.appIconWidth
             iconSize: fullLauncher.iconSize
+
+            cellWidth: fullLauncher.webOSCellWidth
+            cellHeight: fullLauncher.webOSCellHeight
+            tpx: fullLauncher.tpx(1)
+            iconLift: fullLauncher.webOSTabletLayout ? 11 : 10
+            badgeDx: fullLauncher.webOSTabletLayout ? -50 : -30
+            badgeDy: fullLauncher.webOSTabletLayout ? -50 : -44
+            titleSpacing: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(2) : fullLauncher.tpx(4)
+            titlePixelSize: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(14) : fullLauncher.tpx(13)
+            titleFontFamily: "Prelude"
+            titleLineHeight: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(19) : fullLauncher.tpx(17)
+            elideLongWords: fullLauncher.webOSPhoneLayout
+            groupTitleBelowArt: fullLauncher.webOSPhoneLayout
 
             editionMode: fullLauncher.isEditionActive
 
@@ -834,11 +1448,31 @@ Item {
                 draggedLauncherIcon.modelIndex = targetItem.modelIndex
                 draggedLauncherIcon.modelRemovable = targetItem.modelRemovable
                 draggedLauncherIcon.modelHideable = false
+                draggedLauncherIcon.modelMembers = targetItem.modelMembers
 
                 draggedLauncherIcon.x = atX;
                 draggedLauncherIcon.y = atY;
             }
         }
+    }
+
+    Image {
+        anchors { left: parent.left; right: parent.right; top: tabContentList.top }
+        height: fullLauncher.tpx(10)
+        source: Qt.resolvedUrl("../images/launcher/launcher-scrollfade-top.png")
+        // Stretched to the strip's height, tiled along it: a sourceSize
+        // never enlarges a PNG, so Tile left a phone's strip with the
+        // art centred in it, repeated, and bare rows above it.
+        fillMode: Image.TileHorizontally
+    }
+    Image {
+        anchors { left: parent.left; right: parent.right; bottom: tabContentList.bottom }
+        height: fullLauncher.tpx(20)
+        source: Qt.resolvedUrl("../images/launcher/launcher-scrollfade-bottom.png")
+        // Stretched to the strip's height, tiled along it: a sourceSize
+        // never enlarges a PNG, so Tile left a phone's strip with the
+        // art centred in it, repeated, and bare rows above it.
+        fillMode: Image.TileHorizontally
     }
 
     // ls2 management
@@ -860,5 +1494,44 @@ Item {
     }
     function handleRemoveAppError(message) {
         console.warn("Could not remove application: " + message);
+    }
+
+    GroupOverlay {
+        id: groupOverlay
+        objectName: "groupOverlay"
+        anchors.fill: parent
+        tpx: fullLauncher.tpx(1)
+        onLaunchMember: (appId, appParams) => fullLauncher.startLaunchApplication(appId, appParams)
+        onPopOutMember: (appId) => fullLauncher.popOutOfGroup(appId)
+        onRenameRequested: {
+            tabNameDialog.groupId = groupOverlay.groupId;
+            tabNameDialog.show("Rename Group", groupOverlay.name, false, true);
+        }
+    }
+
+    TabNameDialog {
+        id: tabNameDialog
+        objectName: "tabNameDialog"
+        anchors.fill: parent
+        tpx: fullLauncher.tpx(1)
+        //! The tab being renamed, "" for a new one
+        property string tabId: ""
+        //! Or the group being renamed
+        property string groupId: ""
+        onDismissed: groupId = ""
+        onAccepted: function(name) {
+            var config = fullLauncher.launcherTabConfig;
+            if( groupId !== "" ) {
+                fullLauncher.renameGroup(groupId, name);
+                return;
+            }
+            if( tabId === "" ) {
+                if( config.addTab(name) !== "" )
+                    tabRowList.currentIndex = launcherTabsModel.count - 1;
+            }
+            else
+                config.renameTab(tabId, name);
+        }
+        onDeleteRequested: fullLauncher.deleteTab(tabId)
     }
 }

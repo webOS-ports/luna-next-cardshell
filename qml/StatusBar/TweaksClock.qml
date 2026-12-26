@@ -17,7 +17,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>
  */
 
-import QtQuick 2.0
+import QtQuick 2.5
 import LuneOS.System 1.0
 import LunaNext.Common 0.1
 
@@ -25,9 +25,25 @@ import "../AppTweaks"
 
 Item {
     id: title
-    implicitWidth: titleText.contentWidth
+    /*
+     * webOS's tablet clock is as wide as "00:00" plus its padding either
+     * side, whatever the time (LunaCE StatusBarClock): the icons beside it
+     * do not shuffle when 9:59 turns 10:00. 0 keeps the text's own width,
+     * and so does a reading with the date in it.
+     */
+    property real textPadding: -1
+    TextMetrics {
+        id: sampleMetrics
+        font: titleText.font
+        text: "00:00"
+    }
+    implicitWidth: textPadding >= 0 && AppTweaks.dateTimeTweakValue === "timeOnly"
+                   ? Math.max(titleText.contentWidth, Math.round(sampleMetrics.advanceWidth)) + 2 * textPadding
+                   : titleText.contentWidth
     property string timeFormat: "HH24"
     property real fontSize: FontUtils.sizeToPixels("medium")
+    //! Moves the text down (or up, negative) from the middle of the item
+    property real textOffsetY: 0
     signal triggered
 
     /*
@@ -84,7 +100,14 @@ Item {
 
     Text {
         id: titleText
-        anchors.fill: parent
+        // Fixed width (textPadding) centres the reading in a box wider than
+        // it, which would put it on half a pixel as often as not; place it
+        // on whole ones instead.
+        anchors.fill: title.textPadding >= 0 ? undefined : parent
+        anchors.topMargin: title.textOffsetY
+        anchors.bottomMargin: -title.textOffsetY
+        x: title.textPadding >= 0 ? Math.round((title.width - contentWidth) / 2) : 0
+        y: title.textPadding >= 0 ? (title.height - contentHeight) / 2 + title.textOffsetY : 0
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         color: "white"

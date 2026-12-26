@@ -70,7 +70,7 @@
                 "help": "UPPER, lower or Capitalized Case for Tab titles",
                 "key": "tabTitleCase",
                 "type": "ListSelector",
-                "value": "capitalizedCase",
+                "value": "upperCase",
 				"choices": 
 				[ 
 					{

@@ -1,0 +1,12 @@
+[	
+	{	"type"		: "db.kind"
+	,	"object"	: "org.webosports.lunalaunchertabs:1"
+	,	"caller"	: "com.webos.surfacemanager.cardshell"
+	,	"operations":
+		{	"create": "allow"
+		,	"read"	: "allow"
+		,	"update": "allow"
+		,	"delete": "allow"
+		}
+	}
+]
