@@ -37,6 +37,47 @@ Item {
      */
     signal showJustType(int pressedKey, int modifiers)
 
+    /*
+     * A tablet's field is webOS 3's search pill (LunaCE OverlayWindowManager):
+     * its 90x50 background stretched between 40 px end caps, the search icon
+     * 15 px in from the right, and "Just type..." in Prelude 18 oblique at 80%
+     * white, 20 px in from the left and 45 px clear of the right edge.
+     */
+    readonly property bool webOSTabletLayout: Settings.tabletUi
+    function tpx(v) { return Units.gu(v / 10); }
+
+    BorderImage {
+        anchors.fill: parent
+        visible: justTypeFieldItem.webOSTabletLayout
+        border { left: 40; right: 40 }
+        source: "../images/launcher/search-field-bg-launcher.png"
+    }
+    Image {
+        visible: justTypeFieldItem.webOSTabletLayout
+        anchors { right: parent.right; rightMargin: justTypeFieldItem.tpx(15); verticalCenter: parent.verticalCenter }
+        width: justTypeFieldItem.tpx(32); height: width
+        sourceSize: Qt.size(width, height)
+        source: "../images/launcher/search-button-launcher.png"
+    }
+    Text {
+        visible: justTypeFieldItem.webOSTabletLayout
+        anchors { fill: parent; leftMargin: justTypeFieldItem.tpx(20); rightMargin: justTypeFieldItem.tpx(45) }
+        anchors.topMargin: -justTypeFieldItem.tpx(1)
+        verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideRight
+        font.family: "Prelude"
+        font.italic: true
+        font.pixelSize: justTypeFieldItem.tpx(18)
+        text: "Just type..."
+        color: "white"
+        opacity: 0.8
+    }
+
+    Item {
+        id: shellField
+        anchors.fill: parent
+        visible: !justTypeFieldItem.webOSTabletLayout
+
     Image {
         id: bgLeft
         anchors.left: parent.left
@@ -90,6 +131,7 @@ Item {
         color: "white"
         font.family: Settings.fontStatusBar
     }
+    }
     MouseArea {
         anchors.fill: parent
         enabled: justTypeFieldItem.state === "visible"
@@ -114,7 +156,8 @@ Item {
         }
     ]
 
-    transitions: Transition { NumberAnimation { duration: 100 } }
+    // webOS faded it in 200 ms OutCubic (OverlayWindowManager)
+    transitions: Transition { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
 
     Connections {
         target: windowManagerInstance

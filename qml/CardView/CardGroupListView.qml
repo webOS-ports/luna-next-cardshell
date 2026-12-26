@@ -41,7 +41,21 @@ Item {
     //! the positive space and ActiveCardWindowRatio). It was 0.6.
     property real cardScale: Settings.tabletUi ? 0.5145 : 0.617
     property real cardWindowWidth: width*cardScale
-    property real cardWindowHeight: height*cardScale
+    //! On a tablet the card is the maximized window, under the status bar,
+    //! scaled down (LunaCE kActiveScale applies to the positive space), so it
+    //! keeps the window's proportions.
+    property real cardWindowHeight: (Settings.tabletUi ? height - maximizedCardTopMargin : height) * cardScale
+    /*!
+     * Where a card's top sits in card view. A tablet places the middle of its
+     * groups as LunaCE does (CardWindowManager, CardGroup): under the status
+     * bar, 48 px kept for the Just Type field, then 40% of the way down the
+     * rest - y 352 on the TouchPad, well above the middle of the screen. A
+     * phone centres them.
+     */
+    readonly property real cardY: Settings.tabletUi
+        ? Math.round(maximizedCardTopMargin + Units.gu(4.8)
+                     + (height - maximizedCardTopMargin - Units.gu(4.8)) * 0.40 - cardWindowHeight / 2)
+        : height/2 - cardWindowHeight/2
 
     property bool interactiveList: true
     //! A quick launch is up (the tablets' wave, which a finger can start

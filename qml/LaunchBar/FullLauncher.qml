@@ -209,7 +209,9 @@ Item {
 
             SequentialAnimation {
                 PropertyAction { target: fullLauncher; property: "visible" }
-                AnchorAnimation { easing.type:Easing.InOutQuad;  duration: 150 }
+                // webOS's launcherDuration and curve on the TouchPad
+                // (/etc/palm/lunaAnimations.conf): 350 ms InOutQuint, no fade
+                AnchorAnimation { easing.type: Easing.InOutQuint; duration: AppTweaks.disableAnimations ? 0 : 350 }
             }
         }
     ]
@@ -524,7 +526,8 @@ Item {
         highlightFollowsCurrentItem: true
         // Instant on E Ink: a 300 ms slide is a dozen full-screen greyscale
         // updates, each of which the panel flashes for (see AppTweaks.disableAnimations).
-        highlightMoveDuration: AppTweaks.disableAnimations ? 0 : 300
+        // webOS moved to a page in 250 ms (dimensionslauncher.cpp, dynamicssettings.cpp)
+        highlightMoveDuration: AppTweaks.disableAnimations ? 0 : 250
         // Move the tab row in step with the pages: one page of the grid is one
         // tab of the row, the current tab sitting at the row's left edge. The
         // row is left alone while the user scrolls it.

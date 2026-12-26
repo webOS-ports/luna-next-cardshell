@@ -93,8 +93,10 @@ Item {
         windowManagerInstance: launcherItem.windowManagerInstance
 
         anchors.top: parent.top
-        anchors.topMargin: Units.gu(1);
-        width: parent.width * 0.8
+        // a tablet's is webOS 3's: 9 px under the status bar, 0.75 of the
+        // screen's short side wide, as tall as its 50 px art
+        anchors.topMargin: Settings.tabletUi ? Units.gu(0.9) : Units.gu(1);
+        width: Settings.tabletUi ? Math.round(0.75 * Math.min(Settings.displayWidth, Settings.displayHeight)) : parent.width * 0.8
         height: Units.gu(5);
         anchors.horizontalCenter: parent.horizontalCenter
 

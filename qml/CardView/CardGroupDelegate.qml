@@ -214,11 +214,22 @@ Item {
                 property real shiftAngle: isCarded && cardGroupDelegateItem.fan.angle[index] !== undefined
                                           ? cardGroupDelegateItem.fan.angle[index] : 0
 
-                // Turned about its centre, then moved into place
+                // Scaled and turned about the card's centre, then moved into
+                // place. The delegate is as tall as the view, and a tablet's
+                // cards sit above its middle (CardGroupListView.cardY), so its
+                // own centre would pull a side group's cards down as they
+                // shrink.
+                readonly property real cardCentreY: cardGroupListViewInstance.cardY + cardGroupListViewInstance.cardWindowHeight/2
                 transform: [
+                    Scale {
+                        origin.x: slidingCardDelegate.width/2
+                        origin.y: slidingCardDelegate.cardCentreY
+                        xScale: slidingCardDelegate.groupScale
+                        yScale: slidingCardDelegate.groupScale
+                    },
                     Rotation {
                         origin.x: slidingCardDelegate.width/2
-                        origin.y: slidingCardDelegate.height/2
+                        origin.y: slidingCardDelegate.cardCentreY
                         angle: slidingCardDelegate.shiftAngle
                     },
                     Translate {
@@ -256,9 +267,9 @@ Item {
                     return (window && window.userData) || null;
                 }
 
-                scale: slidingCardDelegate.isCurrentItem ? 1.0 : cardGroupListViewInstance.sideGroupScale
+                property real groupScale: slidingCardDelegate.isCurrentItem ? 1.0 : cardGroupListViewInstance.sideGroupScale
                 // Along with the slide of the groups, as LunaSysMgr scaled them
-                Behavior on scale { NumberAnimation { duration: AppTweaks.disableAnimations ? 0 : 300; easing.type: Easing.OutQuart } }
+                Behavior on groupScale { NumberAnimation { duration: AppTweaks.disableAnimations ? 0 : 300; easing.type: Easing.OutQuart } }
 
                 interactive: isCurrentItem &&
                              !!windowUserData && !windowUserData.Drag.active &&
@@ -279,7 +290,7 @@ Item {
 
                     cardHeight: cardGroupListViewInstance.cardWindowHeight
                     cardWidth: cardGroupListViewInstance.cardWindowWidth
-                    cardY: cardGroupListViewInstance.height/2 - cardGroupListViewInstance.cardWindowHeight/2
+                    cardY: cardGroupListViewInstance.cardY
                     maximizedY: cardGroupListViewInstance.maximizedCardTopMargin
                     maximizedHeight: cardGroupListViewInstance.height - cardGroupListViewInstance.maximizedCardTopMargin
                     fullscreenY: 0
