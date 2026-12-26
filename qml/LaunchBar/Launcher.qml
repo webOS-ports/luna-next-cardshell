@@ -132,7 +132,7 @@ Item {
     FullLauncher {
         id: fullLauncherInstance
 
-        iconSize: Units.gu(6);
+        iconSize: webOSTabletLayout ? tpx(64) : Units.gu(6);
         bottomMargin: launchBarInstance.height;
 
         anchors.left: parent.left
@@ -145,7 +145,7 @@ Item {
     LaunchBar {
         id: launchBarInstance
 
-        height: Units.gu(8);
+        height: Settings.tabletUi ? Units.gu(10) : Units.gu(8); // webOS's 100 px on a tablet
         anchors.left: parent.left
         anchors.right: parent.right
         appsModel: launcherItem.appsModel

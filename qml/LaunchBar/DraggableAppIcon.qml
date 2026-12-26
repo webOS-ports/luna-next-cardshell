@@ -31,6 +31,19 @@ Item {
 
     property alias iconWidth: launcherIcon.width
     property alias iconSize: launcherIcon.iconSize
+    property alias titleSpacing: launcherIcon.titleSpacing
+    property alias titlePixelSize: launcherIcon.titlePixelSize
+    property alias titleFontFamily: launcherIcon.titleFontFamily
+
+    /*
+     * webOS's icon cell, when non-zero: a square of this size at the top left
+     * of the item, the rest of which is the gap to the next cell. In it the
+     * icon is centred 11/128 above the middle, the title follows it, and the
+     * edit chrome fills the square (LunaCE launcher_icon_geom_settings.conf).
+     * Zero keeps the shell's own layout, centred in the whole item.
+     */
+    property real cellBox: 0
+    readonly property real cellUnit: cellBox / 128
 
     property int modelIndex: -1
     property alias modelTitle: launcherIcon.appTitle
@@ -61,10 +74,10 @@ Item {
     // walking across the grid should not be flashing while they do it.
     Image {
         source: Qt.resolvedUrl("../images/launcher/edit-icon-bg.png");
-        anchors {
-            fill: parent
-            margins: 3
-        }
+        x: draggableAppIconItem.cellBox > 0 ? 0 : 3
+        y: x
+        width: draggableAppIconItem.cellBox > 0 ? draggableAppIconItem.cellBox : parent.width - 6
+        height: draggableAppIconItem.cellBox > 0 ? draggableAppIconItem.cellBox : parent.height - 6
         fillMode: Image.Stretch
         visible: (draggableAppIconItem.editionMode || draggableAppIconItem.selected) && !draggingActive
     }
@@ -74,8 +87,12 @@ Item {
 
         anchors {
             horizontalCenter: parent.horizontalCenter
+            horizontalCenterOffset: draggableAppIconItem.cellBox > 0 ? (draggableAppIconItem.cellBox - draggableAppIconItem.width) / 2 : 0
             verticalCenter: parent.verticalCenter
-            verticalCenterOffset: 0.5*(launcherIcon.height-draggableAppIconItem.iconSize)-Units.gu(1.4)
+            verticalCenterOffset: draggableAppIconItem.cellBox > 0
+                ? Math.round(draggableAppIconItem.cellBox / 2 - 11 * draggableAppIconItem.cellUnit - draggableAppIconItem.iconSize / 2)
+                  + launcherIcon.height / 2 - draggableAppIconItem.height / 2
+                : 0.5*(launcherIcon.height-draggableAppIconItem.iconSize)-Units.gu(1.4)
         }
 
         showTitle: true
@@ -97,11 +114,12 @@ Item {
                                        ( "edit-button-delete" + (highlight?"-highlight":"")) :
                                        ( "edit-button-remove" + (highlight?"-highlight":""))
         source: Qt.resolvedUrl("../images/launcher/"+iconFile+".png");
-        anchors {
-            top: parent.top
-            right: parent.right
-        }
-        width: launcherIcon.width*0.4; height: width
+        // webOS put the 32 px badge's centre 50 px up and left of the cell's
+        x: draggableAppIconItem.cellBox > 0 ? Math.round(draggableAppIconItem.cellBox / 2 - 50 * draggableAppIconItem.cellUnit - width / 2)
+                                            : parent.width - width
+        y: draggableAppIconItem.cellBox > 0 ? x : 0
+        width: draggableAppIconItem.cellBox > 0 ? Math.round(32 * draggableAppIconItem.cellUnit) : launcherIcon.width*0.4
+        height: width
         fillMode: Image.PreserveAspectFit
         visible: draggableAppIconItem.editionMode && !draggingActive &&
                  (draggableAppIconItem.modelRemovable || draggableAppIconItem.modelHideable)

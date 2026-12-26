@@ -962,7 +962,7 @@ WindowManager {
          * derived from it, so all of them inset together.
          *
          * Unchanged on every device that declares no cutout: barHeight is then
-         * exactly contentHeight, which is Units.gu(3).
+         * exactly contentHeight: Units.gu(3), or 2.8 on a tablet.
          */
         height: statusBarInstance.barHeight
 

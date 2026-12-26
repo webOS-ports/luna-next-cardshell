@@ -65,7 +65,8 @@ Item {
      * starts lower down loses far less to it - on radon 3px a side rather than
      * the 17px it would lose centred, or the 75px a naive full-radius inset takes.
      */
-    readonly property real contentHeight: Units.gu(3)
+    // webOS's tablet bar was 28 TouchPad px (LunaCE StatusBar, 20x28 background tile)
+    readonly property real contentHeight: Settings.tabletUi ? Units.gu(2.8) : Units.gu(3)
     readonly property real barHeight: contentBelowCutout
                                       ? ScreenShape.topCutoutBottom(oneRowHeight, shapeAngle) + contentHeight
                                       : oneRowHeight
