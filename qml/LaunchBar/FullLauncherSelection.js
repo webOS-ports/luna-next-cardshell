@@ -238,6 +238,9 @@ function launchSelection() {
     var grid = currentGrid();
     if( !grid || !grid.currentItem ) return false;
 
-    fullLauncher.startLaunchApplication(grid.currentItem.modelId, grid.currentItem.modelParams);
+    if( grid.currentItem.isGroup )
+        fullLauncher.openGroup(grid.currentItem);
+    else
+        fullLauncher.startLaunchApplication(grid.currentItem.modelId, grid.currentItem.modelParams);
     return true;
 }

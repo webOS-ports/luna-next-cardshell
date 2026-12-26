@@ -152,6 +152,142 @@ Item {
     }
 
     /*
+     * App groups (webOS CE's launcher folders, LunaCE reorderablepage.cpp and
+     * groupoverlay.cpp). An app dragged so that its icon stays over the middle
+     * 60 % of another for 300 ms lights that one up, and dropped there the two
+     * make a group named "Group", or it joins that group. Over the rest of a
+     * cell the drag reorders, as before. A group can be dragged like an app,
+     * but not into another group, nor onto the launch bar.
+     */
+    readonly property real groupCore: 0.6
+    readonly property int groupDwellMs: 300
+    //! The id of the icon the drag has stayed over the middle of: a drop now makes a group
+    property string groupTargetId: ""
+    property string __groupHoverId: ""
+    Timer {
+        id: groupDwell
+        interval: fullLauncher.groupDwellMs
+        onTriggered: fullLauncher.groupTargetId = fullLauncher.__groupHoverId
+    }
+
+    //! Whether the drag at point (in grid coordinates) is over the middle of
+    //! another icon, and so waits there rather than reorders
+    function hoverForGroup(grid, source, point) {
+        var contentPoint = Qt.point(point.x, point.y + grid.contentY);
+        // The drag's hot spot is the dragged cell's centre; the icon is
+        // drawn in the webOS cell at its top left
+        contentPoint.x -= (fullLauncher.cellWidth - fullLauncher.webOSCellWidth) / 2;
+        contentPoint.y -= (fullLauncher.cellHeight - fullLauncher.webOSCellHeight) / 2;
+        var index = grid.indexAt(contentPoint.x, contentPoint.y);
+        var item = index >= 0 ? grid.itemAtIndex(index) : null;
+        if( source && !source.isGroup && item && item.modelId !== "" && item.modelId !== source.modelId ) {
+            var half = fullLauncher.webOSCellWidth * groupCore / 2;
+            var centreX = item.x + fullLauncher.webOSCellWidth / 2;
+            var centreY = item.y + fullLauncher.webOSCellHeight / 2;
+            if( Math.abs(contentPoint.x - centreX) < half && Math.abs(contentPoint.y - centreY) < half ) {
+                if( item.modelId !== __groupHoverId ) {
+                    __groupHoverId = item.modelId;
+                    groupTargetId = "";
+                    groupDwell.restart();
+                }
+                return true;
+            }
+        }
+        endGroupHover();
+        return false;
+    }
+    function endGroupHover() {
+        groupDwell.stop();
+        __groupHoverId = "";
+        groupTargetId = "";
+    }
+
+    function __memberOf(source) {
+        return { id: source.modelId, title: source.modelTitle, icon: source.modelIcon,
+                 params: LaunchParams.toModel(source.modelParams), removable: !!source.modelRemovable };
+    }
+    function __indexOfId(model, id) {
+        for( var i = 0; i < model.count; ++i )
+            if( model.get(i).id === id ) return i;
+        return -1;
+    }
+
+    //! The dragged app (source) let go over targetId, which is lit
+    function dropIntoGroup(model, targetId, source) {
+        var config = fullLauncher.launcherTabConfig;
+        var index = __indexOfId(model, targetId);
+        if( index < 0 ) return;
+        var member = __memberOf(source);
+        var target = model.get(index);
+        if( config.isGroup(targetId) ) {
+            var members = JSON.parse(target.members);
+            members.push(member);
+            config.addToGroup(targetId, member.id);
+            model.setProperty(index, "members", JSON.stringify(members));
+        }
+        else {
+            var first = { id: target.id, title: target.title, icon: target.icon,
+                          params: LaunchParams.toModel(target.params), removable: !!target.removable };
+            var groupId = config.makeGroup(target.id, member.id);
+            model.set(index, model.groupEntry(groupId, config.defaultGroupName, [first, member]));
+        }
+        // Saved at once, not when edit mode ends: the tabs rebuild themselves
+        // from the saved layout, and the group must be in it by then
+        Qt.callLater(saveLauncherLayout);
+    }
+
+    //! The model the open group is in
+    property var __groupModel: null
+
+    function openGroup(icon) {
+        var model = flkMouseArea.currentGrid ? flkMouseArea.currentGrid.model : null;
+        if( !model || !icon.isGroup ) return;
+        __groupModel = model;
+        var members = [];
+        try { members = JSON.parse(icon.modelMembers); } catch (e) {}
+        var from = icon.mapToItem(fullLauncher, fullLauncher.webOSCellWidth / 2, fullLauncher.webOSCellHeight / 2);
+        groupOverlay.open(icon.modelId, icon.modelTitle, members, from);
+    }
+
+    //! Held in the open group: the member goes back onto the page, after the group
+    function popOutOfGroup(appId) {
+        var model = __groupModel, groupId = groupOverlay.groupId;
+        var index = model ? __indexOfId(model, groupId) : -1;
+        if( index < 0 ) return;
+        var members = groupOverlay.members.slice();
+        var popped = null, left = [];
+        for( var i = 0; i < members.length; ++i ) {
+            if( members[i].id === appId ) popped = members[i];
+            else left.push(members[i]);
+        }
+        if( !popped ) return;
+        fullLauncher.launcherTabConfig.removeFromGroup(groupId, appId);
+        var appEntry = function(m) {
+            return { title: m.title, icon: m.icon, id: m.id, params: LaunchParams.toModel(m.params), removable: !!m.removable, members: "" };
+        };
+        model.insert(index + 1, appEntry(popped));
+        if( left.length < 2 ) {
+            // one member left is no group: it shows as itself
+            if( left.length === 1 ) model.set(index, appEntry(left[0]));
+            else model.remove(index);
+            groupOverlay.close();
+        }
+        else {
+            model.setProperty(index, "members", JSON.stringify(left));
+            groupOverlay.members = left;
+        }
+        Qt.callLater(saveLauncherLayout);
+    }
+
+    function renameGroup(groupId, name) {
+        fullLauncher.launcherTabConfig.renameGroup(groupId, name);
+        var model = __groupModel;
+        var index = model ? __indexOfId(model, groupId) : -1;
+        if( index >= 0 ) model.setProperty(index, "title", String(name).trim());
+        if( groupOverlay.groupId === groupId ) groupOverlay.name = String(name).trim();
+    }
+
+    /*
      * The tab row holds the built-in tabs, the Android tab right after Apps
      * when it is enabled, then the tabs the user added; each row's text is
      * the tab's id and its label the name the user gave it, if any. Rows
@@ -252,6 +388,7 @@ Item {
 
     onStateChanged: {
         addTabShown = false;
+        if( state !== "visible" ) groupOverlay.close();
         if( state !== "visible" ) Selection.reset();
     }
 
@@ -903,10 +1040,18 @@ Item {
                     function onPlacementsChanged() {
                         gridTabModel.refreshConfig();
                     }
+                    function onGroupsLoaded() {
+                        gridTabModel.refreshConfig();
+                    }
                 }
 
                 delegate: DraggableAppIcon {
+                    id: gridIcon
                     selected: fullLauncher.keyboardSelectionActive && GridView.isCurrentItem
+                    modelMembers: model.members ? model.members : ""
+                    groupTitleBelowArt: fullLauncher.webOSPhoneLayout
+                    groupTarget: fullLauncher.groupTargetId !== "" && fullLauncher.groupTargetId === model.id
+                    onOpenGroup: if( !fullLauncher.isEditionActive ) fullLauncher.openGroup(gridIcon)
 
                     modelTitle: model.title
                     modelIcon: model.icon
@@ -953,7 +1098,7 @@ Item {
 
                 /* Drop areas of the grid */
                 DropArea {
-                    keys: [ "launcher-app" ] // launcher icons only, not ones off the launch bar
+                    keys: [ "launcher-app", "launcher-group" ] // launcher icons only, not ones off the launch bar
                     // drop area on the left side of the grid
                     anchors {
                         top: parent.top; bottom: parent.bottom; left: parent.left
@@ -980,7 +1125,7 @@ Item {
                     }
                 }
                 DropArea {
-                    keys: [ "launcher-app" ] // launcher icons only, not ones off the launch bar
+                    keys: [ "launcher-app", "launcher-group" ] // launcher icons only, not ones off the launch bar
                     // drop area on the right side of the grid
                     anchors {
                         top: parent.top; bottom: parent.bottom; right: parent.right
@@ -1005,14 +1150,19 @@ Item {
                     }
                 }
                 DropArea {
-                    keys: [ "launcher-app" ] // launcher icons only, not ones off the launch bar
+                    id: gridDropArea
+                    keys: [ "launcher-app", "launcher-group" ] // launcher icons only, not ones off the launch bar
                     // main drop area covering the grid
                     property int placeHolderPosition;
                     anchors {
                         fill: parent
                         margins: Units.gu(1)
                     }
-                    onEntered: {
+                    onEntered: function(drag) {
+                        // a new drag: its speed is measured from here
+                        lastDrag = Qt.point(drag.x, drag.y);
+                        lastDragAt = Date.now();
+                        moveEvents = 0;
                         // Find what index the drag is covering
                         var coordsDragInGridView = mapToItem(fullLauncherGridView, drag.x, drag.y);
                         placeHolderPosition = fullLauncherGridView.indexAt(coordsDragInGridView.x, coordsDragInGridView.y+fullLauncherGridView.contentY);
@@ -1022,11 +1172,44 @@ Item {
                             placeHolderPosition = gridTabModel.count;
                         }
 
-                        gridTabModel.insert(placeHolderPosition, {title: "", icon: "", id: "", params: "", removable: false});
+                        gridTabModel.insert(placeHolderPosition, {title: "", icon: "", id: "", params: "", removable: false, members: ""});
                     }
-                    onPositionChanged: {
+                    /*
+                     * LunaCE's ReorderablePage looks at the layout only while the finger
+                     * is all but still (DynamicsSettings): on every fourth move slower than
+                     * 1/8 TouchPad px per ms (its Manhattan distance, shifted left by 3,
+                     * over the ms since the last one, below 1), or after 60 ms without a
+                     * move. An icon carried across the others does not shuffle them, and
+                     * the one it is aimed at stays put for it to be dropped onto.
+                     */
+                    property point lastDrag: Qt.point(0, 0)
+                    property real lastDragAt: 0
+                    property int moveEvents: 0
+                    Timer {
+                        id: dragStill
+                        interval: 60
+                        onTriggered: gridDropArea.sampleDrag()
+                    }
+                    onPositionChanged: function(drag) {
+                        var now = Date.now();
+                        var dist = Math.round((Math.abs(drag.x - lastDrag.x) + Math.abs(drag.y - lastDrag.y)) / fullLauncher.tpx(1));
+                        var dt = now - lastDragAt;
+                        var slow = dt > 0 && Math.floor(dist * 8 / dt) < 1;
+                        lastDrag = Qt.point(drag.x, drag.y);
+                        lastDragAt = now;
+                        dragStill.stop();
+                        if( ++moveEvents >= 4 && slow ) sampleDrag();
+                        else dragStill.restart();
+                    }
+                    function sampleDrag() {
+                        moveEvents = 0;
+                        if( !drag.source ) return;
+                        var coordsDragInGridView = mapToItem(fullLauncherGridView, lastDrag.x, lastDrag.y);
+                        // Over the middle of another icon, the drag waits to make a group
+                        // rather than moving the placeholder there
+                        if( fullLauncher.hoverForGroup(fullLauncherGridView, drag.source, coordsDragInGridView) )
+                            return;
                         // Move the placeholder where the drag is
-                        var coordsDragInGridView = mapToItem(fullLauncherGridView, drag.x, drag.y);
                         var destPlaceHolderPosition = fullLauncherGridView.indexAt(coordsDragInGridView.x, coordsDragInGridView.y+fullLauncherGridView.contentY);
                         if( destPlaceHolderPosition >= 0 && destPlaceHolderPosition < gridTabModel.count &&
                             placeHolderPosition !== destPlaceHolderPosition ) {
@@ -1035,17 +1218,29 @@ Item {
                         }
                     }
                     onExited: {
+                        dragStill.stop();
+                        fullLauncher.endGroupHover();
                         // The placeholder represents a real data: remove it
                         gridTabModel.remove(placeHolderPosition);
                     }
                     onDropped: {
+                        dragStill.stop();
+                        var groupTarget = fullLauncher.groupTargetId;
+                        fullLauncher.endGroupHover();
+                        if( groupTarget !== "" && !drag.source.isGroup ) {
+                            // onto another icon: the two make a group, or it goes into that group
+                            gridTabModel.remove(placeHolderPosition);
+                            fullLauncher.dropIntoGroup(gridTabModel, groupTarget, drag.source);
+                            return;
+                        }
                         // The placeholder represents a real data: remove it
                         gridTabModel.set(placeHolderPosition,
                                  {title : drag.source.modelTitle,
                                    icon: drag.source.modelIcon,
                                    id: drag.source.modelId,
                                    params: LaunchParams.toModel(drag.source.modelParams),
-                                   removable: drag.source.modelRemovable});
+                                   removable: drag.source.modelRemovable,
+                                   members: drag.source.modelMembers});
                     }
                 }
             }
@@ -1192,7 +1387,8 @@ Item {
                                                  icon: draggedLauncherIcon.modelIcon,
                                                  id: draggedLauncherIcon.modelId,
                                                  params: LaunchParams.toModel(draggedLauncherIcon.modelParams),
-                                                 removable: draggedLauncherIcon.modelRemovable});
+                                                 removable: draggedLauncherIcon.modelRemovable,
+                                                 members: draggedLauncherIcon.modelMembers});
                         }
 
                         draggedLauncherIcon.draggingActive = false;
@@ -1219,6 +1415,7 @@ Item {
             titleFontFamily: "Prelude"
             titleLineHeight: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(19) : fullLauncher.tpx(17)
             elideLongWords: fullLauncher.webOSPhoneLayout
+            groupTitleBelowArt: fullLauncher.webOSPhoneLayout
 
             editionMode: fullLauncher.isEditionActive
 
@@ -1235,6 +1432,7 @@ Item {
                 draggedLauncherIcon.modelIndex = targetItem.modelIndex
                 draggedLauncherIcon.modelRemovable = targetItem.modelRemovable
                 draggedLauncherIcon.modelHideable = false
+                draggedLauncherIcon.modelMembers = targetItem.modelMembers
 
                 draggedLauncherIcon.x = atX;
                 draggedLauncherIcon.y = atY;
@@ -1282,6 +1480,19 @@ Item {
         console.warn("Could not remove application: " + message);
     }
 
+    GroupOverlay {
+        id: groupOverlay
+        objectName: "groupOverlay"
+        anchors.fill: parent
+        tpx: fullLauncher.tpx(1)
+        onLaunchMember: (appId, appParams) => fullLauncher.startLaunchApplication(appId, appParams)
+        onPopOutMember: (appId) => fullLauncher.popOutOfGroup(appId)
+        onRenameRequested: {
+            tabNameDialog.groupId = groupOverlay.groupId;
+            tabNameDialog.show("Rename Group", groupOverlay.name, false, true);
+        }
+    }
+
     TabNameDialog {
         id: tabNameDialog
         objectName: "tabNameDialog"
@@ -1289,8 +1500,15 @@ Item {
         tpx: fullLauncher.tpx(1)
         //! The tab being renamed, "" for a new one
         property string tabId: ""
+        //! Or the group being renamed
+        property string groupId: ""
+        onDismissed: groupId = ""
         onAccepted: function(name) {
             var config = fullLauncher.launcherTabConfig;
+            if( groupId !== "" ) {
+                fullLauncher.renameGroup(groupId, name);
+                return;
+            }
             if( tabId === "" ) {
                 if( config.addTab(name) !== "" )
                     tabRowList.currentIndex = launcherTabsModel.count - 1;

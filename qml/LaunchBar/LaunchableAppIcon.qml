@@ -43,6 +43,19 @@ Item {
     //! broken anywhere, as on Lunacy's phone: its narrower label met such
     //! words often, and "AccuWeathe" over "r" read as two words.
     property bool elideLongWords: false
+    //! A launcher group's members, as JSON ([{ id, title, icon }]); "" for an
+    //! app. A group shows GroupIcon's art in place of an icon, 68 / 64 of the
+    //! icon size round the icon's centre.
+    property string groupMembers: ""
+    readonly property bool isGroup: groupMembers.length > 0
+    readonly property var __members: {
+        if (!isGroup) return [];
+        try { return JSON.parse(groupMembers); } catch (e) { return []; }
+    }
+    //! Lunacy's phone: the title goes under the group's art, which stands
+    //! taller than an icon, rather than under where an icon would end
+    property bool groupTitleBelowArt: false
+    readonly property real __groupArtSize: Math.round(iconSize * 68 / 64)
     property bool glow: false
     //! Whether that glow breathes. A dragged icon does, to say it is in flight;
     //! anything else stays lit, because a highlight the user is moving around
@@ -60,7 +73,8 @@ Item {
         id: appIconColumn
 
         width: parent.width
-        spacing: launchableAppIcon.titleSpacing
+        spacing: launchableAppIcon.titleSpacing +
+                 (launchableAppIcon.isGroup && launchableAppIcon.groupTitleBelowArt ? (launchableAppIcon.__groupArtSize - iconSize) / 2 : 0)
 
         Item {
             width: iconSize
@@ -70,11 +84,13 @@ Item {
             // Behind the icon, so it reaches round it and shows through it
             IconGlow {
                 id: glowingIcon
-                anchors.fill: parent
+                anchors.centerIn: parent
+                width: launchableAppIcon.isGroup ? launchableAppIcon.__groupArtSize : parent.width
+                height: width
                 visible: glow
                 radius: launchableAppIcon.pulse ? 4 : 12
                 color: "white"
-                source: appIconImage
+                source: launchableAppIcon.isGroup ? groupArt : appIconImage
 
                 SequentialAnimation on radius {
                     running: glow && launchableAppIcon.pulse
@@ -98,7 +114,17 @@ Item {
 
                 sourceSize.height: height
                 sourceSize.width: width
-                source: FileUtils.exists(launchableAppIcon.appIcon) ? launchableAppIcon.appIcon : Qt.resolvedUrl("../images/default-app-icon.png")
+                visible: !launchableAppIcon.isGroup
+                source: launchableAppIcon.isGroup ? "" : FileUtils.exists(launchableAppIcon.appIcon) ? launchableAppIcon.appIcon : Qt.resolvedUrl("../images/default-app-icon.png")
+            }
+
+            GroupIcon {
+                id: groupArt
+                visible: launchableAppIcon.isGroup
+                anchors.centerIn: parent
+                width: launchableAppIcon.__groupArtSize
+                height: width
+                members: launchableAppIcon.__members
             }
         }
 

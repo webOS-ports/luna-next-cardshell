@@ -15,7 +15,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>
  */
 
-import QtQuick 2.0
+import QtQuick 2.5
 import LunaNext.Common 0.1
 
 Item {
@@ -36,6 +36,14 @@ Item {
     property alias titleFontFamily: launcherIcon.titleFontFamily
     property alias titleLineHeight: launcherIcon.titleLineHeight
     property alias elideLongWords: launcherIcon.elideLongWords
+    property alias groupTitleBelowArt: launcherIcon.groupTitleBelowArt
+    //! A launcher group's members as JSON, "" for an app (LaunchableAppIcon)
+    property alias modelMembers: launcherIcon.groupMembers
+    readonly property bool isGroup: launcherIcon.isGroup
+    //! An app is being dragged over the middle of this one, long enough that
+    //! letting go makes a group of them: lit, as the one the drop will go to
+    property bool groupTarget: false
+    signal openGroup()
 
     /*
      * webOS's icon cell, when cellWidth is non-zero: a box at the top left of
@@ -74,7 +82,9 @@ Item {
     Drag.source: draggableAppIconItem
     // The launch bar takes these (LaunchBar's launcherAppDropArea); the grid's
     // own drop areas set no keys and take anything.
-    Drag.keys: [ "launcher-app" ]
+    // A group is no app for the launch bar: it gets its own key, which only
+    // the grid takes.
+    Drag.keys: isGroup ? [ "launcher-group" ] : [ "launcher-app" ]
     Drag.hotSpot.x: width / 2
     Drag.hotSpot.y: height / 2
 
@@ -117,11 +127,14 @@ Item {
 
         // In edition mode every icon wears the chrome, so there the selected one
         // is told apart by a glow as well - lit, not pulsing like a drag.
-        glow: draggableAppIconItem.draggingActive ||
+        glow: draggableAppIconItem.draggingActive || draggableAppIconItem.groupTarget ||
               (draggableAppIconItem.selected && draggableAppIconItem.editionMode)
         pulse: draggableAppIconItem.draggingActive
 
-        onStartLaunchApplication: (appId, appParams) => draggableAppIconItem.startLaunchApplication(appId, appParams);
+        onStartLaunchApplication: (appId, appParams) => {
+            if (draggableAppIconItem.isGroup) draggableAppIconItem.openGroup();
+            else draggableAppIconItem.startLaunchApplication(appId, appParams);
+        }
     }
 
     // App uninstall/remove icon
