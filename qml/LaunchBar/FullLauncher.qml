@@ -48,6 +48,21 @@ Item {
     readonly property bool webOSTabletLayout: Settings.tabletUi
     function tpx(v) { return Units.gu(v / 10); }
 
+    /*
+     * A phone is laid out as Lunacy laid webOS 3's launcher out on one
+     * (Lunacy Docs/phone.md, Launcher.Phone), the TouchPad's parts tightened
+     * for a screen a third as wide: cells 84 wide and 112 tall around a 56 px
+     * icon, as many columns as fit between 6 px margins with the rest shared
+     * out as gaps either side of each cell, rows 9 px apart and 14 px under
+     * a 40 px tab bar whose 150 px tabs scroll sideways.
+     */
+    readonly property bool webOSPhoneLayout: !Settings.tabletUi
+    readonly property real webOSCellWidth: webOSTabletLayout ? tabletCellSize : tpx(84)
+    readonly property real webOSCellHeight: webOSTabletLayout ? tabletCellSize : tpx(112)
+    readonly property real phoneMargin: tpx(6)
+    readonly property int phoneColumns: Math.max(1, Math.floor((width - 2 * phoneMargin) / webOSCellWidth))
+    readonly property real phoneColumnGap: Math.max(0, Math.floor((width - 2 * phoneMargin - phoneColumns * webOSCellWidth) / phoneColumns))
+
     readonly property real tabletCellSize: tpx(128)
     readonly property real tabletGridLeftMargin: tpx(27)
     readonly property real tabletGridTopMargin: tpx(20)
@@ -72,13 +87,13 @@ Item {
         return Math.floor(remainingHSpace / nbCellsPerLine);
     }
 
-    property real appIconWidth: webOSTabletLayout ? tpx(100) : iconSize*1.5
+    property real appIconWidth: webOSTabletLayout ? tpx(100) : tpx(80)
     property real appIconHMargin: calculateAppIconHMargin(fullLauncher, appIconWidth)
 
     property real cellWidth: webOSTabletLayout ? tabletCellSize + Math.max(0, tabletColumnGap(tabletColumns))
-                                               : appIconWidth + appIconHMargin
+                                               : webOSCellWidth + phoneColumnGap
     property real cellHeight: webOSTabletLayout ? tabletCellSize + tabletRowGap
-                                                : iconSize + Units.gu(1.4)*2 + Units.gu(3)  // we give margin for two lines of text
+                                                : webOSCellHeight + tpx(9)
 
     property bool isEditionActive: false
     //! A quick launch is up over it (the tablets' wave, which can start on
@@ -252,7 +267,7 @@ Item {
         id: tabRowList
         anchors.top: parent.top
         width: parent.width
-        height: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(50) : Units.gu(4)
+        height: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(50) : fullLauncher.tpx(40)
         orientation: ListView.Horizontal
 
         // A row whose tabs all fit (a tablet) has nothing to scroll to.
@@ -268,17 +283,42 @@ Item {
         // the row empty (LunaCE pagetabbar.cpp).
         readonly property real scrollingTabWidth: fullLauncher.webOSTabletLayout
                                                   ? Math.min(width / Math.max(1, count), fullLauncher.tpx(150))
-                                                  : Units.gu(20)
+                                                  : fullLauncher.tpx(150)
         readonly property bool scrollingTabs: fixedWidthTabs && count * scrollingTabWidth > width
 
-        // Scrolling tabs follow the pages below instead (see tabContentList's
-        // onContentXChanged), so they move with the finger rather than after it.
+        // Scrolling tabs: the current tab is brought fully into view, no
+        // further, in 250 ms InQuad along with the page (Lunacy's phone tab
+        // bar). It used to move in step with the pages, the current tab at
+        // the left edge, so the whole row slid by a tab at every page.
         highlightRangeMode: scrollingTabs ? ListView.NoHighlightRange : ListView.ApplyRange
         preferredHighlightBegin: 0
-        preferredHighlightEnd: scrollingTabs ? scrollingTabWidth : tabRowList.width
-        footer: Item {
-            width: tabRowList.scrollingTabs ? Math.max(0, tabRowList.width - tabRowList.scrollingTabWidth) : 0
-            height: tabRowList.height
+        preferredHighlightEnd: tabRowList.width
+        NumberAnimation {
+            id: tabReveal
+            target: tabRowList
+            property: "contentX"
+            duration: 250
+            easing.type: Easing.InQuad
+        }
+        function reveal(i) {
+            if (!scrollingTabs || dragging || flicking || i < 0)
+                return;
+            var left = originX + i * scrollingTabWidth, right = left + scrollingTabWidth;
+            var to = contentX;
+            if (left < contentX)
+                to = left;
+            else if (right > contentX + width)
+                to = right - width;
+            to = Math.max(originX, Math.min(to, originX + contentWidth - width));
+            if (Math.abs(to - contentX) < 0.5)
+                return;
+            tabReveal.stop();
+            if (AppTweaks.disableAnimations) {
+                contentX = to;
+                return;
+            }
+            tabReveal.to = to;
+            tabReveal.start();
         }
         highlightMoveDuration: AppTweaks.disableAnimations ? 0 : 500
         highlightMoveVelocity: -1
@@ -295,7 +335,8 @@ Item {
             source: Qt.resolvedUrl("../images/launcher/dark-arrow-left.png")
             height: Units.gu(2.5)
             fillMode: Image.PreserveAspectFit
-            visible: !tabRowList.atXBeginning
+            // none in webOS's scrolling tab bar (Lunacy's phone layout)
+            visible: !tabRowList.atXBeginning && !fullLauncher.webOSPhoneLayout
             smooth: true
             MouseArea {
                 anchors.fill: parent
@@ -315,7 +356,7 @@ Item {
                         "../images/launcher/dark-arrow-right.png")
             height: Units.gu(2.5)
             fillMode: Image.PreserveAspectFit
-            visible: !tabRowList.atXEnd
+            visible: !tabRowList.atXEnd && !fullLauncher.webOSPhoneLayout
             smooth: true
             MouseArea {
                 anchors.fill: parent
@@ -348,7 +389,7 @@ Item {
                 text: tabRowDelegate.text
                 font.family: "Prelude"
                 font.bold: true
-                font.pixelSize: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(16) : FontUtils.sizeToPixels("medium")
+                font.pixelSize: fullLauncher.tpx(16)
                 color: tabRowDelegate.checked || tabRowDelegate.highlight ? "#FFFFFF" : "#C8C8C8"
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
@@ -358,14 +399,24 @@ Item {
 
             property bool highlight: false
 
-            background: BorderImage {
-                readonly property string neutralButtonImage: Qt.resolvedUrl("../images/launcher/tab-bg.png");
-                readonly property string neutralButtonImagePressed: Qt.resolvedUrl("../images/launcher/tab-selected-bg.png");
-                readonly property string neutralButtonImageHighlight: Qt.resolvedUrl("../images/launcher/tab-highlight.png");
+            // The art is the TouchPad's, its slices in TouchPad pixels: drawn
+            // at that scale, or its 20 px caps would shrink on a denser screen
+            background: Item {
+                BorderImage {
+                    readonly property string neutralButtonImage: Qt.resolvedUrl("../images/launcher/tab-bg.png");
+                    readonly property string neutralButtonImagePressed: Qt.resolvedUrl("../images/launcher/tab-selected-bg.png");
+                    readonly property string neutralButtonImageHighlight: Qt.resolvedUrl("../images/launcher/tab-highlight.png");
 
-                property int borderSize: tabRowDelegate.checked ? 20 : 4
-                border { top: 20; bottom: 20; left: borderSize; right: borderSize }
-                source: tabRowDelegate.highlight ? neutralButtonImageHighlight : tabRowDelegate.checked ? neutralButtonImagePressed: neutralButtonImage;
+                    readonly property real unit: fullLauncher.tpx(1)
+                    transformOrigin: Item.TopLeft
+                    scale: unit
+                    width: parent.width / unit
+                    height: parent.height / unit
+                    smooth: true
+                    property int borderSize: tabRowDelegate.checked ? 20 : 4
+                    border { top: 20; bottom: 20; left: borderSize; right: borderSize }
+                    source: tabRowDelegate.highlight ? neutralButtonImageHighlight : tabRowDelegate.checked ? neutralButtonImagePressed: neutralButtonImage;
+                }
             }
 
             onClicked: {
@@ -378,8 +429,11 @@ Item {
             // the selected tab hides its own (LunaCE pagetab.cpp).
             BorderImage {
                 x: 0
-                anchors { top: parent.top; bottom: parent.bottom }
+                transformOrigin: Item.TopLeft
+                scale: fullLauncher.tpx(1)
+                height: parent.height / scale
                 border { top: 20; bottom: 20 }
+                smooth: true
                 source: Qt.resolvedUrl("../images/launcher/tab-divider.png");
                 visible: index > 0 && !tabRowDelegate.ListView.isCurrentItem
             }
@@ -462,7 +516,6 @@ Item {
     Image {
         anchors { left: parent.left; right: parent.right; bottom: tabContentList.bottom }
         height: fullLauncher.tpx(8)
-        visible: fullLauncher.webOSTabletLayout
         source: Qt.resolvedUrl("../images/launcher/quicklaunch-shadow.png")
         // Stretched to the strip's height, tiled along it: a sourceSize
         // never enlarges a PNG, so Tile left a phone's strip with the
@@ -595,18 +648,9 @@ Item {
         // panel flashes for.
         highlightRangeMode: ListView.NoHighlightRange
         highlightFollowsCurrentItem: false
-        // Move the tab row in step with the pages: one page of the grid is one
-        // tab of the row, the current tab sitting at the row's left edge. The
-        // row is left alone while the user scrolls it.
-        onContentXChanged: {
-            if( !tabRowList.scrollingTabs || tabRowList.dragging || tabRowList.flicking || width <= 0 )
-                return;
-            tabRowList.contentX = tabRowList.originX +
-                (contentX - originX) * tabRowList.scrollingTabWidth / width;
-        }
-
         onCurrentIndexChanged: {
             tabRowList.currentIndex = currentIndex;
+            tabRowList.reveal(currentIndex);
             // A tap on a tab, or an arrow, changes the index: go there as
             // webOS did
             if (!__pageMoveOwnIndex && !dragging)
@@ -629,11 +673,14 @@ Item {
             GridView {
                 id: fullLauncherGridView
                 // webOS anchored the grid at the left, not in the middle
+                // a phone's is centred, each cell with half its gap either side
                 x: fullLauncher.webOSTabletLayout ? fullLauncher.tabletGridLeftMargin
+                 : fullLauncher.webOSPhoneLayout ? Math.round((parent.width - width) / 2 + fullLauncher.phoneColumnGap / 2)
                                                   : Math.round((parent.width - width) / 2)
                 anchors.top: parent.top
-                anchors.topMargin: fullLauncher.webOSTabletLayout ? fullLauncher.tabletGridTopMargin : Units.gu(1)
+                anchors.topMargin: fullLauncher.webOSTabletLayout ? fullLauncher.tabletGridTopMargin : fullLauncher.tpx(14)
                 width: fullLauncher.webOSTabletLayout ? fullLauncher.tabletColumns * fullLauncher.cellWidth
+                     : fullLauncher.webOSPhoneLayout ? fullLauncher.phoneColumns * fullLauncher.cellWidth
                                                       : Math.floor(fullLauncher.width / fullLauncher.cellWidth) * fullLauncher.cellWidth
                 height: parent.height - anchors.topMargin
                 interactive: !fullLauncher.scrollingStopped
@@ -691,11 +738,17 @@ Item {
                     iconWidth: fullLauncher.appIconWidth
                     iconSize: fullLauncher.iconSize
 
-                    cellBox: fullLauncher.webOSTabletLayout ? fullLauncher.tabletCellSize : 0
-                    titleSpacing: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(2) : 0
-                    titlePixelSize: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(14) : Units.gu(1.4)
-                    titleFontFamily: fullLauncher.webOSTabletLayout ? "Prelude" : ""
-                    titleLineHeight: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(19) : 0
+                    cellWidth: fullLauncher.webOSCellWidth
+                    cellHeight: fullLauncher.webOSCellHeight
+                    tpx: fullLauncher.tpx(1)
+                    iconLift: fullLauncher.webOSTabletLayout ? 11 : 10
+                    badgeDx: fullLauncher.webOSTabletLayout ? -50 : -30
+                    badgeDy: fullLauncher.webOSTabletLayout ? -50 : -44
+                    titleSpacing: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(2) : fullLauncher.tpx(4)
+                    titlePixelSize: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(14) : fullLauncher.tpx(13)
+                    titleFontFamily: "Prelude"
+                    titleLineHeight: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(19) : fullLauncher.tpx(17)
+                    elideLongWords: fullLauncher.webOSPhoneLayout
 
                     editionMode: fullLauncher.isEditionActive
 
@@ -971,11 +1024,17 @@ Item {
             iconWidth: fullLauncher.appIconWidth
             iconSize: fullLauncher.iconSize
 
-            cellBox: fullLauncher.webOSTabletLayout ? fullLauncher.tabletCellSize : 0
-            titleSpacing: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(2) : 0
-            titlePixelSize: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(14) : Units.gu(1.4)
-            titleFontFamily: fullLauncher.webOSTabletLayout ? "Prelude" : ""
-            titleLineHeight: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(19) : 0
+            cellWidth: fullLauncher.webOSCellWidth
+            cellHeight: fullLauncher.webOSCellHeight
+            tpx: fullLauncher.tpx(1)
+            iconLift: fullLauncher.webOSTabletLayout ? 11 : 10
+            badgeDx: fullLauncher.webOSTabletLayout ? -50 : -30
+            badgeDy: fullLauncher.webOSTabletLayout ? -50 : -44
+            titleSpacing: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(2) : fullLauncher.tpx(4)
+            titlePixelSize: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(14) : fullLauncher.tpx(13)
+            titleFontFamily: "Prelude"
+            titleLineHeight: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(19) : fullLauncher.tpx(17)
+            elideLongWords: fullLauncher.webOSPhoneLayout
 
             editionMode: fullLauncher.isEditionActive
 
@@ -1002,7 +1061,6 @@ Item {
     Image {
         anchors { left: parent.left; right: parent.right; top: tabContentList.top }
         height: fullLauncher.tpx(10)
-        visible: fullLauncher.webOSTabletLayout
         source: Qt.resolvedUrl("../images/launcher/launcher-scrollfade-top.png")
         // Stretched to the strip's height, tiled along it: a sourceSize
         // never enlarges a PNG, so Tile left a phone's strip with the
@@ -1012,7 +1070,6 @@ Item {
     Image {
         anchors { left: parent.left; right: parent.right; bottom: tabContentList.bottom }
         height: fullLauncher.tpx(20)
-        visible: fullLauncher.webOSTabletLayout
         source: Qt.resolvedUrl("../images/launcher/launcher-scrollfade-bottom.png")
         // Stretched to the strip's height, tiled along it: a sourceSize
         // never enlarges a PNG, so Tile left a phone's strip with the

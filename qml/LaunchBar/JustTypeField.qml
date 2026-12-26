@@ -38,7 +38,8 @@ Item {
     signal showJustType(int pressedKey, int modifiers)
 
     /*
-     * A tablet's field is webOS 3's search pill (LunaCE OverlayWindowManager):
+     * The field is webOS 3's search pill (LunaCE OverlayWindowManager), on a
+     * phone as well, as Lunacy drew it there (Docs/phone.md):
      * its 90x50 background stretched between 40 px end caps, the search icon
      * 15 px in from the right, and "Just type..." in Prelude 18 oblique at 80%
      * white, 20 px in from the left and 45 px clear of the right edge.
@@ -46,21 +47,25 @@ Item {
     readonly property bool webOSTabletLayout: Settings.tabletUi
     function tpx(v) { return Units.gu(v / 10); }
 
+    // The art's caps are 40 TouchPad pixels: drawn at that scale, or they
+    // would shrink on a screen denser than the TouchPad's
     BorderImage {
-        anchors.fill: parent
-        visible: justTypeFieldItem.webOSTabletLayout
+        readonly property real unit: justTypeFieldItem.tpx(1)
+        transformOrigin: Item.TopLeft
+        scale: unit
+        width: parent.width / unit
+        height: parent.height / unit
+        smooth: true
         border { left: 40; right: 40 }
         source: "../images/launcher/search-field-bg-launcher.png"
     }
     Image {
-        visible: justTypeFieldItem.webOSTabletLayout
         anchors { right: parent.right; rightMargin: justTypeFieldItem.tpx(15); verticalCenter: parent.verticalCenter }
         width: justTypeFieldItem.tpx(32); height: width
         sourceSize: Qt.size(width, height)
         source: "../images/launcher/search-button-launcher.png"
     }
     Text {
-        visible: justTypeFieldItem.webOSTabletLayout
         anchors { fill: parent; leftMargin: justTypeFieldItem.tpx(20); rightMargin: justTypeFieldItem.tpx(45) }
         anchors.topMargin: -justTypeFieldItem.tpx(1)
         verticalAlignment: Text.AlignVCenter
@@ -73,65 +78,6 @@ Item {
         opacity: 0.8
     }
 
-    Item {
-        id: shellField
-        anchors.fill: parent
-        visible: !justTypeFieldItem.webOSTabletLayout
-
-    Image {
-        id: bgLeft
-        anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-
-        fillMode: Image.PreserveAspectFit
-        layer.mipmap: true
-
-        source: "../images/search-field-bg-launcher-left.png"
-    }
-    Image {
-        id: bgRight
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-
-        fillMode: Image.PreserveAspectFit
-        layer.mipmap: true
-
-        source: "../images/search-field-bg-launcher-right.png"
-    }
-    Image {
-        id: bgCenter
-
-        anchors.left: bgLeft.right
-        anchors.right: bgRight.left
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-
-        layer.mipmap: true
-
-        source: "../images/search-field-bg-launcher-center.png"
-    }
-    Image {
-        anchors.right: bgCenter.right
-        anchors.verticalCenter: bgCenter.verticalCenter
-        height: bgCenter.height * 0.8
-
-        fillMode: Image.PreserveAspectFit
-        layer.mipmap: true
-
-        source: "../images/search-button-launcher.png"
-    }
-    Text {
-        anchors.fill: bgCenter
-
-        verticalAlignment: Text.AlignVCenter
-        font.pixelSize: bgCenter.height * 0.4;
-        text: "Just type..."
-        color: "white"
-        font.family: Settings.fontStatusBar
-    }
-    }
     MouseArea {
         anchors.fill: parent
         enabled: justTypeFieldItem.state === "visible"

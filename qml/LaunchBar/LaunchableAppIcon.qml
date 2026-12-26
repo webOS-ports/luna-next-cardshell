@@ -16,7 +16,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>
  */
 
-import QtQuick 2.0
+import QtQuick 2.5
 import LunaNext.Common 0.1
 
 import "LauncherTabs.js" as LauncherTabs
@@ -39,6 +39,10 @@ Item {
     property string titleFontFamily: ""
     //! Distance between the baselines of the title's lines; 0 is the font's own
     property real titleLineHeight: 0
+    //! A word too wide for the title is elided on its own line rather than
+    //! broken anywhere, as on Lunacy's phone: its narrower label met such
+    //! words often, and "AccuWeathe" over "r" read as two words.
+    property bool elideLongWords: false
     property bool glow: false
     //! Whether that glow breathes. A dragged icon does, to say it is in flight;
     //! anything else stays lit, because a highlight the user is moving around
@@ -99,11 +103,12 @@ Item {
         }
 
         Text {
+            id: titleText
             width: parent.width
             visible: launchableAppIcon.showTitle
             anchors.horizontalCenter: parent.horizontalCenter
             color: "white"
-            text: launchableAppIcon.appTitle
+            text: launchableAppIcon.elideLongWords ? launchableAppIcon.__elideWords(launchableAppIcon.appTitle, width) : launchableAppIcon.appTitle
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
             font.pixelSize: launchableAppIcon.titlePixelSize
@@ -114,6 +119,18 @@ Item {
             maximumLineCount: 2
             elide: Text.ElideRight
         }
+    }
+
+    FontMetrics {
+        id: titleMetrics
+        font: titleText.font
+    }
+    function __elideWords(title, width) {
+        if (!title || width <= 0)
+            return title;
+        return String(title).split(" ").map(function(word) {
+            return titleMetrics.advanceWidth(word) > width ? titleMetrics.elidedText(word, Qt.ElideRight, width) : word;
+        }).join(" ");
     }
 
     // Waydroid badge, overlaid on the bottom right corner of the app icon

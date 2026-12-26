@@ -35,16 +35,25 @@ Item {
     property alias titlePixelSize: launcherIcon.titlePixelSize
     property alias titleFontFamily: launcherIcon.titleFontFamily
     property alias titleLineHeight: launcherIcon.titleLineHeight
+    property alias elideLongWords: launcherIcon.elideLongWords
 
     /*
-     * webOS's icon cell, when non-zero: a square of this size at the top left
-     * of the item, the rest of which is the gap to the next cell. In it the
-     * icon is centred 11/128 above the middle, the title follows it, and the
-     * edit chrome fills the square (LunaCE launcher_icon_geom_settings.conf).
-     * Zero keeps the shell's own layout, centred in the whole item.
+     * webOS's icon cell, when cellWidth is non-zero: a box at the top left of
+     * the item, the rest of which is the gap to the next cell. In it the icon
+     * is centred iconLift above the middle, the title follows it, the edit
+     * chrome fills the box and the remove badge sits badgeDx, badgeDy from
+     * its middle (LunaCE launcher_icon_geom_settings.conf on a tablet,
+     * 128 px square; Lunacy's phone layout, 84 x 112). Those offsets are in
+     * TouchPad pixels, tpx of which make a pixel here. Zero keeps the shell's
+     * own layout, centred in the whole item.
      */
-    property real cellBox: 0
-    readonly property real cellUnit: cellBox / 128
+    property real cellWidth: 0
+    property real cellHeight: cellWidth
+    property real tpx: 1
+    property real iconLift: 11
+    property real badgeDx: -50
+    property real badgeDy: -50
+    readonly property bool webOSCell: cellWidth > 0
 
     property int modelIndex: -1
     property alias modelTitle: launcherIcon.appTitle
@@ -73,13 +82,21 @@ Item {
     // trackpad has picked out. It is the shell's existing "this one" look, it
     // costs no new artwork, and it simply sits there - a selection the user is
     // walking across the grid should not be flashing while they do it.
-    Image {
+    //
+    // In a webOS cell: the art's 128 px square as a nine-slice with 16 px
+    // corners, as Lunacy drew it in a phone's taller cell, the corners at the
+    // art's own size in TouchPad pixels (a 128 px square is the art itself).
+    BorderImage {
         source: Qt.resolvedUrl("../images/launcher/edit-icon-bg.png");
-        x: draggableAppIconItem.cellBox > 0 ? 0 : 3
+        readonly property real unit: draggableAppIconItem.webOSCell ? draggableAppIconItem.tpx : 1
+        transformOrigin: Item.TopLeft
+        scale: unit
+        x: draggableAppIconItem.webOSCell ? 0 : 3
         y: x
-        width: draggableAppIconItem.cellBox > 0 ? draggableAppIconItem.cellBox : parent.width - 6
-        height: draggableAppIconItem.cellBox > 0 ? draggableAppIconItem.cellBox : parent.height - 6
-        fillMode: Image.Stretch
+        width: (draggableAppIconItem.webOSCell ? draggableAppIconItem.cellWidth : parent.width - 6) / unit
+        height: (draggableAppIconItem.webOSCell ? draggableAppIconItem.cellHeight : parent.height - 6) / unit
+        border { left: 16; top: 16; right: 16; bottom: 16 }
+        smooth: true
         visible: (draggableAppIconItem.editionMode || draggableAppIconItem.selected) && !draggingActive
     }
 
@@ -88,10 +105,10 @@ Item {
 
         anchors {
             horizontalCenter: parent.horizontalCenter
-            horizontalCenterOffset: draggableAppIconItem.cellBox > 0 ? (draggableAppIconItem.cellBox - draggableAppIconItem.width) / 2 : 0
+            horizontalCenterOffset: draggableAppIconItem.webOSCell ? (draggableAppIconItem.cellWidth - draggableAppIconItem.width) / 2 : 0
             verticalCenter: parent.verticalCenter
-            verticalCenterOffset: draggableAppIconItem.cellBox > 0
-                ? Math.round(draggableAppIconItem.cellBox / 2 - 11 * draggableAppIconItem.cellUnit - draggableAppIconItem.iconSize / 2)
+            verticalCenterOffset: draggableAppIconItem.webOSCell
+                ? Math.round(draggableAppIconItem.cellHeight / 2 - draggableAppIconItem.iconLift * draggableAppIconItem.tpx - draggableAppIconItem.iconSize / 2)
                   + launcherIcon.height / 2 - draggableAppIconItem.height / 2
                 : 0.5*(launcherIcon.height-draggableAppIconItem.iconSize)-Units.gu(1.4)
         }
@@ -116,10 +133,10 @@ Item {
                                        ( "edit-button-remove" + (highlight?"-highlight":""))
         source: Qt.resolvedUrl("../images/launcher/"+iconFile+".png");
         // webOS put the 32 px badge's centre 50 px up and left of the cell's
-        x: draggableAppIconItem.cellBox > 0 ? Math.round(draggableAppIconItem.cellBox / 2 - 50 * draggableAppIconItem.cellUnit - width / 2)
-                                            : parent.width - width
-        y: draggableAppIconItem.cellBox > 0 ? x : 0
-        width: draggableAppIconItem.cellBox > 0 ? Math.round(32 * draggableAppIconItem.cellUnit) : launcherIcon.width*0.4
+        x: draggableAppIconItem.webOSCell ? Math.round(draggableAppIconItem.cellWidth / 2 + draggableAppIconItem.badgeDx * draggableAppIconItem.tpx - width / 2)
+                                          : parent.width - width
+        y: draggableAppIconItem.webOSCell ? Math.round(draggableAppIconItem.cellHeight / 2 + draggableAppIconItem.badgeDy * draggableAppIconItem.tpx - height / 2) : 0
+        width: draggableAppIconItem.webOSCell ? Math.round(32 * draggableAppIconItem.tpx) : launcherIcon.width*0.4
         height: width
         fillMode: Image.PreserveAspectFit
         visible: draggableAppIconItem.editionMode && !draggingActive &&

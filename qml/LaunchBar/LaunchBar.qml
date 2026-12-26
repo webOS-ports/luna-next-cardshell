@@ -42,10 +42,14 @@ Item {
      * layoutsettings.cpp), in TouchPad pixels turned into this screen's by
      * tpx(): 100 px tall, 64 px icons whose centres sit 54 px below its top,
      * level with the launcher button's.
+     * A phone's is Lunacy's reading of it (Lunacy Docs/phone.md, QuickLaunch):
+     * 95 px tall, icons 59 px or 78 % of a fifth of the bar where that is
+     * narrower, centred 51 px below its top, the launcher button in the last
+     * of the equal slots. The same art on both.
      */
     readonly property bool webOSTabletLayout: Settings.tabletUi
     function tpx(v) { return Units.gu(v / 10); }
-    readonly property real iconCentreOffset: webOSTabletLayout ? tpx(54) - height / 2 : 0
+    readonly property real iconCentreOffset: (webOSTabletLayout ? tpx(54) : tpx(51)) - height / 2
 
 
     property ListModel appsModel
@@ -63,7 +67,8 @@ Item {
     state: "visible"
     anchors.bottom: parent.bottom
 
-    property real launcherBarIconSize: webOSTabletLayout ? tpx(64) : launchBarItem.height * 0.7;
+    property real launcherBarIconSize: webOSTabletLayout ? tpx(64)
+                                                         : Math.min(tpx(59), Math.floor(0.78 * launchBarItem.width / (maxIcons + 1)))
 
     //! Apps the bar holds at most; the launcher button takes one more slot.
     readonly property int maxIcons: Settings.tabletUi ? 5 : 4
@@ -138,14 +143,13 @@ Item {
         }
     ]
 
-    // background of the quick launch bar: webOS's translucent tile on a tablet
+    // background of the quick launch bar: webOS's translucent tile
     // The art is 105 TouchPad pixels tall, of which the bar shows the top.
     // Stretched to that height rather than given it as a sourceSize, which
     // never enlarges a PNG: on a denser screen than the TouchPad's it would
     // have been tiled at its own size, over and over down the bar.
     Item {
         anchors.fill: launchBarItem
-        visible: launchBarItem.webOSTabletLayout
         clip: true
         Image {
             width: parent.width
@@ -153,15 +157,6 @@ Item {
             source: "../images/launcher/quicklaunch-bg.png"
             fillMode: Image.TileHorizontally
             horizontalAlignment: Image.AlignLeft
-        }
-    }
-    Rectangle {
-        anchors.fill: launchBarItem
-        visible: !launchBarItem.webOSTabletLayout
-        opacity: 0.2
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: "grey" }
-            GradientStop { position: 1.0; color: "white" }
         }
     }
 
@@ -422,22 +417,15 @@ Item {
                 x: Settings.tabletUi ? parent.width - 1.5 * width : (parent.width - width) / 2
                 width: launchBarItem.launcherBarIconSize
                 height: launchBarItem.launcherBarIconSize
-                clip: launchBarItem.webOSTabletLayout
+                clip: true
 
                 // webOS's button is a sprite: normal on top, pressed below
                 Image {
-                    visible: launchBarItem.webOSTabletLayout
                     width: parent.width
                     height: 2 * parent.height
                     y: appsIconMouseArea.pressed ? -parent.height : 0
                     source: "../images/launcher/quicklaunch-button-launcher.png"
                     sourceSize: Qt.size(width, height)
-                }
-                Image {
-                    visible: !launchBarItem.webOSTabletLayout
-                    anchors.fill: parent
-                    fillMode: Image.PreserveAspectFit
-                    source: "../images/empty-launcher.png"
                 }
 
                 MouseArea {
