@@ -26,7 +26,15 @@ import QtQuick 2.15
  * system keyboard, this can go.
  *
  * QWERTY letters with a one-shot Shift, a layer of digits and punctuation,
- * Backspace, Space and Done. A hardware keyboard keeps working beside it.
+ * Backspace (which repeats while it is held), Space and Done. A hardware
+ * keyboard keeps working beside it.
+ *
+ * One touch area serves all the keys: a MouseArea in each follows only one
+ * finger, so keys whose presses overlapped, as they do in fast typing, were
+ * lost. A finger has the key nearest to it, the gaps included, and may slide
+ * to another; the key types when the finger lifts, or as soon as another
+ * finger comes down, so the letters keep their order.
+ *
  * Sizes are in TouchPad pixels, times tpx: keys at most 64 wide and 48 tall,
  * narrower to fit ten across a phone.
  */
@@ -49,9 +57,6 @@ Rectangle {
     height: 4 * keyHeight + 5 * gap
     color: Qt.rgba(20 / 255, 20 / 255, 22 / 255, 245 / 255)
 
-    // a touch here is the keyboard's, not a tap beside the dialog
-    MouseArea { anchors.fill: parent }
-
     readonly property var letterRows: [
         ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
         ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
@@ -64,8 +69,97 @@ Rectangle {
     ]
     readonly property var rows: symbols ? symbolRows : letterRows
 
+    //! The keys under a finger, by touch point id: { pointId: key }
+    property var __held: ({})
+
+    onVisibleChanged: if (!visible) __releaseAll()
+    function __releaseAll() {
+        backspaceRepeat.stop();
+        __held = {};
+    }
+    function __hold(pointId, key) {
+        var held = Object.assign({}, __held);
+        if (key)
+            held[pointId] = key;
+        else
+            delete held[pointId];
+        __held = held;
+        if (!Object.values(held).includes(backspaceRepeat.key))
+            backspaceRepeat.stop();
+    }
+
+    //! The key nearest to a point
+    function __keyAt(x, y) {
+        var best = null, bestDistance = Infinity;
+        for (var r = 0; r < keyRows.children.length; ++r) {
+            var row = keyRows.children[r];
+            for (var k = 0; k < row.children.length; ++k) {
+                var key = row.children[k];
+                if (key.isKey !== true || !key.visible)
+                    continue;
+                var at = key.mapToItem(keyboard, 0, 0);
+                var dx = Math.max(at.x - x, 0, x - at.x - key.width);
+                var dy = Math.max(at.y - y, 0, y - at.y - key.height);
+                var distance = dx * dx + dy * dy;
+                if (distance < bestDistance) {
+                    best = key;
+                    bestDistance = distance;
+                }
+            }
+        }
+        return best;
+    }
+
+    function __press(point) {
+        // the keys other fingers are still on come first
+        for (var id in __held)
+            __release(id);
+        var key = __keyAt(point.x, point.y);
+        if (!key)
+            return;
+        if (key.repeats) {
+            backspaceRepeat.key = key;
+            backspaceRepeat.interval = 500;
+            backspaceRepeat.restart();
+        }
+        __hold(point.pointId, key);
+        if (key.repeats)
+            key.tapped();
+    }
+    function __move(point) {
+        var key = __held[point.pointId];
+        if (!key || key.repeats)
+            return;
+        var now = __keyAt(point.x, point.y);
+        // sliding onto Backspace deletes nothing
+        if (now && now !== key && !now.repeats)
+            __hold(point.pointId, now);
+    }
+    function __release(pointId) {
+        var key = __held[pointId];
+        if (!key)
+            return;
+        __hold(pointId, null);
+        if (!key.repeats)
+            key.tapped();
+    }
+
+    Timer {
+        id: backspaceRepeat
+        property Item key: null
+        repeat: true
+        onTriggered: {
+            interval = 80;
+            key.tapped();
+        }
+    }
+
     component Key: Rectangle {
         id: key
+        readonly property bool isKey: true
+        //! Types when pressed, and again and again while held
+        property bool repeats: false
+        readonly property bool pressed: Object.values(keyboard.__held).includes(key)
         property string label
         property bool special: false
         //! The blue of the key that finishes
@@ -74,8 +168,8 @@ Rectangle {
         width: keyboard.keyWidth
         height: keyboard.keyHeight
         radius: 4 * keyboard.tpx
-        color: accent ? (area.pressed ? Qt.rgba(110 / 255, 150 / 255, 230 / 255, 1) : Qt.rgba(60 / 255, 100 / 255, 190 / 255, 1))
-             : area.pressed ? Qt.rgba(120 / 255, 120 / 255, 128 / 255, 1)
+        color: accent ? (key.pressed ? Qt.rgba(110 / 255, 150 / 255, 230 / 255, 1) : Qt.rgba(60 / 255, 100 / 255, 190 / 255, 1))
+             : key.pressed ? Qt.rgba(120 / 255, 120 / 255, 128 / 255, 1)
              : special ? Qt.rgba(48 / 255, 48 / 255, 52 / 255, 1) : Qt.rgba(72 / 255, 72 / 255, 78 / 255, 1)
         border.width: Math.max(1, keyboard.tpx)
         border.color: Qt.rgba(1, 1, 1, 0.12)
@@ -87,14 +181,19 @@ Rectangle {
             font.pixelSize: (key.label.length > 1 ? 15 : 21) * keyboard.tpx
             font.bold: key.label.length > 1
         }
-        MouseArea {
-            id: area
-            anchors.fill: parent
-            onClicked: key.tapped()
-        }
+    }
+
+    // every touch here is the keyboard's, not a tap beside the dialog
+    MultiPointTouchArea {
+        anchors.fill: parent
+        onPressed: (points) => points.forEach(keyboard.__press)
+        onUpdated: (points) => points.forEach(keyboard.__move)
+        onReleased: (points) => points.forEach((point) => keyboard.__release(point.pointId))
+        onCanceled: keyboard.__releaseAll()
     }
 
     Column {
+        id: keyRows
         anchors.horizontalCenter: parent.horizontalCenter
         y: keyboard.gap
         spacing: keyboard.gap
@@ -102,6 +201,8 @@ Rectangle {
         Repeater {
             model: 3
             Row {
+                id: keyRow
+                readonly property int rowIndex: index
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: keyboard.gap
 
@@ -114,13 +215,18 @@ Rectangle {
                     onTapped: if (!keyboard.symbols) keyboard.shifted = !keyboard.shifted
                 }
                 Repeater {
-                    model: keyboard.rows[index]
+                    // both layers have as many keys in a row: the same keys
+                    // serve them, and stay where they are under a finger
+                    model: keyboard.letterRows[keyRow.rowIndex].length
                     Key {
-                        objectName: "shellKey_" + modelData
-                        label: keyboard.shifted && !keyboard.symbols ? modelData.toUpperCase() : modelData
+                        readonly property string character: keyboard.rows[keyRow.rowIndex][index]
+                        objectName: "shellKey_" + character
+                        label: keyboard.shifted && !keyboard.symbols ? character.toUpperCase() : character
                         onTapped: {
                             keyboard.typed(label);
-                            keyboard.shifted = false;
+                            // a digit first leaves the capital for the first letter
+                            if (!keyboard.symbols)
+                                keyboard.shifted = false;
                         }
                     }
                 }
@@ -129,7 +235,26 @@ Rectangle {
                     objectName: index === 2 ? "shellKeyBackspace" : ""
                     width: keyboard.keyWidth * 1.5 + keyboard.gap / 2
                     special: true
-                    label: "\u232B"
+                    repeats: true
+                    // drawn: the images' fonts have no U+232B, and showed a box
+                    Canvas {
+                        anchors.centerIn: parent
+                        width: 22 * keyboard.tpx
+                        height: 14 * keyboard.tpx
+                        onPaint: {
+                            var c = getContext("2d");
+                            var line = 2 * keyboard.tpx, middle = height / 2;
+                            c.reset();
+                            c.strokeStyle = "white";
+                            c.lineWidth = line;
+                            c.moveTo(width, middle);
+                            c.lineTo(line, middle);
+                            c.moveTo(middle + line, line);
+                            c.lineTo(line, middle);
+                            c.lineTo(middle + line, height - line);
+                            c.stroke();
+                        }
+                    }
                     onTapped: keyboard.backspace()
                 }
             }

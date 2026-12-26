@@ -148,6 +148,98 @@ Item {
             compare(config.labelOf("Favorites"), "Gas2");
         }
 
+        function openRename() {
+            hold(tab("Apps"), 800);
+            verify(dialog.visible);
+        }
+
+        // two thumbs: the second key goes down before the first is up
+        function test_keys_pressed_together_both_type() {
+            openRename();
+            var g = find(dialog, "shellKey_g"), a = find(dialog, "shellKey_a");
+            var touch = touchEvent(launcher);
+            touch.press(1, g).commit();
+            touch.stationary(1).press(2, a).commit();
+            touch.release(1, g).stationary(2).commit();
+            touch.release(2, a).commit();
+            compare(field().text, "Ga");
+        }
+
+        function test_a_finger_off_the_edge_of_a_key_still_types_it() {
+            openRename();
+            var g = find(dialog, "shellKey_g");
+            mousePress(g, g.width / 2, 2);
+            mouseMove(g, g.width / 2, -2);
+            mouseRelease(g, g.width / 2, -2);
+            compare(field().text, "G");
+        }
+
+        function test_a_held_backspace_repeats() {
+            openRename();
+            type("abcdefgh");
+            var key = find(dialog, "shellKeyBackspace");
+            mouseClick(key);
+            compare(field().text, "abcdefg", "a tap deletes one");
+            hold(key, 1000);
+            verify(field().text.length < 5, field().text);
+            var left = field().text;
+            wait(300);
+            compare(field().text, left, "and it stops with the finger");
+        }
+
+        function test_a_digit_first_leaves_the_capital() {
+            openRename();
+            mouseClick(find(dialog, "shellKeySymbols"));
+            mouseClick(find(dialog, "shellKey_2"));
+            mouseClick(find(dialog, "shellKeySymbols"));
+            mouseClick(find(dialog, "shellKey_g"));
+            mouseClick(find(dialog, "shellKey_a"));
+            compare(field().text, "2Ga");
+        }
+
+        function test_the_keyboard_focus_goes_back() {
+            launcher.forceActiveFocus();
+            launcher.keyboardSelectionActive = false;
+            openRename();
+            verify(field().activeFocus);
+            mouseClick(find(dialog, "shellKeyDone"));
+            keyClick(Qt.Key_Down);
+            verify(launcher.keyboardSelectionActive, "the launcher hears the arrows again");
+        }
+
+        SignalSpy {
+            id: launchSpy
+            target: launcher
+            signalName: "startLaunchApplication"
+        }
+        function test_the_dialogs_keys_are_not_the_launchers() {
+            launcher.forceActiveFocus();
+            launcher.keyboardSelectionActive = false;
+            openRename();
+            keyClick(Qt.Key_Down);
+            verify(!launcher.keyboardSelectionActive, "the arrows select nothing under it");
+            dialog.finish(false, false);
+
+            keyClick(Qt.Key_Down);
+            verify(launcher.keyboardSelectionActive);
+            launchSpy.clear();
+            openRename();
+            keyClick(Qt.Key_Return);
+            verify(!dialog.visible);
+            compare(launchSpy.count, 0, "Return keeps the name, and launches nothing");
+        }
+
+        function test_hiding_the_launcher_closes_the_dialog() {
+            openRename();
+            type("Games");
+            launcher.state = "hidden";
+            tryVerify(function() { return !launcher.visible; }, 2000);
+            launcher.state = "visible";
+            tryVerify(function() { return launcher.mapToItem(root, 0, 0).y === 0 && launcher.visible; }, 2000);
+            verify(!dialog.visible);
+            compare(config.labelOf("Apps"), "Games", "kept, as by a tap beside it");
+        }
+
         function test_a_short_press_renames_nothing() {
             hold(tab("Apps"), 300);
             verify(!dialog.visible);

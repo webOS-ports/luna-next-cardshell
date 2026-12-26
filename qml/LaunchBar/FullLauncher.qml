@@ -393,6 +393,8 @@ Item {
     onStateChanged: {
         addTabShown = false;
         if( state !== "visible" ) groupOverlay.close();
+        // as a tap beside it does, or it is still up when the launcher returns
+        if( state !== "visible" ) tabNameDialog.finish(tabNameDialog.keepOnTapAway, false);
         if( state !== "visible" ) Selection.reset();
     }
 

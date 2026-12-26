@@ -40,6 +40,10 @@ Item {
     property bool keepOnTapAway: true
     readonly property bool showing: visible
     readonly property string text: field.text
+    // Its own, because visible also turns false when the launcher hides
+    property bool __open: false
+    //! What had the keyboard focus before the dialog
+    property Item __focusBefore: null
 
     //! The name to keep (trimmed, never empty); not sent when nothing is kept
     signal accepted(string name)
@@ -51,7 +55,9 @@ Item {
         deletable = canDelete;
         keepOnTapAway = keepIfTappedAway;
         field.text = String(name).substring(0, field.maximumLength);
-        visible = true;
+        if (!__open)
+            __focusBefore = Window.activeFocusItem;
+        __open = true;
         field.forceActiveFocus();
         field.selectAll();
         shellKeyboard.symbols = false;
@@ -75,12 +81,18 @@ Item {
     }
 
     function finish(keep, remove) {
-        if (!visible)
+        if (!__open)
             return;
         var name = field.text.trim();
+        var hadFocus = field.activeFocus;
         Qt.inputMethod.hide();
         field.focus = false;
-        visible = false;
+        __open = false;
+        // Hand the keyboard back, or no item has it and the shell hears no
+        // key - unless something else, like the lock screen, took it since
+        if (hadFocus)
+            (__focusBefore || dialog.parent).forceActiveFocus();
+        __focusBefore = null;
         if (remove)
             deleteRequested();
         else if (keep && name.length > 0)
@@ -88,8 +100,27 @@ Item {
         dismissed();
     }
 
-    visible: false
+    visible: __open
     z: 1000
+
+    // What the name field leaves of the keys stops here, or the launcher under
+    // the dialog moves its selection with the arrows and launches it on Return,
+    // which TextInput passes on even after accepting it. Keys that are neither,
+    // such as the volume keys, go on.
+    Keys.onPressed: (event) => {
+        switch (event.key) {
+        case Qt.Key_Left:
+        case Qt.Key_Right:
+        case Qt.Key_Up:
+        case Qt.Key_Down:
+        case Qt.Key_Return:
+        case Qt.Key_Enter:
+            event.accepted = true;
+            break;
+        default:
+            event.accepted = event.text.length > 0;
+        }
+    }
 
     // the launcher dimmed, and every touch the dialog's while it is up
     Rectangle {
