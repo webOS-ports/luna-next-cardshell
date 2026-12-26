@@ -129,6 +129,25 @@ Item {
             compare(tab("Apps").title, "Games");
         }
 
+        // the system keyboard does not come up for the shell's own items, so
+        // the dialog brings the shell's: a capital first, then lower case
+        function test_the_shell_keyboard_types_a_name() {
+            hold(tab("Favorites"), 800);
+            verify(find(dialog, "shellKeyboard").visible);
+            mouseClick(find(dialog, "shellKey_g"));
+            mouseClick(find(dialog, "shellKey_a"));
+            mouseClick(find(dialog, "shellKey_m"));
+            mouseClick(find(dialog, "shellKeyBackspace"));
+            mouseClick(find(dialog, "shellKey_s"));
+            mouseClick(find(dialog, "shellKeySymbols"));
+            wait(50); // the keys are made again for the other layer
+            mouseClick(find(dialog, "shellKey_2"));
+            compare(field().text, "Gas2");
+            mouseClick(find(dialog, "shellKeyDone"));
+            verify(!dialog.visible);
+            compare(config.labelOf("Favorites"), "Gas2");
+        }
+
         function test_a_short_press_renames_nothing() {
             hold(tab("Apps"), 300);
             verify(!dialog.visible);
@@ -137,7 +156,7 @@ Item {
         function test_tapping_beside_a_rename_keeps_it() {
             hold(tab("Downloads"), 800);
             type("Stuff");
-            mouseClick(dialog, 5, dialog.height - 5);
+            mouseClick(dialog, 5, 5); // above the panel: the keyboard is below it
             verify(!dialog.visible);
             compare(config.labelOf("Downloads"), "Stuff");
         }
@@ -167,7 +186,7 @@ Item {
             hold(area, 750);
             launcher.newTab();
             verify(dialog.visible);
-            mouseClick(dialog, 5, dialog.height - 5);
+            mouseClick(dialog, 5, 5);
             compare(tabIds().length, before);
         }
 
