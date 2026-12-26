@@ -37,6 +37,8 @@ Item {
     property real titleSpacing: 0
     property real titlePixelSize: Units.gu(1.4)
     property string titleFontFamily: ""
+    //! Distance between the baselines of the title's lines; 0 is the font's own
+    property real titleLineHeight: 0
     property bool glow: false
     //! Whether that glow breathes. A dragged icon does, to say it is in flight;
     //! anything else stays lit, because a highlight the user is moving around
@@ -107,6 +109,8 @@ Item {
             font.pixelSize: launchableAppIcon.titlePixelSize
             font.family: launchableAppIcon.titleFontFamily.length > 0 ? launchableAppIcon.titleFontFamily : font.family
             font.bold: true
+            lineHeightMode: launchableAppIcon.titleLineHeight > 0 ? Text.FixedHeight : Text.ProportionalHeight
+            lineHeight: launchableAppIcon.titleLineHeight > 0 ? launchableAppIcon.titleLineHeight : 1.0
             maximumLineCount: 2
             elide: Text.ElideRight
         }

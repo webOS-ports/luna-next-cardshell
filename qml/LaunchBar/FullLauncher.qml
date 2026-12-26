@@ -370,10 +370,10 @@ Item {
             text: AppTweaks.tabTitleCaseTweakValue === "upperCase" ? model.text.toString().toUpperCase() :
                   AppTweaks.tabTitleCaseTweakValue === "lowerCase" ? model.text.toString().toLowerCase() : model.text
 
-            // A divider centred on the left edge of every tab but the first;
+            // A divider just inside the left edge of every tab but the first;
             // the selected tab hides its own (LunaCE pagetab.cpp).
             BorderImage {
-                x: -width / 2
+                x: 0
                 anchors { top: parent.top; bottom: parent.bottom }
                 border { top: 20; bottom: 20 }
                 source: Qt.resolvedUrl("../images/launcher/tab-divider.png");
@@ -621,6 +621,7 @@ Item {
                     titleSpacing: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(2) : 0
                     titlePixelSize: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(14) : Units.gu(1.4)
                     titleFontFamily: fullLauncher.webOSTabletLayout ? "Prelude" : ""
+                    titleLineHeight: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(19) : 0
 
                     editionMode: fullLauncher.isEditionActive
 
@@ -900,6 +901,7 @@ Item {
             titleSpacing: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(2) : 0
             titlePixelSize: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(14) : Units.gu(1.4)
             titleFontFamily: fullLauncher.webOSTabletLayout ? "Prelude" : ""
+            titleLineHeight: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(19) : 0
 
             editionMode: fullLauncher.isEditionActive
 

@@ -34,6 +34,7 @@ Item {
     property alias titleSpacing: launcherIcon.titleSpacing
     property alias titlePixelSize: launcherIcon.titlePixelSize
     property alias titleFontFamily: launcherIcon.titleFontFamily
+    property alias titleLineHeight: launcherIcon.titleLineHeight
 
     /*
      * webOS's icon cell, when non-zero: a square of this size at the top left
