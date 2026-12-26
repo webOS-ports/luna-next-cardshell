@@ -187,6 +187,8 @@ Item {
 
     //! The "+" that adds a tab shows, after a hold on the empty part of the tab row
     property bool addTabShown: false
+    //! The Rename Tab / New Tab dialog is up, with the shell's keyboard
+    readonly property bool tabDialogShown: tabNameDialog.visible
 
     function renameTabAt(index) {
         var row = launcherTabsModel.get(index);

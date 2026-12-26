@@ -172,6 +172,23 @@ Item {
         restoreMode: Binding.RestoreBindingOrValue
     }
 
+    // Naming a tab: the shell's keyboard takes the bottom of the screen, so
+    // the bar goes, and takes no touches meanwhile
+    Binding {
+        target: launchBarInstance
+        property: "opacity"
+        value: 0
+        when: fullLauncherInstance.tabDialogShown
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+    Binding {
+        target: launchBarInstance
+        property: "enabled"
+        value: false
+        when: fullLauncherInstance.tabDialogShown
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+
     // An app dragged out of the full launcher, drawn again here above the
     // launch bar so it is not hidden behind the bar while it goes onto it.
     // The dragged item itself stays where it is - moving it to another parent

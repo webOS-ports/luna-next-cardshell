@@ -24,7 +24,10 @@ import QtQuick 2.15
  * characters. A tab the user added gets a trash can beside the box, which
  * deletes it at once, with no confirmation, as LunaCE's does.
  *
- * Return keeps the name. Tapping beside the panel keeps a new name for a tab
+ * The shell draws its own keyboard under it (ShellKeyboard: the system one
+ * does not come up for the shell's own items); a hardware keyboard works too.
+ *
+ * Return or Done keeps the name. Tapping beside the panel keeps a new name for a tab
  * that has one, and throws a new tab away (keepOnTapAway false), as LunaCE
  * decided. Sizes are in TouchPad pixels, times tpx.
  */
@@ -51,7 +54,24 @@ Item {
         visible = true;
         field.forceActiveFocus();
         field.selectAll();
+        shellKeyboard.symbols = false;
+        shellKeyboard.shifted = true;
         Qt.inputMethod.show();
+    }
+
+    //! Text from the shell's keyboard, in place of the selection
+    function typeText(t) {
+        if (field.selectedText.length > 0)
+            field.remove(field.selectionStart, field.selectionEnd);
+        if (field.text.length + t.length > field.maximumLength)
+            return;
+        field.insert(field.cursorPosition, t);
+    }
+    function deleteBack() {
+        if (field.selectedText.length > 0)
+            field.remove(field.selectionStart, field.selectionEnd);
+        else if (field.cursorPosition > 0)
+            field.remove(field.cursorPosition - 1, field.cursorPosition);
     }
 
     function finish(keep, remove) {
@@ -160,5 +180,17 @@ Item {
                 Keys.onEscapePressed: dialog.finish(dialog.keepOnTapAway, false)
             }
         }
+    }
+
+    ShellKeyboard {
+        id: shellKeyboard
+        objectName: "shellKeyboard"
+        tpx: dialog.tpx
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        onTyped: function(t) { dialog.typeText(t); }
+        onBackspace: dialog.deleteBack()
+        onDone: dialog.finish(true, false)
     }
 }
