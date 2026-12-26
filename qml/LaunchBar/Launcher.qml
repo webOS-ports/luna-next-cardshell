@@ -94,11 +94,10 @@ Item {
 
         anchors.top: parent.top
         // webOS 3's: 9 px under the status bar, 0.75 of the screen's short
-        // side wide, as tall as its 50 px art; on a phone the width less
-        // 12 px margins (Lunacy's phone layout)
+        // side wide, as tall as its 50 px art; on a phone too (Lunacy's
+        // JustType.kt)
         anchors.topMargin: Units.gu(0.9)
-        width: Settings.tabletUi ? Math.round(0.75 * Math.min(Settings.displayWidth, Settings.displayHeight))
-                                 : parent.width - 2 * Units.gu(1.2)
+        width: Math.round(0.75 * Math.min(Settings.displayWidth, Settings.displayHeight))
         height: Units.gu(5);
         anchors.horizontalCenter: parent.horizontalCenter
 
