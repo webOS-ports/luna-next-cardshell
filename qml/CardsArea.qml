@@ -149,6 +149,10 @@ WindowManager {
     //! system menu open it closes that and nothing else, as on LunaSysMgr
     //! (Key_CoreNavi_Back in SystemUiController::handleKeyEvent).
     function backHandler(modifiers) {
+        if (circleSearchOverlay.phase !== "idle") {
+            circleSearchOverlay.back();
+            return;
+        }
         if (statusBarInstance.systemMenuVisible) {
             statusBarInstance.hideSystemMenu();
             return;
@@ -368,6 +372,11 @@ WindowManager {
         anchors.fill: parent
         screenShooter: screenShooter
         gestureArea: gestureAreaInstance
+        screenLocked: lockScreen.locked
+        compositorInstance: compositor
+        keyboardTop: overlaysManagerInstance.keyboardRect.height > 0
+                     ? overlaysManagerInstance.y + overlaysManagerInstance.keyboardRect.y : 0
+        onFocusReleased: windowManager.takeKeyboardFocus()
     }
 
     Connections {
@@ -639,7 +648,9 @@ WindowManager {
         visible: !lockScreen.visible || lockScreen.needKeyboard
         compositorInstance: compositor
 
-        z: 4 // on top of everything (including fullscreen)
+        // On top of everything (including fullscreen), and of Circle Search
+        // while its field is typed in
+        z: circleSearchOverlay.editing ? circleSearchOverlay.z + 1 : 4
     }
 
     DockMode {
@@ -1092,6 +1103,9 @@ WindowManager {
         id: gestureAreaInstance
 
         onSwipeLeftGesture: (modifiers) => windowManager.backHandler(modifiers)
+
+        // A long press opens Circle Search: letting go is no tap then
+        holdTaken: circleSearchConnector.enabled
 
         // Tweaks > Wave Launcher, as the tablets' edge wave; on until Tweaks answers
         quickLaunchEnabled: !Settings.tabletUi && windowManager.gesturesEnabled
