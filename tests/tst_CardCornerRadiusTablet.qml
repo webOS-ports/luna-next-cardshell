@@ -8,8 +8,8 @@ import "../qml/WindowStateStub.js" as WindowState
 
 /*
  * A tablet's card corners: tst_CardCornerRadius with the TouchPad's profile,
- * where the radius is 1.2 grid units, the circle nearest to the corner
- * LunaSysMgr's shader gave its cards.
+ * where the radius is 0.8 grid units: the corner a TouchPad's cards show,
+ * cut by 2 to 3 screen pixels in card view.
  */
 TestCase {
     id: testCase
@@ -68,9 +68,9 @@ TestCase {
     }
 
     // The TouchPad's cards went through LunaSysMgr's corner shader, whose
-    // corner is far tighter than the 25 px of its software path: 12 px here
+    // corner is far tighter than the 25 px of its software path: 8 px here
     function test_radius_follows_the_card() {
-        compare(cardView.cornerRadius, Units.gu(1.2));
+        compare(cardView.cornerRadius, Units.gu(0.8));
 
         compositor.createFakeWindow("DummyWindow", { id: "org.test.radius" });
         var window = compositor.surfaceModel.get(compositor.surfaceModel.count - 1).obj;
@@ -79,13 +79,13 @@ TestCase {
 
         // Maximized, the window is screen wide: the full radius.
         tryCompare(wrapper, "width", cardView.width);
-        compare(wrapper.cornerRadius, Units.gu(1.2));
+        compare(wrapper.cornerRadius, Units.gu(0.8));
 
         // Carded, it is a scaled-down picture of the window.
         cardView.setCurrentCardState(WindowState.Carded);
         tryVerify(function() { return wrapper.width < cardView.width; });
         var scale = findChild(cardView, "cardGroupListView").cardScale;
         tryVerify(function() { return wrapper.width === cardView.width * scale; });
-        fuzzyCompare(wrapper.cornerRadius, Units.gu(1.2) * scale, 0.001);
+        fuzzyCompare(wrapper.cornerRadius, Units.gu(0.8) * scale, 0.001);
     }
 }

@@ -95,10 +95,13 @@ Item {
     // That 25 px rounded rect is LunaSysMgr's software path, though. On the
     // TouchPad the cards went through its GLSL corner shader
     // (CardRoundedCornerShaderStage, radius 40), whose corner is an ellipse
-    // of 0.9 % of the window's width by 2.7 % (2.2 % upright) of its height:
-    // about 9 by 20 window pixels across, 7 by 22 upright. The circle nearest
-    // to that is 12 px across the two, so 1.2 grid units on a tablet.
-    property real cornerRadius: Settings.tabletUi ? Units.gu(1.2) : Units.gu(2.5)
+    // of 0.9 % of the window's width by 2.7 % (2.2 % upright) of its height,
+    // going by the shader's source. What a TouchPad shows is tighter still:
+    // in card view (27 Dec 2026, webOS CE) the corners of the centre card, at
+    // a scale of 0.51, and of the one beside it are cut by 2 to 3 screen
+    // pixels, about 5 window pixels. 0.8 grid units, 4 px on screen there,
+    // is the nearest; 1.2 came to 6.
+    property real cornerRadius: Settings.tabletUi ? Units.gu(0.8) : Units.gu(2.5)
 
     signal currentCardChanged();
 
