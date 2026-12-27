@@ -135,5 +135,74 @@ Item {
             settle();
             compare(pages.currentIndex, 1);
         }
+
+        function onPage() { return (pages.contentX - pages.originX) / pages.width; }
+        // the page under the middle of the view
+        function shown() { return pages.itemAt(pages.contentX + pages.width / 2, 10); }
+        function tabInView(row) {
+            var left = row.currentItem.x - row.contentX;
+            return left >= -0.5 && left + row.currentItem.width <= row.width + 0.5;
+        }
+
+        // The pages change width when the screen turns: the view used to be
+        // left between two pages, and the current tab out of sight
+        function test_turning_the_screen_keeps_the_page() {
+            var row = find(launcher, "tabRowList");
+            var last = pages.count - 1;
+            pages.goToPage(last, 0, Easing.Linear);
+            launcher.width = 400;
+            wait(600);
+            compare(pages.currentIndex, last);
+            fuzzyCompare(onPage(), last, 0.001);
+            compare(shown(), pages.currentItem);
+            verify(tabInView(row), "the current tab is out of sight on the narrow screen");
+            launcher.width = 800;
+            wait(600);
+            compare(pages.currentIndex, last);
+            fuzzyCompare(onPage(), last, 0.001);
+            compare(shown(), pages.currentItem);
+            verify(tabInView(row), "the current tab is out of sight on the wide screen");
+        }
+
+        // The Android tab comes and goes before the others (__syncAndroidTab):
+        // the page on screen stays the current tab's
+        function test_a_tab_coming_or_going_keeps_the_page() {
+            pages.goToPage(2, 0, Easing.Linear);
+            var id = pages.currentItem.tabId;
+            pages.model.insert(1, { text: "Extra" });
+            wait(300);
+            compare(pages.currentItem.tabId, id);
+            fuzzyCompare(onPage(), pages.currentIndex, 0.001);
+            compare(shown(), pages.currentItem);
+            pages.model.remove(1);
+            wait(300);
+            compare(pages.currentItem.tabId, id);
+            fuzzyCompare(onPage(), pages.currentIndex, 0.001);
+            compare(shown(), pages.currentItem);
+        }
+
+        // The tab row scrolls to the current tab in 250 ms; a finger that
+        // takes the row meanwhile has it
+        function test_a_finger_on_the_tabs_stops_them_scrolling() {
+            var row = find(launcher, "tabRowList");
+            launcher.width = 400;
+            wait(600);
+            verify(row.scrollingTabs, "a 400 px row should scroll");
+            pages.currentIndex = pages.count - 1;
+            wait(30);
+            mousePress(row, 200, 10);
+            for (var i = 1; i <= 5; ++i) {
+                mouseMove(row, 200 + i * 8, 10);
+                wait(8);
+            }
+            verify(row.dragging);
+            var x = row.contentX;
+            wait(200);
+            compare(row.contentX, x, "the row moved under a finger holding it still");
+            mouseRelease(row, 240, 10);
+            wait(300);
+            launcher.width = 800;
+            wait(600);
+        }
     }
 }

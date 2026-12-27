@@ -95,9 +95,10 @@ Item {
     // That 25 px rounded rect is LunaSysMgr's software path, though. On the
     // TouchPad the cards went through its GLSL corner shader
     // (CardRoundedCornerShaderStage, radius 40), whose corner is an ellipse
-    // of about 9 by 7 window pixels, 3 to 5 on screen, which is what the
-    // device shows. A tablet uses that.
-    property real cornerRadius: Settings.tabletUi ? Units.gu(0.8) : Units.gu(2.5)
+    // of 0.9 % of the window's width by 2.7 % (2.2 % upright) of its height:
+    // about 9 by 20 window pixels across, 7 by 22 upright. The circle nearest
+    // to that is 12 px across the two, so 1.2 grid units on a tablet.
+    property real cornerRadius: Settings.tabletUi ? Units.gu(1.2) : Units.gu(2.5)
 
     signal currentCardChanged();
 

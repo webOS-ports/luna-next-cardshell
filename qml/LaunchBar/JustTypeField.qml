@@ -19,6 +19,8 @@ import QtQuick 2.0
 import LunaNext.Common 0.1
 import WebOSCompositorBase 1.0
 
+import "../Utils"
+
 Item {
     id: justTypeFieldItem
     property Item windowManagerInstance
@@ -45,12 +47,11 @@ Item {
      * white, 20 px in from the left and 45 px clear of the right edge.
      */
     readonly property bool webOSTabletLayout: Settings.tabletUi
-    function tpx(v) { return Units.gu(v / 10); }
 
     // The art's caps are 40 TouchPad pixels: drawn at that scale, or they
     // would shrink on a screen denser than the TouchPad's
     BorderImage {
-        readonly property real unit: justTypeFieldItem.tpx(1)
+        readonly property real unit: WebOSPx.px(1)
         transformOrigin: Item.TopLeft
         scale: unit
         width: parent.width / unit
@@ -60,19 +61,19 @@ Item {
         source: "../images/launcher/search-field-bg-launcher.png"
     }
     Image {
-        anchors { right: parent.right; rightMargin: justTypeFieldItem.tpx(15); verticalCenter: parent.verticalCenter }
-        width: justTypeFieldItem.tpx(32); height: width
+        anchors { right: parent.right; rightMargin: WebOSPx.px(15); verticalCenter: parent.verticalCenter }
+        width: WebOSPx.px(32); height: width
         sourceSize: Qt.size(width, height)
         source: "../images/launcher/search-button-launcher.png"
     }
     Text {
-        anchors { fill: parent; leftMargin: justTypeFieldItem.tpx(20); rightMargin: justTypeFieldItem.tpx(45) }
-        anchors.topMargin: -justTypeFieldItem.tpx(1)
+        anchors { fill: parent; leftMargin: WebOSPx.px(20); rightMargin: WebOSPx.px(45) }
+        anchors.topMargin: -WebOSPx.px(1)
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
         font.family: "Prelude"
         font.italic: true
-        font.pixelSize: justTypeFieldItem.tpx(18)
+        font.pixelSize: WebOSPx.px(18)
         text: "Just type..."
         color: "white"
         opacity: 0.8

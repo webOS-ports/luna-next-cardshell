@@ -346,7 +346,8 @@ Item {
 
                 Component.onCompleted: {
                     console.log("Delegate " + slidingCardDelegate + " instantiated for window " + window);
-                    Qt.callLater(function() { slidingCardDelegate.__groupScaleAnimates = true; });
+                    // The card can be gone again by the time this runs
+                    Qt.callLater(function() { if (slidingCardDelegate) slidingCardDelegate.__groupScaleAnimates = true; });
                 }
             }
     }

@@ -26,6 +26,7 @@ import WebOSCompositorBase 1.0
 
 import "../LunaSysAPI" as LunaSysAPI
 import "../AppTweaks"
+import "../Utils"
 
 Item {
     id: launchBarItem
@@ -40,7 +41,7 @@ Item {
     /*
      * A tablet's bar is webOS 3's quick launch bar (LunaCE quicklaunchbar.cpp,
      * layoutsettings.cpp), in TouchPad pixels turned into this screen's by
-     * tpx(): 100 px tall, 64 px icons whose centres sit 54 px below its top,
+     * WebOSPx.px(): 100 px tall, 64 px icons whose centres sit 54 px below its top,
      * level with the launcher button's.
      * A phone's is Lunacy's reading of it (Lunacy Docs/phone.md, QuickLaunch):
      * 95 px tall, icons 59 px or 78 % of a fifth of the bar where that is
@@ -48,8 +49,7 @@ Item {
      * of the equal slots. The same art on both.
      */
     readonly property bool webOSTabletLayout: Settings.tabletUi
-    function tpx(v) { return Units.gu(v / 10); }
-    readonly property real iconCentreOffset: (webOSTabletLayout ? tpx(54) : tpx(51)) - height / 2
+    readonly property real iconCentreOffset: (webOSTabletLayout ? WebOSPx.px(54) : WebOSPx.px(51)) - height / 2
 
 
     property ListModel appsModel
@@ -67,8 +67,8 @@ Item {
     state: "visible"
     anchors.bottom: parent.bottom
 
-    property real launcherBarIconSize: webOSTabletLayout ? tpx(64)
-                                                         : Math.min(tpx(59), Math.floor(0.78 * launchBarItem.width / (maxIcons + 1)))
+    property real launcherBarIconSize: webOSTabletLayout ? WebOSPx.px(64)
+                                                         : Math.min(WebOSPx.px(59), Math.floor(0.78 * launchBarItem.width / (maxIcons + 1)))
 
     //! Apps the bar holds at most; the launcher button takes one more slot.
     readonly property int maxIcons: Settings.tabletUi ? 5 : 4
@@ -85,7 +85,7 @@ Item {
      */
     function slotWidthFor(n) {
         if (Settings.tabletUi)
-            return (launchBarItem.width - launchBarItem.launcherBarIconSize - tpx(31)) / Math.max(n, 1);
+            return (launchBarItem.width - launchBarItem.launcherBarIconSize - WebOSPx.px(31)) / Math.max(n, 1);
         return launchBarItem.width / (n + 1);
     }
 
@@ -121,14 +121,16 @@ Item {
         Transition {
             to: "hidden"
 
-            ParallelAnimation {
-                AnchorAnimation { easing.type: Easing.OutCubic; duration: launchBarItem.slideDuration }
-                SequentialAnimation {
+            // One after the other: a Transition runs the animations it is
+            // given side by side, and "visible" set beside the slide hid the
+            // bar before it had moved.
+            SequentialAnimation {
+                ParallelAnimation {
+                    AnchorAnimation { easing.type: Easing.OutCubic; duration: launchBarItem.slideDuration }
                     NumberAnimation { property: "opacity"; easing.type: Easing.OutCubic; duration: launchBarItem.fadeDuration }
-                    PauseAnimation { duration: launchBarItem.slideDuration - launchBarItem.fadeDuration }
                 }
+                PropertyAction { property: "visible" }
             }
-            PropertyAction { property: "visible" }
         },
         Transition {
             to: "visible"
@@ -153,7 +155,7 @@ Item {
         clip: true
         Image {
             width: parent.width
-            height: launchBarItem.tpx(105)
+            height: WebOSPx.px(105)
             source: "../images/launcher/quicklaunch-bg.png"
             fillMode: Image.TileHorizontally
             horizontalAlignment: Image.AlignLeft

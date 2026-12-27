@@ -36,7 +36,7 @@ Item {
     //! launcher sets webOS's (Prelude bold, 2 px under the icon)
     property real titleSpacing: 0
     property real titlePixelSize: Units.gu(1.4)
-    property string titleFontFamily: ""
+    property string titleFontFamily: Qt.application.font.family
     //! Distance between the baselines of the title's lines; 0 is the font's own
     property real titleLineHeight: 0
     //! A word too wide for the title is elided on its own line rather than
@@ -108,11 +108,11 @@ Item {
             visible: launchableAppIcon.showTitle
             anchors.horizontalCenter: parent.horizontalCenter
             color: "white"
-            text: launchableAppIcon.elideLongWords ? launchableAppIcon.__elideWords(launchableAppIcon.appTitle, width) : launchableAppIcon.appTitle
+            text: launchableAppIcon.elideLongWords ? launchableAppIcon.__elideWords(launchableAppIcon.appTitle, width, titleMetrics.font) : launchableAppIcon.appTitle
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
             font.pixelSize: launchableAppIcon.titlePixelSize
-            font.family: launchableAppIcon.titleFontFamily.length > 0 ? launchableAppIcon.titleFontFamily : font.family
+            font.family: launchableAppIcon.titleFontFamily
             font.bold: true
             lineHeightMode: launchableAppIcon.titleLineHeight > 0 ? Text.FixedHeight : Text.ProportionalHeight
             lineHeight: launchableAppIcon.titleLineHeight > 0 ? launchableAppIcon.titleLineHeight : 1.0
@@ -125,7 +125,10 @@ Item {
         id: titleMetrics
         font: titleText.font
     }
-    function __elideWords(title, width) {
+    //! font is what the words are measured in: named so that the title is
+    //! worked out again when it changes, which a call to titleMetrics alone
+    //! does not ask for
+    function __elideWords(title, width, font) {
         if (!title || width <= 0)
             return title;
         return String(title).split(" ").map(function(word) {

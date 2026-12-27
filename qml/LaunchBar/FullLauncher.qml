@@ -16,7 +16,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>
  */
 
-import QtQuick 2.0
+import QtQuick 2.15
 import QtQuick.Controls.LuneOS 2.0
 //import QtQuick.Controls.Styles 1.1
 import QtQml 2.15
@@ -43,10 +43,9 @@ Item {
      * TouchPad (LunaCE launcher3, conf/launcher3/*.conf): 128 px cells with a
      * 64 px icon, at most 7 to a row, rows 10 px apart, the grid 27 px in from
      * the left and 20 px under the tabs. Those numbers are TouchPad pixels;
-     * tpx() turns them into this screen's, a grid unit being 10 of them.
+     * WebOSPx.px() turns them into this screen's.
      */
     readonly property bool webOSTabletLayout: Settings.tabletUi
-    function tpx(v) { return Units.gu(v / 10); }
 
     /*
      * A phone is laid out as Lunacy laid webOS 3's launcher out on one
@@ -57,16 +56,16 @@ Item {
      * a 40 px tab bar whose 150 px tabs scroll sideways.
      */
     readonly property bool webOSPhoneLayout: !Settings.tabletUi
-    readonly property real webOSCellWidth: webOSTabletLayout ? tabletCellSize : tpx(84)
-    readonly property real webOSCellHeight: webOSTabletLayout ? tabletCellSize : tpx(112)
-    readonly property real phoneMargin: tpx(6)
+    readonly property real webOSCellWidth: webOSTabletLayout ? tabletCellSize : WebOSPx.px(84)
+    readonly property real webOSCellHeight: webOSTabletLayout ? tabletCellSize : WebOSPx.px(112)
+    readonly property real phoneMargin: WebOSPx.px(6)
     readonly property int phoneColumns: Math.max(1, Math.floor((width - 2 * phoneMargin) / webOSCellWidth))
     readonly property real phoneColumnGap: Math.max(0, Math.floor((width - 2 * phoneMargin - phoneColumns * webOSCellWidth) / phoneColumns))
 
-    readonly property real tabletCellSize: tpx(128)
-    readonly property real tabletGridLeftMargin: tpx(27)
-    readonly property real tabletGridTopMargin: tpx(20)
-    readonly property real tabletRowGap: tpx(10)
+    readonly property real tabletCellSize: WebOSPx.px(128)
+    readonly property real tabletGridLeftMargin: WebOSPx.px(27)
+    readonly property real tabletGridTopMargin: WebOSPx.px(20)
+    readonly property real tabletRowGap: WebOSPx.px(10)
     // LunaCE's reorderableiconlayout: try 7 columns, then fewer, until the
     // spacing left between them is positive. 12 px per column of the widest
     // row may overlap the cells' transparent margins.
@@ -77,23 +76,16 @@ Item {
         return 2;
     }
     function tabletColumnGap(n) {
-        var free = width - tabletCellSize * (n + 1) + tpx(12) * 7;
+        var free = width - tabletCellSize * (n + 1) + WebOSPx.px(12) * 7;
         return Math.floor(free / (n - 1));
     }
 
-    function calculateAppIconHMargin(_parent, appIconWidth) {
-        var nbCellsPerLine = Math.floor(_parent.width / (appIconWidth + 10));
-        var remainingHSpace = _parent.width - nbCellsPerLine * appIconWidth;
-        return Math.floor(remainingHSpace / nbCellsPerLine);
-    }
-
-    property real appIconWidth: webOSTabletLayout ? tpx(100) : tpx(80)
-    property real appIconHMargin: calculateAppIconHMargin(fullLauncher, appIconWidth)
+    property real appIconWidth: webOSTabletLayout ? WebOSPx.px(100) : WebOSPx.px(80)
 
     property real cellWidth: webOSTabletLayout ? tabletCellSize + Math.max(0, tabletColumnGap(tabletColumns))
                                                : webOSCellWidth + phoneColumnGap
     property real cellHeight: webOSTabletLayout ? tabletCellSize + tabletRowGap
-                                                : webOSCellHeight + tpx(9)
+                                                : webOSCellHeight + WebOSPx.px(9)
 
     property bool isEditionActive: false
     //! A quick launch is up over it (the tablets' wave, which can start on
@@ -238,7 +230,7 @@ Item {
         fillMode: Image.Tile
         // The artwork is the TouchPad's 180 px tile drawn at 4x: tile it at
         // the size webOS did, not at the size of the file.
-        sourceSize: Qt.size(fullLauncher.tpx(180), fullLauncher.tpx(180))
+        sourceSize: Qt.size(WebOSPx.px(180), WebOSPx.px(180))
 
         MouseArea {
             anchors.fill: parent
@@ -255,7 +247,7 @@ Item {
     Image {
         anchors.top: tabRowList.bottom
         width: tabRowList.width
-        height: fullLauncher.tpx(8)
+        height: WebOSPx.px(8)
         source: Qt.resolvedUrl("../images/launcher/tab-shadow.png");
         // Stretched to the strip's height, tiled along it: a sourceSize
         // never enlarges a PNG, so Tile left a phone's strip with the
@@ -265,9 +257,10 @@ Item {
 
     ListView {
         id: tabRowList
+        objectName: "tabRowList"
         anchors.top: parent.top
         width: parent.width
-        height: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(50) : fullLauncher.tpx(40)
+        height: fullLauncher.webOSTabletLayout ? WebOSPx.px(50) : WebOSPx.px(40)
         orientation: ListView.Horizontal
 
         // A row whose tabs all fit (a tablet) has nothing to scroll to.
@@ -289,8 +282,8 @@ Item {
         // there, the tabs widen until half of it shows. A 450 px wide phone
         // showed exactly three tabs, nothing to say there were more.
         readonly property real scrollingTabWidth: fullLauncher.webOSTabletLayout
-                                                  ? Math.min(width / Math.max(1, count), fullLauncher.tpx(150))
-                                                  : __peekingTabWidth(fullLauncher.tpx(150))
+                                                  ? Math.min(width / Math.max(1, count), WebOSPx.px(150))
+                                                  : __peekingTabWidth(WebOSPx.px(150))
         function __peekingTabWidth(tab) {
             if (width <= 0 || tab <= 0 || count * tab <= width)
                 return tab;
@@ -342,6 +335,9 @@ Item {
             tabReveal.to = to;
             tabReveal.start();
         }
+        // A finger on the row takes it over: the row went on to where
+        // reveal() was sending it, under a finger that was dragging it
+        onDraggingChanged: if (dragging) tabReveal.stop()
         highlightMoveDuration: AppTweaks.disableAnimations ? 0 : 500
         highlightMoveVelocity: -1
 
@@ -411,7 +407,7 @@ Item {
                 text: tabRowDelegate.text
                 font.family: "Prelude"
                 font.bold: true
-                font.pixelSize: fullLauncher.tpx(16)
+                font.pixelSize: WebOSPx.px(16)
                 color: tabRowDelegate.checked || tabRowDelegate.highlight ? "#FFFFFF" : "#C8C8C8"
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
@@ -429,7 +425,7 @@ Item {
                     readonly property string neutralButtonImagePressed: Qt.resolvedUrl("../images/launcher/tab-selected-bg.png");
                     readonly property string neutralButtonImageHighlight: Qt.resolvedUrl("../images/launcher/tab-highlight.png");
 
-                    readonly property real unit: fullLauncher.tpx(1)
+                    readonly property real unit: WebOSPx.px(1)
                     transformOrigin: Item.TopLeft
                     scale: unit
                     width: parent.width / unit
@@ -452,7 +448,7 @@ Item {
             BorderImage {
                 x: 0
                 transformOrigin: Item.TopLeft
-                scale: fullLauncher.tpx(1)
+                scale: WebOSPx.px(1)
                 height: parent.height / scale
                 border { top: 20; bottom: 20 }
                 smooth: true
@@ -537,7 +533,7 @@ Item {
     // where they scroll in under the tabs and out over the launch bar.
     Image {
         anchors { left: parent.left; right: parent.right; bottom: tabContentList.bottom }
-        height: fullLauncher.tpx(8)
+        height: WebOSPx.px(8)
         source: Qt.resolvedUrl("../images/launcher/quicklaunch-shadow.png")
         // Stretched to the strip's height, tiled along it: a sourceSize
         // never enlarges a PNG, so Tile left a phone's strip with the
@@ -619,7 +615,7 @@ Item {
             // reports is a third of px/s, not that threshold): anything
             // slower settles on the nearest page. It was 1500, and a swipe of
             // ordinary speed short of half a page bounced back.
-            if (Math.abs(v) < fullLauncher.tpx(500)) {
+            if (Math.abs(v) < WebOSPx.px(500)) {
                 goToPage(Math.round((contentX - originX) / width), 250, Easing.InQuad);
                 return;
             }
@@ -645,9 +641,25 @@ Item {
                 });
             }
         }
-        // Keep a page in view whole when the pages change width or number
-        onWidthChanged: if (!pageMove.running) contentX = pageX(currentIndex)
-        onCountChanged: if (!pageMove.running && count > 0) contentX = pageX(Math.min(currentIndex, count - 1))
+        // Keep the current page in view, whole, when the pages change width
+        // (the screen turns) or number (the Android tab comes or goes). Once
+        // the view has laid its pages out again, not in the handler itself:
+        // there originX and the pages' places are still the old ones, and a
+        // contentX worked out from them left the view between two pages, or
+        // on another page than the current tab's.
+        function __keepPage() {
+            if (count <= 0 || currentIndex < 0 || dragging)
+                return;
+            pageMove.stop();
+            tabContentList.forceLayout();
+            tabContentList.positionViewAtIndex(Math.min(currentIndex, count - 1), ListView.Beginning);
+            tabRowList.reveal(currentIndex);
+        }
+        onWidthChanged: Qt.callLater(__keepPage)
+        onCountChanged: Qt.callLater(__keepPage)
+        // the view moves its origin as it lays the pages out again, after
+        // either of those; goToPage()'s own moves leave it where it is
+        onOriginXChanged: if (!pageMove.running) Qt.callLater(__keepPage)
         //! The page when a finger started dragging, until it has come to rest
         property int indexAtDrag: -1
         onMovementEnded: if (!fullLauncher.scrollingStopped) indexAtDrag = -1
@@ -702,7 +714,7 @@ Item {
                  : fullLauncher.webOSPhoneLayout ? Math.round((parent.width - width) / 2 + fullLauncher.phoneColumnGap / 2)
                                                   : Math.round((parent.width - width) / 2)
                 anchors.top: parent.top
-                anchors.topMargin: fullLauncher.webOSTabletLayout ? fullLauncher.tabletGridTopMargin : fullLauncher.tpx(14)
+                anchors.topMargin: fullLauncher.webOSTabletLayout ? fullLauncher.tabletGridTopMargin : WebOSPx.px(14)
                 width: fullLauncher.webOSTabletLayout ? fullLauncher.tabletColumns * fullLauncher.cellWidth
                      : fullLauncher.webOSPhoneLayout ? fullLauncher.phoneColumns * fullLauncher.cellWidth
                                                       : Math.floor(fullLauncher.width / fullLauncher.cellWidth) * fullLauncher.cellWidth
@@ -768,14 +780,14 @@ Item {
 
                     cellWidth: fullLauncher.webOSCellWidth
                     cellHeight: fullLauncher.webOSCellHeight
-                    tpx: fullLauncher.tpx(1)
+                    tpx: WebOSPx.px(1)
                     iconLift: fullLauncher.webOSTabletLayout ? 11 : 10
                     badgeDx: fullLauncher.webOSTabletLayout ? -50 : -30
                     badgeDy: fullLauncher.webOSTabletLayout ? -50 : -44
-                    titleSpacing: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(2) : fullLauncher.tpx(4)
-                    titlePixelSize: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(14) : fullLauncher.tpx(13)
+                    titleSpacing: fullLauncher.webOSTabletLayout ? WebOSPx.px(2) : WebOSPx.px(4)
+                    titlePixelSize: fullLauncher.webOSTabletLayout ? WebOSPx.px(14) : WebOSPx.px(13)
                     titleFontFamily: "Prelude"
-                    titleLineHeight: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(19) : fullLauncher.tpx(17)
+                    titleLineHeight: fullLauncher.webOSTabletLayout ? WebOSPx.px(19) : WebOSPx.px(17)
                     elideLongWords: fullLauncher.webOSPhoneLayout
 
                     editionMode: fullLauncher.isEditionActive
@@ -1054,14 +1066,14 @@ Item {
 
             cellWidth: fullLauncher.webOSCellWidth
             cellHeight: fullLauncher.webOSCellHeight
-            tpx: fullLauncher.tpx(1)
+            tpx: WebOSPx.px(1)
             iconLift: fullLauncher.webOSTabletLayout ? 11 : 10
             badgeDx: fullLauncher.webOSTabletLayout ? -50 : -30
             badgeDy: fullLauncher.webOSTabletLayout ? -50 : -44
-            titleSpacing: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(2) : fullLauncher.tpx(4)
-            titlePixelSize: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(14) : fullLauncher.tpx(13)
+            titleSpacing: fullLauncher.webOSTabletLayout ? WebOSPx.px(2) : WebOSPx.px(4)
+            titlePixelSize: fullLauncher.webOSTabletLayout ? WebOSPx.px(14) : WebOSPx.px(13)
             titleFontFamily: "Prelude"
-            titleLineHeight: fullLauncher.webOSTabletLayout ? fullLauncher.tpx(19) : fullLauncher.tpx(17)
+            titleLineHeight: fullLauncher.webOSTabletLayout ? WebOSPx.px(19) : WebOSPx.px(17)
             elideLongWords: fullLauncher.webOSPhoneLayout
 
             editionMode: fullLauncher.isEditionActive
@@ -1088,7 +1100,7 @@ Item {
 
     Image {
         anchors { left: parent.left; right: parent.right; top: tabContentList.top }
-        height: fullLauncher.tpx(10)
+        height: WebOSPx.px(10)
         source: Qt.resolvedUrl("../images/launcher/launcher-scrollfade-top.png")
         // Stretched to the strip's height, tiled along it: a sourceSize
         // never enlarges a PNG, so Tile left a phone's strip with the
@@ -1097,7 +1109,7 @@ Item {
     }
     Image {
         anchors { left: parent.left; right: parent.right; bottom: tabContentList.bottom }
-        height: fullLauncher.tpx(20)
+        height: WebOSPx.px(20)
         source: Qt.resolvedUrl("../images/launcher/launcher-scrollfade-bottom.png")
         // Stretched to the strip's height, tiled along it: a sourceSize
         // never enlarges a PNG, so Tile left a phone's strip with the

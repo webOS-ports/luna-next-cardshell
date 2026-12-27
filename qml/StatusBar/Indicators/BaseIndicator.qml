@@ -84,7 +84,11 @@ Item {
         return 0;
     }
 
-    clip: true
+    // A tablet's icon on its own is drawn at webOS's size, which for most is
+    // taller than the row of indicators (24 px in 18): it reaches into the
+    // bar's margins as it did on the TouchPad, where clipping it to the row
+    // cut the top and bottom off the aeroplane, the bell and the others.
+    clip: textVisible || !Settings.tabletUi
     visible: enabled
 
     Image {
@@ -94,8 +98,12 @@ Item {
         mipmap: true
         source: imageSource
         anchors.left: indicatorRoot.left
-        anchors.bottom: textVisible || !Settings.tabletUi ? indicatorRoot.bottom : undefined
-        anchors.verticalCenter: textVisible || !Settings.tabletUi ? undefined : indicatorRoot.verticalCenter
+        // At the bottom of the indicator, or in its middle (below). By y, not
+        // by swapping a bottom anchor for a centre one: for a moment both
+        // were set, the two together gave the icon its height, and an icon
+        // whose reading had been shown and hidden again stayed that size.
+        y: textVisible || !Settings.tabletUi ? indicatorRoot.height - height
+                                             : Math.round((indicatorRoot.height - height) / 2)
         // A tablet draws an icon at webOS's own size, centred in the bar
         // (LunaCE StatusBarIcon): the artwork is 4x the TouchPad's, and a
         // grid unit is 10 TouchPad pixels.

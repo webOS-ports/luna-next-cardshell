@@ -38,7 +38,10 @@ Item {
 
     //! The launch bar's apps, in its order: [{ appId, icon, title }]
     property var apps: []
-    property url launcherIcon: Qt.resolvedUrl("../images/empty-launcher.png")
+    //! The launch bar's launcher button: webOS's sprite, of which the top
+    //! half is the button at rest
+    property url launcherIcon: Qt.resolvedUrl("../images/launcher/quicklaunch-button-launcher.png")
+    property rect launcherIconClip: Qt.rect(0, 0, 64, 64)
     //! The launch bar's height: the TouchPad's was 100 px
     property real barHeight: 100
     //! Where the launch bar's middle is, when it is showing
@@ -245,6 +248,7 @@ Item {
             id: launcherButton
             objectName: "quickLaunchWaveLauncher"
             source: wave.launcherIcon
+            sourceClipRect: wave.launcherIconClip
             width: 64 * wave.k
             height: 64 * wave.k
             fillMode: Image.PreserveAspectFit

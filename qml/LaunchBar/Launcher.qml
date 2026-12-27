@@ -135,7 +135,7 @@ Item {
     FullLauncher {
         id: fullLauncherInstance
 
-        iconSize: webOSTabletLayout ? tpx(64) : tpx(56);
+        iconSize: fullLauncherInstance.webOSTabletLayout ? WebOSPx.px(64) : WebOSPx.px(56);
         bottomMargin: launchBarInstance.height;
 
         anchors.left: parent.left

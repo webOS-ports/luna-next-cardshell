@@ -16,10 +16,8 @@ qml/images/wm-corner-bottom-left.png
 qml/images/wm-corner-bottom-rightt.png
 qml/images/wm-corner-top-left.png
 qml/images/wm-corner-top-right.png
-qml/images/search-button-launcher.png
-qml/images/search-field-bg-launcher-left.png
-qml/images/search-field-bg-launcher-center.png
-qml/images/search-field-bg-launcher-right.png
+qml/images/launcher/search-button-launcher.png
+qml/images/launcher/search-field-bg-launcher.png
 qml/images/notification-music-indicator-0.png
 qml/images/notification-music-indicator-10.png
 qml/images/notification-music-indicator-20.png
