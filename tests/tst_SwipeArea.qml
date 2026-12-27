@@ -56,6 +56,7 @@ Item {
         SignalSpy { id: qlStarts; target: area; signalName: "quickLaunchStarted" }
         SignalSpy { id: qlMoves; target: area; signalName: "quickLaunchMoved" }
         SignalSpy { id: qlEnds; target: area; signalName: "quickLaunchEnded" }
+        SignalSpy { id: gestureHolds; target: gestureArea; signalName: "pressAndHoldGesture" }
         SignalSpy { id: gestureTaps; target: gestureArea; signalName: "tapGesture" }
         SignalSpy { id: gestureRights; target: gestureArea; signalName: "swipeRightGesture" }
         SignalSpy { id: gaStarts; target: qlGestureArea; signalName: "quickLaunchStarted" }
@@ -125,6 +126,24 @@ Item {
             compare(gaStarts.count, 0);
             mouseRelease(qlGestureArea, at.x, at.y, Qt.LeftButton, Qt.NoModifier, 16);
             compare(gaUps.count, 1);
+        }
+
+        // ---- a long press ----
+
+        // Letting go of it is a tap as well, unless something takes the hold:
+        // under Circle Search that would minimise the app it froze.
+        function test_a_long_press_that_is_taken_is_no_tap_data() {
+            return [{ tag: "taken", taken: true, taps: 0 }, { tag: "not taken", taken: false, taps: 1 }];
+        }
+        function test_a_long_press_that_is_taken_is_no_tap(data) {
+            gestureArea.holdTaken = data.taken;
+            gestureTaps.clear();
+            gestureHolds.clear();
+            mousePress(gestureArea, 300, 40);
+            tryCompare(gestureHolds, "count", 1);
+            mouseRelease(gestureArea, 300, 40);
+            gestureArea.holdTaken = false;
+            compare(gestureTaps.count, data.taps);
         }
 
         // ---- swipe up and hold: the quick launch wave ----
