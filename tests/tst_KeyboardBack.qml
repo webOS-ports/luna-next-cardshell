@@ -28,6 +28,9 @@ Item {
             active = false;
             panelWindow.surface.hasContent = false;
         }
+        // Not there on a compositor that cannot take away the keys alone
+        property var hidePanel: null
+        property int hidden: 0
     }
 
     QtObject {
@@ -117,6 +120,8 @@ Item {
             inputMethodStandIn.active = false;
             inputMethodStandIn.targetSurfaceItem = null;
             inputMethodStandIn.deactivated = 0;
+            inputMethodStandIn.hidePanel = null;
+            inputMethodStandIn.hidden = 0;
             keyboardStatusStandIn.hardwareKeyboardPresent = false;
             keyboardStatusStandIn.onScreenKeyboardForced = false;
             overlaysManagerInstance.dismissedOn = null;
@@ -276,6 +281,62 @@ Item {
             requestKeyboard(appWindow);
             wait(50);
             verify(inputMethodStandIn.active, "a tapped field got no keyboard");
+        }
+
+        function canHideKeys() {
+            inputMethodStandIn.hidePanel = function () {
+                inputMethodStandIn.hidden++;
+                panelWindow.surface.hasContent = false;
+            };
+        }
+
+        function test_the_field_keeps_its_input() {
+            canHideKeys();
+            appWindow.forceActiveFocus();
+            requestKeyboard(appWindow);
+            swipeBack();
+            compare(inputMethodStandIn.hidden, 1);
+            compare(inputMethodStandIn.deactivated, 0);
+            verify(inputMethodStandIn.active, "it can still be pasted into");
+            compare(cardBacks, 0);
+            swipeBack();
+            compare(cardBacks, 1, "the next back did not reach the card");
+        }
+
+        function test_keys_alone_stay_away_when_the_card_is_opened_again() {
+            canHideKeys();
+            appWindow.forceActiveFocus();
+            requestKeyboard(appWindow);
+            swipeBack();
+            for (var i = 0; i < 2; i++) {
+                otherWindow.forceActiveFocus();
+                inputMethodStandIn.active = false;
+                appWindow.forceActiveFocus();
+                requestKeyboard(appWindow);
+                tryCompare(inputMethodStandIn, "hidden", 2 + i);
+                verify(inputMethodStandIn.active);
+            }
+            // The field tapped: only the keys come, it had its input all along
+            wait(500);
+            showPanel(Units.gu(24));
+            compare(overlaysManagerInstance.dismissedOn, null);
+            otherWindow.forceActiveFocus();
+            inputMethodStandIn.active = false;
+            appWindow.forceActiveFocus();
+            requestKeyboard(appWindow);
+            wait(50);
+            compare(inputMethodStandIn.hidden, 3, "closed again after a tap");
+        }
+
+        // A field of another window, the shell's search among them, has no say
+        // in what was closed here
+        function test_another_window_does_not_end_it() {
+            dismissAndLeave();
+            requestKeyboard(otherWindow);
+            inputMethodStandIn.active = false;
+            appWindow.forceActiveFocus();
+            requestKeyboard(appWindow);
+            tryCompare(inputMethodStandIn, "active", false);
         }
 
         function test_another_application_gets_its_keyboard() {

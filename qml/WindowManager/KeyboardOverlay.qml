@@ -75,9 +75,10 @@ Item {
      * \brief Close the keyboard, if there is one to close.
      *
      * Returns whether there was, so that back can stop there: see
-     * CardsArea.backHandler. Only the text field's input ends; the application
-     * keeps its focus, and a tap on the field brings the keyboard back. Coming
-     * back to the application does not: see dismissedOn.
+     * CardsArea.backHandler. The application keeps its focus and, where the
+     * compositor can take away the keys alone, the field its input: it can still
+     * be pasted into. A tap on the field brings the keyboard back. Coming back to
+     * the application does not: see dismissedOn.
      *
      * The suggestion bar on its own, under a physical keyboard, stays and does
      * not count. It is up for as long as a field has the focus, so every back
@@ -107,8 +108,22 @@ Item {
         }
 
         dismissedOn = compositorInstance.inputMethod.targetSurfaceItem;
-        compositorInstance.inputMethod.deactivate();
+        takeKeysDown();
         return true;
+    }
+
+    //! Ends the field's input only where the keys alone cannot be taken away
+    function takeKeysDown() {
+        if (!hideKeys())
+            compositorInstance.inputMethod.deactivate();
+    }
+
+    //! The keys are back without the window having come back: they were asked for
+    readonly property bool keysShown: keyboardRect.height > Units.gu(8)
+    onKeysShownChanged: {
+        if (keysShown && !focusReturned.running
+                && compositorInstance.inputMethod.targetSurfaceItem === dismissedOn)
+            dismissedOn = null;
     }
 
     /*!
@@ -145,11 +160,14 @@ Item {
         ignoreUnknownSignals: true
         function onActiveChanged() {
             var inputMethod = keyboardOverlayItem.compositorInstance.inputMethod;
-            if (!inputMethod.active || !keyboardOverlayItem.dismissedOn)
+            // Another window's field, or one of the shell's own, says nothing
+            // about this one
+            if (!inputMethod.active || !keyboardOverlayItem.dismissedOn
+                    || inputMethod.targetSurfaceItem !== keyboardOverlayItem.dismissedOn)
                 return;
-            if (focusReturned.running && inputMethod.targetSurfaceItem === keyboardOverlayItem.dismissedOn)
+            if (focusReturned.running)
                 // Not from in here: the activation is still being carried out.
-                Qt.callLater(inputMethod.deactivate);
+                Qt.callLater(keyboardOverlayItem.takeKeysDown);
             else
                 keyboardOverlayItem.dismissedOn = null;
         }
