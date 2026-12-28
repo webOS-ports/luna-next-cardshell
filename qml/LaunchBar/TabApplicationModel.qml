@@ -143,6 +143,10 @@ ListModel {
         }
         for( var gid in groupMembers ) {
             var groupPlacement = tabConfig.placementOf(gid);
+            // A group shown as the one member left of it (below) is saved as that
+            // app, under the app's id: then it is placed where that member is
+            for( var p = 0; groupPlacement === undefined && p < groupMembers[gid].length; ++p )
+                groupPlacement = tabConfig.placementOf(groupMembers[gid][p].id);
             var groupPos = -1;
             if( groupPlacement !== undefined ) {
                 if( groupPlacement.tab === launcherTab ) groupPos = groupPlacement.pos;

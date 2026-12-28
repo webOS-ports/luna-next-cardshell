@@ -302,5 +302,178 @@ Item {
                     ["com.palm.app.email", "com.palm.app.calendar"]);
             compare(icon("com.palm.app.email"), null);
         }
+
+        // ---- what a review found ----
+
+        function restoreApps() {
+            for (var i = apps.count - 1; i >= 0; --i)
+                if (apps.get(i).id.indexOf("x.app") === 0) apps.remove(i);
+            var ids = ["com.palm.app.email", "com.palm.app.calendar", "com.palm.app.notes", "com.palm.app.photos"];
+            var titles = ["Email", "Calendar", "Memos", "Photos"];
+            for (var j = 0; j < ids.length; ++j) {
+                var there = false;
+                for (var k = 0; k < apps.count; ++k) there = there || apps.get(k).id === ids[j];
+                if (!there) apps.insert(j, { id: ids[j], title: titles[j], icon: "", category: "" });
+            }
+            config.groups = ({});
+            config.placements = ({});
+            apps.appsModelRefreshed();
+        }
+        // the tab whose page shows that id
+        function tabOf(id, item) {
+            item = item || launcher;
+            if (item.tabId !== undefined && item.launcherGridView) {
+                var model = item.launcherGridView.model;
+                for (var i = 0; i < model.count; ++i)
+                    if (model.get(i).id === id) return item.tabId;
+            }
+            var kids = item.children || [];
+            for (var j = 0; j < kids.length; ++j) {
+                var found = tabOf(id, kids[j]);
+                if (found) return found;
+            }
+            return "";
+        }
+        function openGroupOf(ids) {
+            config.groups = { "group_x": { name: "Things", members: ids } };
+            config.setLayouts([{ tab: "Apps", appIds: ["group_x"] }]);
+            apps.appsModelRefreshed();
+            tryVerify(function() { return !!icon("group_x"); }, 2000);
+            launcher.openGroup(icon("group_x"));
+            tryVerify(function() { return overlay.showing && overlay.progress === 1; }, 1000);
+        }
+
+        function test_the_member_left_of_a_group_stays_on_its_tab() {
+            config.groups = { "group_x": { name: "Things", members: ["com.palm.app.email", "com.palm.app.calendar"] } };
+            config.setLayouts([{ tab: "Favorites", appIds: ["group_x", "com.palm.app.notes"] }]);
+            wait(100);
+            compare(tabOf("group_x"), "Favorites");
+            // Calendar is uninstalled: Email shows as itself, where the group was
+            apps.remove(1);
+            apps.appsModelRefreshed();
+            wait(100);
+            compare(tabOf("com.palm.app.email"), "Favorites");
+            // and is still there once the layout has been saved with it
+            launcher.saveLauncherLayout();
+            wait(100);
+            compare(tabOf("com.palm.app.email"), "Favorites");
+            compare(config.placements["com.palm.app.email"].pos, 0);
+            // Calendar comes back: so does the group, in that place
+            apps.insert(1, { id: "com.palm.app.calendar", title: "Calendar", icon: "", category: "" });
+            apps.appsModelRefreshed();
+            wait(100);
+            compare(tabOf("group_x"), "Favorites");
+            restoreApps();
+        }
+
+        function test_an_icon_carried_off_again_is_not_dropped_into_the_group() {
+            launcher.isEditionActive = true;
+            wait(50);
+            var from = centre(icon("com.palm.app.email"));
+            mousePress(launcher, from.x, from.y);
+            var aim = from, finger = from;
+            for (var n = 0; n < 16; ++n) {
+                var target = icon("com.palm.app.calendar");
+                if (target) aim = centre(target);
+                var carried = dragged();
+                var at = carried ? centre(carried) : finger;
+                var part = n < 12 ? 0.4 : 1;
+                finger = Qt.point(finger.x + (aim.x - at.x) * part, finger.y + (aim.y - at.y) * part);
+                mouseMove(launcher, finger.x, finger.y);
+                wait(16);
+            }
+            tryVerify(function() { return launcher.groupTargetId === "com.palm.app.calendar"; }, 1000, "Calendar lights up");
+            // away at once, and let go before the drag is looked at again
+            mouseMove(launcher, 700, 500);
+            mouseRelease(launcher, 700, 500);
+            wait(300);
+            endEdit();
+            compare(groupIds().length, 0);
+            verify(!!icon("com.palm.app.email"));
+            verify(!!icon("com.palm.app.calendar"));
+        }
+
+        function test_a_big_group_fits_the_screen_and_scrolls() {
+            var ids = [];
+            for (var i = 0; i < 18; ++i) {
+                apps.append({ id: "x.app" + i, title: "X " + i, icon: "", category: "" });
+                ids.push("x.app" + i);
+            }
+            openGroupOf(ids);
+            var panel = find(overlay, "groupPanel"), grid = find(overlay, "groupMembers");
+            verify(panel.y >= 0 && panel.y + panel.height <= overlay.height, "the panel is on the screen: " + panel.y + " + " + panel.height);
+            verify(grid.contentHeight > grid.height, "the members scroll");
+            for (var j = 0; j < ids.length; ++j)
+                verify(!!find(overlay, "groupMember_" + ids[j]), ids[j] + " is in the panel");
+            // the last one can be reached, and launched
+            grid.contentY = grid.contentHeight - grid.height;
+            var last = find(overlay, "groupMember_x.app17");
+            var at = last.mapToItem(overlay, last.width / 2, last.height / 2);
+            verify(at.y > panel.y && at.y < panel.y + panel.height);
+            mouseClick(overlay, at.x, at.y);
+            compare(launchSpy.count, 1);
+            compare(launchSpy.signalArguments[0][0], "x.app17");
+            tryVerify(function() { return !overlay.showing; }, 1000);
+            restoreApps();
+        }
+
+        function test_the_keys_are_the_open_groups() {
+            launcher.forceActiveFocus();
+            launcher.keyboardSelectionActive = false;
+            openGroupOf(["com.palm.app.email", "com.palm.app.calendar", "com.palm.app.notes"]);
+            keyClick(Qt.Key_Right);
+            compare(overlay.selectedIndex, 0, "the first arrow shows where the keys are");
+            keyClick(Qt.Key_Right);
+            compare(overlay.selectedIndex, 1);
+            verify(!launcher.keyboardSelectionActive, "nothing is selected in the grid under the group");
+            keyClick(Qt.Key_Return);
+            compare(launchSpy.count, 1);
+            compare(launchSpy.signalArguments[0][0], "com.palm.app.calendar");
+            tryVerify(function() { return !overlay.showing; }, 1000);
+
+            launcher.openGroup(icon("group_x"));
+            tryVerify(function() { return overlay.showing && overlay.progress === 1; }, 1000);
+            keyClick(Qt.Key_Escape);
+            tryVerify(function() { return !overlay.showing; }, 1000);
+            compare(launchSpy.count, 1);
+            restoreApps();
+        }
+
+        // db8 keeps what was asked for last, whatever the order its answers come in
+        function test_one_write_of_a_kind_at_a_time() {
+            var real = config.__dbCall, calls = [];
+            config.__dbCall = function(action, params, succeeded, failed) {
+                calls.push({ action: action, params: params, succeeded: succeeded, failed: failed });
+            };
+            var kind = "org.webosports.lunalaunchergroups:1";
+            config.__replaceAll(kind, [{ groupId: "a" }]);
+            config.__replaceAll(kind, [{ groupId: "b" }]);
+            config.__replaceAll(kind, []);
+            compare(calls.length, 1, "the second and third wait for the first");
+            compare(calls[0].action, "del");
+            calls[0].succeeded({});
+            compare(calls.length, 2);
+            compare(calls[1].action, "put");
+            compare(calls[1].params.objects[0].groupId, "a");
+            // even a put that fails lets the next write go
+            calls[1].failed("no");
+            compare(calls.length, 3, "then the last one asked for, not the one between");
+            compare(calls[2].action, "del");
+            calls[2].succeeded({});
+            compare(calls.length, 3, "nothing to put for an empty set");
+            // and the kind is free again
+            config.__replaceAll(kind, [{ groupId: "c" }]);
+            compare(calls.length, 4);
+            calls[3].succeeded({});
+            compare(calls[4].params.objects[0].groupId, "c");
+            calls[4].succeeded({});
+            // another kind does not wait for this one
+            config.__replaceAll(kind, [{ groupId: "d" }]);
+            config.__replaceAll("org.webosports.lunalaunchertabs:1", [{ tabId: "t" }]);
+            compare(calls.length, 7);
+            calls[5].succeeded({});
+            calls[7].succeeded({});
+            config.__dbCall = real;
+        }
     }
 }

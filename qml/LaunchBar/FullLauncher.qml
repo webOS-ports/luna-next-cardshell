@@ -165,6 +165,21 @@ Item {
     //! Whether the drag at point (in grid coordinates) is over the middle of
     //! another icon, and so waits there rather than reorders
     function hoverForGroup(grid, source, point) {
+        var id = groupCandidateAt(grid, source, point);
+        if( id !== "" ) {
+            if( id !== __groupHoverId ) {
+                __groupHoverId = id;
+                groupTargetId = "";
+                groupDwell.restart();
+            }
+            return true;
+        }
+        endGroupHover();
+        return false;
+    }
+    //! The id of the icon whose middle the drag at point (in grid coordinates)
+    //! is over, "" for none that it could make a group with
+    function groupCandidateAt(grid, source, point) {
         var contentPoint = Qt.point(point.x, point.y + grid.contentY);
         // The drag's hot spot is the dragged cell's centre; the icon is
         // drawn in the webOS cell at its top left
@@ -176,17 +191,10 @@ Item {
             var half = fullLauncher.webOSCellWidth * groupCore / 2;
             var centreX = item.x + fullLauncher.webOSCellWidth / 2;
             var centreY = item.y + fullLauncher.webOSCellHeight / 2;
-            if( Math.abs(contentPoint.x - centreX) < half && Math.abs(contentPoint.y - centreY) < half ) {
-                if( item.modelId !== __groupHoverId ) {
-                    __groupHoverId = item.modelId;
-                    groupTargetId = "";
-                    groupDwell.restart();
-                }
-                return true;
-            }
+            if( Math.abs(contentPoint.x - centreX) < half && Math.abs(contentPoint.y - centreY) < half )
+                return item.modelId;
         }
-        endGroupHover();
-        return false;
+        return "";
     }
     function endGroupHover() {
         groupDwell.stop();
@@ -399,6 +407,11 @@ Item {
     }
 
     Keys.onPressed: (event) => {
+        // an open group has the keys: the grid under it selects and launches nothing
+        if( groupOverlay.showing ) {
+            event.accepted = groupOverlay.handleKey(event.key);
+            return;
+        }
         switch( event.key ) {
         case Qt.Key_Left:
             event.accepted = Selection.step(-1, 0, event.isAutoRepeat);
@@ -1253,9 +1266,16 @@ Item {
                         // The placeholder represents a real data: remove it
                         gridTabModel.remove(placeHolderPosition);
                     }
-                    onDropped: {
+                    onDropped: function(drop) {
                         dragStill.stop();
                         var groupTarget = fullLauncher.groupTargetId;
+                        // The lit icon is where the drag last rested, which is only
+                        // looked at while it is nearly still: an icon let go right
+                        // after it was carried off again is not dropped onto it
+                        if( groupTarget !== "" &&
+                            fullLauncher.groupCandidateAt(fullLauncherGridView, drag.source,
+                                                          mapToItem(fullLauncherGridView, drop.x, drop.y)) !== groupTarget )
+                            groupTarget = "";
                         fullLauncher.endGroupHover();
                         if( groupTarget !== "" && !drag.source.isGroup ) {
                             // onto another icon: the two make a group, or it goes into that group

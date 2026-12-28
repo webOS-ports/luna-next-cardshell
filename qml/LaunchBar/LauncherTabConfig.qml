@@ -266,10 +266,7 @@ QtObject {
         var objects = [];
         for (var g in groups)
             objects.push({ _kind: "org.webosports.lunalaunchergroups:1", groupId: g, name: groups[g].name, members: groups[g].members });
-        __queryDB("del", {query: {from: "org.webosports.lunalaunchergroups:1"}}, function (message) {
-            if (objects.length > 0)
-                __queryDB("put", {objects: objects}, function (message) {});
-        });
+        __replaceAll("org.webosports.lunalaunchergroups:1", objects);
     }
 
     function __handleTabsResult(message) {
@@ -297,10 +294,7 @@ QtObject {
             objects.push({ _kind: "org.webosports.lunalaunchertabs:1", tabId: k, label: labels[k], pos: -1, user: false });
         for (var i = 0; i < userTabs.length; ++i)
             objects.push({ _kind: "org.webosports.lunalaunchertabs:1", tabId: userTabs[i].tabId, label: userTabs[i].label, pos: i, user: true });
-        __queryDB("del", {query: {from: "org.webosports.lunalaunchertabs:1"}}, function (message) {
-            if (objects.length > 0)
-                __queryDB("put", {objects: objects}, function (message) {});
-        });
+        __replaceAll("org.webosports.lunalaunchertabs:1", objects);
     }
 
     function __handleFindResult(message) {
@@ -347,6 +341,44 @@ QtObject {
 
     function __handleDBError(message) {
         console.log("Could not fulfill DB operation : " + message)
+    }
+
+    /*
+     * Replaces every object of a kind by the ones given: all of them are
+     * deleted, then these are put. One such write of a kind at a time - a
+     * second one asked for meanwhile waits for the first, or its delete would
+     * run before the first's put, and db8 would be left with both sets (a group
+     * that was dissolved back again). Of several that wait, only the last counts.
+     */
+    property var __writes: ({})
+    function __replaceAll(kind, objects) {
+        var write = __writes[kind];
+        if (write && write.busy) {
+            write.next = objects;
+            return;
+        }
+        write = __writes[kind] = { busy: true, next: null };
+        var done = function() {
+            var next = write.next;
+            write.busy = false;
+            write.next = null;
+            if (next !== null)
+                __replaceAll(kind, next);
+        };
+        var failed = function(message) {
+            __handleDBError(message);
+            done();
+        };
+        __dbCall("del", {query: {from: kind}}, function(message) {
+            if (objects.length > 0)
+                __dbCall("put", {objects: objects}, done, failed);
+            else
+                done();
+        }, failed);
+    }
+    //! The call to db8; a property, so that a test can stand in for it
+    property var __dbCall: function(action, params, succeeded, failed) {
+        lunaNextLS2Service.call("luna://com.palm.db/" + action, JSON.stringify(params), succeeded, failed);
     }
 
     function __queryDB(action, params, handleResultFct) {
