@@ -22,6 +22,7 @@ import LuneOS.System 1.0
 
 import "../Utils"
 import "WordSelection.js" as WordSelection
+import "LanguageGuess.js" as LanguageGuess
 
 /*!
  * Circle Search overlay: freeze the screen, let the user circle a region, OCR
@@ -126,8 +127,6 @@ Item {
     //! first, and the circleSearchTextEngine preference, as for the images
     property var textEngines: []
     property string textEngine: ""
-    //! The sheet is at the top, clear of a selection in the lower half
-    property bool sheetOnTop: false
     //! The sheet is a bar of one line, out of the way of the selection's
     //! handles. It stays so while they are dragged, until it is tapped or
     //! something else is selected.
@@ -158,40 +157,46 @@ Item {
     //! The translation of recognisedText, while there is one: shown or gone
     //! back from to the original
     property string translation: ""
-    onRecognisedTextChanged: translation = ""
+    onRecognisedTextChanged: { translation = ""; reportedLang = ""; dictionaryLang = ""; dictionaryTimer.restart(); }
     //! What Search and Copy are for: the one of the two that is in view
     readonly property string shownText: translatedShown ? translation : recognisedText
     property bool translating: false
     onPhaseChanged: if (phase !== "recognizing") translating = false
 
-    //! Translation target language code. On open it is loaded from a saved
-    //! preference (circleSearchTranslateLang, written by the picker and, before, by the
-    //! Settings app) and, failing that, from the device language — so circled
-    //! foreign text lands in the language the user reads, as Android's Circle to
-    //! Search does. The picker saves the preference, so the choice persists
-    //! across sessions and reboots.
-    property string targetLang: "en"
+    //! The language translated to last
+    property string targetLang: ""
+    //! The one the text is in, or empty when that is not clear: what the
+    //! translation said it was, or before that a guess made here
+    property string reportedLang: ""
+    readonly property string guessedLang: LanguageGuess.guess(recognisedText)
+    //! For a word or two: the language of the screen they are on, if they are
+    //! in its dictionary. A foreign word there, or a name, stays not clear.
+    property string dictionaryLang: ""
+    readonly property string screenLang: LanguageGuess.guess(words.map(function (word) { return word.text; }).join(" "))
+    readonly property string sourceLang: reportedLang || guessedLang || dictionaryLang
     property bool langPickerOpen: false
     //! Search asks what for, the text or the picture, when it can be either
     property bool searchPickerOpen: false
+    //! The button that was tapped for it: there can be two
+    property Item searchButton: null
     readonly property bool searchHasChoice: imageSearchAvailable && recognisedText !== ""
 
     //! Offered translation targets (code + display name). A curated common set,
-    //! not Google's full list; the daemon accepts any code, so this can grow.
+    //! not Google's full list, by name; the daemon accepts any code, so this can grow.
     readonly property var languages: [
-        { "code": "en", "name": "English" },    { "code": "es", "name": "Spanish" },
-        { "code": "fr", "name": "French" },     { "code": "de", "name": "German" },
-        { "code": "it", "name": "Italian" },    { "code": "pt", "name": "Portuguese" },
-        { "code": "nl", "name": "Dutch" },      { "code": "ru", "name": "Russian" },
-        { "code": "pl", "name": "Polish" },     { "code": "tr", "name": "Turkish" },
-        { "code": "sv", "name": "Swedish" },    { "code": "da", "name": "Danish" },
-        { "code": "no", "name": "Norwegian" },  { "code": "fi", "name": "Finnish" },
-        { "code": "el", "name": "Greek" },      { "code": "cs", "name": "Czech" },
-        { "code": "uk", "name": "Ukrainian" },  { "code": "ar", "name": "Arabic" },
+        { "code": "ar", "name": "Arabic" },     { "code": "zh", "name": "Chinese" },
+        { "code": "cs", "name": "Czech" },      { "code": "da", "name": "Danish" },
+        { "code": "nl", "name": "Dutch" },      { "code": "en", "name": "English" },
+        { "code": "fi", "name": "Finnish" },    { "code": "fr", "name": "French" },
+        { "code": "de", "name": "German" },     { "code": "el", "name": "Greek" },
         { "code": "hi", "name": "Hindi" },      { "code": "id", "name": "Indonesian" },
-        { "code": "th", "name": "Thai" },       { "code": "vi", "name": "Vietnamese" },
-        { "code": "zh", "name": "Chinese" },    { "code": "ja", "name": "Japanese" },
-        { "code": "ko", "name": "Korean" }
+        { "code": "it", "name": "Italian" },    { "code": "ja", "name": "Japanese" },
+        { "code": "ko", "name": "Korean" },     { "code": "no", "name": "Norwegian" },
+        { "code": "pl", "name": "Polish" },     { "code": "pt", "name": "Portuguese" },
+        { "code": "ru", "name": "Russian" },    { "code": "es", "name": "Spanish" },
+        { "code": "sv", "name": "Swedish" },    { "code": "th", "name": "Thai" },
+        { "code": "tr", "name": "Turkish" },    { "code": "uk", "name": "Ukrainian" },
+        { "code": "vi", "name": "Vietnamese" }
     ]
 
     anchors.fill: parent
@@ -224,7 +229,7 @@ Item {
     // --- public entry point -------------------------------------------------
 
     function open() {
-        if (overlay.screenLocked)
+        if (overlay.screenLocked || clearViewTimer.running)
             return;
         if (!overlay.screenShooter) {
             console.warn("CircleSearch: no ScreenShooter, cannot invoke");
@@ -237,12 +242,11 @@ Item {
         overlay.searchPickerOpen = false;
         overlay.statusText = "";
         overlay.isIdentify = false;
-        overlay.words = [];
         overlay.selectedWords = [];
+        overlay.words = [];
         overlay.screenRead = false;
         overlay.whenRead = null;
         overlay.hasBox = false;
-        overlay.sheetOnTop = false;
         overlay.minimized = false;
         overlay.session++;
         strokeCanvas.reset();
@@ -271,24 +275,54 @@ Item {
                 overlay.imageSearchAvailable = false;
             });
 
-        // Load the translate target: the saved preference if the user has ever
-        // picked one, else the device language (Settings > Language). Best-
-        // effort — if the read fails we keep the current target.
         overlay.service.call("luna://com.palm.systemservice/getPreferences",
-            "{\"keys\":[\"locale\",\"circleSearchTranslateLang\",\"circleSearchImageEngine\",\"circleSearchTextEngine\"]}",
+            "{\"keys\":[\"circleSearchImageEngine\",\"circleSearchTextEngine\"]}",
             function (message) {
                 try {
                     var r = JSON.parse(message.payload);
                     overlay.imageEngine = String(r.circleSearchImageEngine || "");
                     overlay.textEngine = String(r.circleSearchTextEngine || "");
-                    if (r.circleSearchTranslateLang)
-                        overlay.targetLang = String(r.circleSearchTranslateLang).toLowerCase();
-                    else if (r.locale && r.locale.languageCode)
-                        overlay.targetLang = String(r.locale.languageCode).toLowerCase();
                 } catch (e) { }
             },
             function (message) { });
 
+        if (overlay._askForClearView())
+            return;     // _capture() when the application has done it
+        overlay._capture();
+    }
+
+    /*!
+     * The application in front, whose window says with the window property
+     * "LuneOS_clearView" that it can show what it has without its controls:
+     * the camera its viewfinder. "ready" is that it can, "clear" that it does.
+     */
+    property var frontWindow: null
+    readonly property string clearViewState: frontWindow && frontWindow.windowProperties
+        ? String(frontWindow.windowProperties["LuneOS_clearView"] || "") : ""
+    onClearViewStateChanged: {
+        if (clearViewState === "clear" && clearViewTimer.running) {
+            clearViewTimer.stop();
+            overlay._capture();
+        }
+    }
+
+    // Whether the application was asked, and the screen is captured later
+    function _askForClearView() {
+        if (overlay.clearViewState !== "ready" || !overlay.frontWindow.appId)
+            return false;
+        overlay.launcher.launch(overlay.frontWindow.appId, { "palm-command": "clear-view" });
+        clearViewTimer.start();
+        return true;
+    }
+
+    // It is not waited for long: with its controls is better than not at all.
+    Timer {
+        id: clearViewTimer
+        interval: 700
+        onTriggered: overlay._capture()
+    }
+
+    function _capture() {
         // capture() is synchronous and takes a PLAIN file name (no path): it
         // always writes into its own directory and returns the full path it
         // chose, or an empty string on failure. A fresh name each time avoids
@@ -310,12 +344,13 @@ Item {
 
     function close() {
         overlay._stopEditing();
+        clearViewTimer.stop();
         overlay.searchPickerOpen = false;
         overlay.phase = "idle";
         frozen.source = "";
         strokeCanvas.reset();
-        overlay.words = [];
         overlay.selectedWords = [];
+        overlay.words = [];
         overlay.whenRead = null;
         overlay.hasBox = false;
         // The frozen frame is kept alive across OCR + Identify (deleteAfter is
@@ -328,249 +363,346 @@ Item {
         }
     }
 
-    // --- frozen screen + dim ------------------------------------------------
+    // --- keeping the selection in view ---------------------------------------
 
-    Image {
-        id: frozen
-        anchors.fill: parent
-        fillMode: Image.Stretch
-        cache: false
-        asynchronous: false
-        onStatusChanged: {
-            if (status === Image.Ready && overlay.phase === "capturing")
-                overlay.phase = "selecting";
-            else if (status === Image.Error && overlay.phase === "capturing") {
-                overlay.statusText = "Could not read the captured screen.";
-                overlay.phase = "error";
-            }
+    //! From where to where the selection goes down the screen, or null
+    readonly property var selectionSpan: {
+        if (hasBox)
+            return { top: box.y, bottom: box.y + box.height };
+        if (selectedWords.length === 0)
+            return null;
+        var around = _aroundWords(width, height, 0, 0);
+        return { top: around.y, bottom: around.y + around.height };
+    }
+    //! How far up the selection has to go to be clear of the sheet, its handles
+    //! too. Its beginning stays on screen when there is no room for all of it.
+    readonly property real panNeeded: phase !== "result" || !selectionSpan ? 0
+        : Math.max(0, Math.min(selectionSpan.bottom + Units.gu(2.5) - (sheet.bottomLine - sheet.height),
+                               selectionSpan.top - Units.gu(1)))
+    //! Not under a finger that is selecting, nor while waiting for an answer
+    readonly property bool panHeld: handleInput.handle !== null || strokeCanvas.drawing
+                                    || phase === "recognizing" || phase === "error"
+    property real pan: 0
+    NumberAnimation { id: panSlide; target: overlay; property: "pan"; duration: 180; easing.type: Easing.OutCubic }
+    onPanNeededChanged: _movePan()
+    onPanHeldChanged: _movePan()
+    function _movePan() {
+        if (panHeld)
+            return;
+        panSlide.stop();
+        if (captured) {
+            panSlide.to = panNeeded;
+            panSlide.start();
+        } else {
+            pan = 0; // the next picture starts where the screen is
         }
     }
 
+    // --- frozen screen + dim ------------------------------------------------
+
+    // What shows where the picture is moved away from
     Rectangle {
-        objectName: "circleSearchShade"
         anchors.fill: parent
+        visible: overlay.captured
         color: "black"
-        // None until the screen is captured, or it is in the picture
-        opacity: !overlay.captured ? 0 : overlay.phase === "selecting" ? 0.35 : 0.45
-        Behavior on opacity { NumberAnimation { duration: 150 } }
+        MouseArea { anchors.fill: parent }
+    }
+
+    //! The frozen screen and all that is marked on it. It moves up as one when
+    //! the sheet would cover the selection.
+    Item {
+        id: scene
+        objectName: "circleSearchScene"
+        width: parent.width
+        height: parent.height
+        y: -overlay.pan
+
+        Image {
+            id: frozen
+            anchors.fill: parent
+            fillMode: Image.Stretch
+            cache: false
+            asynchronous: false
+            onStatusChanged: {
+                if (status === Image.Ready && overlay.phase === "capturing")
+                    overlay.phase = "selecting";
+                else if (status === Image.Error && overlay.phase === "capturing") {
+                    overlay.statusText = "Could not read the captured screen.";
+                    overlay.phase = "error";
+                }
+            }
+        }
+
+        // Its gesture bar does not go up with it: see circleSearchGestureBar
+        Rectangle {
+            visible: gestureBar.visible
+            y: gestureBar.y
+            width: gestureBar.width
+            height: gestureBar.height
+            color: "black"
+        }
+
+        Rectangle {
+            objectName: "circleSearchShade"
+            anchors.fill: parent
+            color: "black"
+            // None until the screen is captured, or it is in the picture
+            opacity: !overlay.captured ? 0 : overlay.phase === "selecting" ? 0.35 : 0.45
+            Behavior on opacity { NumberAnimation { duration: 150 } }
+        }
+
+        // --- stroke capture -----------------------------------------------------
+
+        Canvas {
+            id: strokeCanvas
+            anchors.fill: parent
+
+            property var points: []
+            property real minX: 0
+            property real minY: 0
+            property real maxX: 0
+            property real maxY: 0
+            property bool drawing: false
+
+            function reset() {
+                points = [];
+                drawing = false;
+                requestPaint();
+            }
+
+            function addPoint(x, y) {
+                if (points.length === 0) {
+                    minX = maxX = x;
+                    minY = maxY = y;
+                } else {
+                    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+                    minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+                }
+                points.push(Qt.point(x, y));
+                requestPaint();
+            }
+
+            onPaint: {
+                var ctx = getContext("2d");
+                ctx.clearRect(0, 0, width, height);
+                if (points.length < 2)
+                    return;
+                ctx.lineWidth = Units.gu(0.5);
+                ctx.lineCap = "round";
+                ctx.lineJoin = "round";
+                ctx.strokeStyle = "#4c8bf5";
+                ctx.globalAlpha = 0.9;
+                ctx.beginPath();
+                ctx.moveTo(points[0].x, points[0].y);
+                for (let i = 1; i < points.length; i++)
+                    ctx.lineTo(points[i].x, points[i].y);
+                ctx.stroke();
+            }
+        }
+
+        // Circle, stroke over or tap: to select, and to select something else
+        // while the sheet is up.
+        MouseArea {
+            id: strokeInput
+            objectName: "circleSearchInput"
+            anchors.fill: parent
+            enabled: overlay.phase === "selecting" || overlay.phase === "result"
+            preventStealing: true
+
+            onPressed: (mouse) => { strokeCanvas.reset(); strokeCanvas.drawing = true; strokeCanvas.addPoint(mouse.x, mouse.y); }
+            onPositionChanged: (mouse) => { if (strokeCanvas.drawing) strokeCanvas.addPoint(mouse.x, mouse.y); }
+            onReleased: (mouse) => {
+                if (!strokeCanvas.drawing)
+                    return;
+                strokeCanvas.drawing = false;
+                if (Math.max(strokeCanvas.maxX - strokeCanvas.minX, strokeCanvas.maxY - strokeCanvas.minY) < Units.gu(1.5)) {
+                    strokeCanvas.reset();
+                    overlay._tapped(mouse.x, mouse.y);
+                } else {
+                    overlay._stroked();
+                }
+            }
+            onCanceled: strokeCanvas.reset()
+        }
+
+        // --- the selection -------------------------------------------------------
+
+        Repeater {
+            model: overlay.phase === "result"
+                   ? WordSelection.highlights(overlay.words, overlay.selectedWords, Units.gu(0.3) * overlay.imageScaleX) : []
+            delegate: Rectangle {
+                objectName: "circleSearchHighlight" + index
+                // Turned about its middle, which is where that is on the screen
+                readonly property var middle: WordSelection.turn((modelData.left + modelData.right) / 2,
+                                                                 (modelData.top + modelData.bottom) / 2, modelData.angle)
+                rotation: modelData.angle
+                antialiasing: modelData.angle !== 0
+                // Whole pixels, so that joined lines show no seam
+                x: modelData.angle ? middle.x / overlay.imageScaleX - width / 2 : Math.round(modelData.left / overlay.imageScaleX)
+                y: modelData.angle ? middle.y / overlay.imageScaleY - height / 2 : Math.round(modelData.top / overlay.imageScaleY)
+                width: modelData.angle ? (modelData.right - modelData.left) / overlay.imageScaleX
+                                       : Math.round(modelData.right / overlay.imageScaleX) - x
+                height: modelData.angle ? (modelData.bottom - modelData.top) / overlay.imageScaleY
+                                        : Math.round(modelData.bottom / overlay.imageScaleY) - y
+                radius: modelData.joined ? 0 : Units.gu(0.3)
+                // Thin enough for the text to stay readable under it
+                color: "#664c8bf5"
+            }
+        }
+
+        Rectangle {
+            objectName: "circleSearchBox"
+            visible: overlay.hasBox && overlay.phase === "result"
+            x: overlay.box.x
+            y: overlay.box.y
+            width: overlay.box.width
+            height: overlay.box.height
+            color: "transparent"
+            radius: Units.gu(1)
+            border.width: Units.gu(0.2)
+            border.color: "white"
+        }
+
+        //! A handle: a dot where the selection ends. handleInput moves them.
+        component Handle: Rectangle {
+            property point at: Qt.point(0, 0)
+            width: Units.gu(1.6)
+            height: width
+            radius: width / 2
+            x: at.x - width / 2
+            y: at.y - height / 2
+        }
+
+        // The box's corners: 0 and 2 on the left, 0 and 1 at the top
+        Repeater {
+            id: corners
+            model: 4
+            delegate: Handle {
+                objectName: "circleSearchCorner" + index
+                readonly property bool onLeft: index % 2 === 0
+                readonly property bool atTop: index < 2
+                function move(x, y) { overlay._moveCorner(onLeft, atTop, x, y); }
+                function drop() { overlay._readBox(); }
+                visible: overlay.hasBox && overlay.phase === "result"
+                at: Qt.point(overlay.box.x + (onLeft ? 0 : overlay.box.width),
+                             overlay.box.y + (atTop ? 0 : overlay.box.height))
+            }
+        }
+
+        // The text's ends, under the first and the last word
+        Repeater {
+            id: textEnds
+            model: 2
+            delegate: Handle {
+                objectName: index === 0 ? "circleSearchTextStart" : "circleSearchTextEnd"
+                readonly property bool atStart: index === 0
+                readonly property var word: overlay.selectedWords.length === 0 ? null
+                    : overlay.words[overlay.selectedWords[atStart ? 0 : overlay.selectedWords.length - 1]] || null
+                // The word is above the handle, which is under the finger
+                function move(x, y) {
+                    var up = WordSelection.turn(0, -Units.gu(1.5), word ? word.angle : 0);
+                    overlay._moveTextEnd(atStart, x + up.x, y + up.y);
+                }
+                function drop() { }
+                visible: !!word && overlay.phase === "result"
+                color: "#4c8bf5"
+                width: Units.gu(2)
+                readonly property var end: word ? WordSelection.endOf(word, atStart, Units.gu(1) * overlay.imageScaleY) : null
+                at: end ? Qt.point(end.x / overlay.imageScaleX, end.y / overlay.imageScaleY) : Qt.point(0, 0)
+            }
+        }
+
+        // Takes hold of the handle nearest to the finger: a text's end is often
+        // right by a corner of the box. A press away from them is strokeInput's.
+        MouseArea {
+            id: handleInput
+            anchors.fill: parent
+            enabled: overlay.phase === "result"
+            preventStealing: true
+
+            property var handle: null
+            // How far from the handle's middle it was taken hold of
+            property real offX: 0
+            property real offY: 0
+
+            onPressed: (mouse) => {
+                var nearest = null, distance = Units.gu(2.5);
+                for (var i = 0; i < corners.count + textEnds.count; ++i) {
+                    var item = i < corners.count ? corners.itemAt(i) : textEnds.itemAt(i - corners.count);
+                    var away = item && item.visible ? Math.hypot(mouse.x - item.at.x, mouse.y - item.at.y) : Infinity;
+                    if (away < distance) {
+                        nearest = item;
+                        distance = away;
+                    }
+                }
+                handle = nearest;
+                mouse.accepted = !!nearest;
+                if (nearest) {
+                    offX = mouse.x - nearest.at.x;
+                    offY = mouse.y - nearest.at.y;
+                }
+            }
+            onPositionChanged: (mouse) => { if (handle) handle.move(mouse.x - offX, mouse.y - offY); }
+            onReleased: {
+                var dropped = handle;
+                handle = null;
+                if (dropped)
+                    dropped.drop();
+            }
+            onCanceled: handle = null
+        }
+    }
+
+    // The gesture area stays where it is, and as bright as ever: a swipe back
+    // on it works here too.
+    ShaderEffectSource {
+        id: gestureBar
+        objectName: "circleSearchGestureBar"
+        visible: overlay.captured && !!overlay.gestureArea && overlay.gestureArea.visible
+        y: overlay.gestureArea ? overlay.gestureArea.y : 0
+        width: overlay.width
+        height: overlay.height - y
+        sourceItem: visible ? frozen : null
+        sourceRect: Qt.rect(0, y, width, height)
     }
 
     // Around the screen, to tell the frozen one from the live one whatever is
     // on it: a shade alone does not show on a dark screen.
     Rectangle {
         objectName: "circleSearchFrame"
-        anchors.fill: parent
+        width: parent.width
+        // Not around the gesture area, which is not part of what is frozen
+        height: gestureBar.visible ? gestureBar.y : parent.height
         visible: overlay.captured
         color: "transparent"
         border.width: Units.gu(0.4)
         border.color: "#4c8bf5"
     }
 
-    // --- stroke capture -----------------------------------------------------
-
-    Canvas {
-        id: strokeCanvas
-        anchors.fill: parent
-
-        property var points: []
-        property real minX: 0
-        property real minY: 0
-        property real maxX: 0
-        property real maxY: 0
-        property bool drawing: false
-
-        function reset() {
-            points = [];
-            drawing = false;
-            requestPaint();
-        }
-
-        function addPoint(x, y) {
-            if (points.length === 0) {
-                minX = maxX = x;
-                minY = maxY = y;
-            } else {
-                minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-                minY = Math.min(minY, y); maxY = Math.max(maxY, y);
-            }
-            points.push(Qt.point(x, y));
-            requestPaint();
-        }
-
-        onPaint: {
-            var ctx = getContext("2d");
-            ctx.clearRect(0, 0, width, height);
-            if (points.length < 2)
-                return;
-            ctx.lineWidth = Units.gu(0.5);
-            ctx.lineCap = "round";
-            ctx.lineJoin = "round";
-            ctx.strokeStyle = "#4c8bf5";
-            ctx.globalAlpha = 0.9;
-            ctx.beginPath();
-            ctx.moveTo(points[0].x, points[0].y);
-            for (let i = 1; i < points.length; i++)
-                ctx.lineTo(points[i].x, points[i].y);
-            ctx.stroke();
-        }
-    }
-
-    // Circle, stroke over or tap: to select, and to select something else
-    // while the sheet is up.
-    MouseArea {
-        id: strokeInput
-        objectName: "circleSearchInput"
-        anchors.fill: parent
-        enabled: overlay.phase === "selecting" || overlay.phase === "result"
-        preventStealing: true
-
-        onPressed: (mouse) => { strokeCanvas.reset(); strokeCanvas.drawing = true; strokeCanvas.addPoint(mouse.x, mouse.y); }
-        onPositionChanged: (mouse) => { if (strokeCanvas.drawing) strokeCanvas.addPoint(mouse.x, mouse.y); }
-        onReleased: (mouse) => {
-            if (!strokeCanvas.drawing)
-                return;
-            strokeCanvas.drawing = false;
-            if (Math.max(strokeCanvas.maxX - strokeCanvas.minX, strokeCanvas.maxY - strokeCanvas.minY) < Units.gu(1.5)) {
-                strokeCanvas.reset();
-                overlay._tapped(mouse.x, mouse.y);
-            } else {
-                overlay._stroked();
-            }
-        }
-        onCanceled: strokeCanvas.reset()
-    }
-
-    // --- the selection -------------------------------------------------------
-
-    Repeater {
-        model: overlay.phase === "result"
-               ? WordSelection.highlights(overlay.words, overlay.selectedWords, Units.gu(0.3) * overlay.imageScaleX) : []
-        delegate: Rectangle {
-            objectName: "circleSearchHighlight" + index
-            // Whole pixels, so that joined lines show no seam
-            x: Math.round(modelData.left / overlay.imageScaleX)
-            y: Math.round(modelData.top / overlay.imageScaleY)
-            width: Math.round(modelData.right / overlay.imageScaleX) - x
-            height: Math.round(modelData.bottom / overlay.imageScaleY) - y
-            radius: modelData.joined ? 0 : Units.gu(0.3)
-            // Thin enough for the text to stay readable under it
-            color: "#664c8bf5"
-        }
-    }
-
-    Rectangle {
-        objectName: "circleSearchBox"
-        visible: overlay.hasBox && overlay.phase === "result"
-        x: overlay.box.x
-        y: overlay.box.y
-        width: overlay.box.width
-        height: overlay.box.height
-        color: "transparent"
-        radius: Units.gu(1)
-        border.width: Units.gu(0.2)
-        border.color: "white"
-    }
-
-    //! A handle: a dot where the selection ends. handleInput moves them.
-    component Handle: Rectangle {
-        property point at: Qt.point(0, 0)
-        width: Units.gu(1.6)
-        height: width
-        radius: width / 2
-        x: at.x - width / 2
-        y: at.y - height / 2
-    }
-
-    // The box's corners: 0 and 2 on the left, 0 and 1 at the top
-    Repeater {
-        id: corners
-        model: 4
-        delegate: Handle {
-            objectName: "circleSearchCorner" + index
-            readonly property bool onLeft: index % 2 === 0
-            readonly property bool atTop: index < 2
-            function move(x, y) { overlay._moveCorner(onLeft, atTop, x, y); }
-            function drop() { overlay._readBox(); }
-            visible: overlay.hasBox && overlay.phase === "result"
-            at: Qt.point(overlay.box.x + (onLeft ? 0 : overlay.box.width),
-                         overlay.box.y + (atTop ? 0 : overlay.box.height))
-        }
-    }
-
-    // The text's ends, under the first and the last word
-    Repeater {
-        id: textEnds
-        model: 2
-        delegate: Handle {
-            objectName: index === 0 ? "circleSearchTextStart" : "circleSearchTextEnd"
-            readonly property bool atStart: index === 0
-            readonly property var word: overlay.selectedWords.length === 0 ? null
-                : overlay.words[overlay.selectedWords[atStart ? 0 : overlay.selectedWords.length - 1]] || null
-            // The word is above the handle, which is under the finger
-            function move(x, y) { overlay._moveTextEnd(atStart, x, y - Units.gu(1.5)); }
-            function drop() { }
-            visible: !!word && overlay.phase === "result"
-            color: "#4c8bf5"
-            width: Units.gu(2)
-            at: word ? Qt.point((word.x + (atStart ? 0 : word.w)) / overlay.imageScaleX,
-                                (word.y + word.h) / overlay.imageScaleY + Units.gu(1))
-                     : Qt.point(0, 0)
-        }
-    }
-
-    // Takes hold of the handle nearest to the finger: a text's end is often
-    // right by a corner of the box. A press away from them is strokeInput's.
-    MouseArea {
-        id: handleInput
-        anchors.fill: parent
-        enabled: overlay.phase === "result"
-        preventStealing: true
-
-        property var handle: null
-        // How far from the handle's middle it was taken hold of
-        property real offX: 0
-        property real offY: 0
-
-        onPressed: (mouse) => {
-            var nearest = null, distance = Units.gu(2.5);
-            for (var i = 0; i < corners.count + textEnds.count; ++i) {
-                var item = i < corners.count ? corners.itemAt(i) : textEnds.itemAt(i - corners.count);
-                var away = item && item.visible ? Math.hypot(mouse.x - item.at.x, mouse.y - item.at.y) : Infinity;
-                if (away < distance) {
-                    nearest = item;
-                    distance = away;
-                }
-            }
-            handle = nearest;
-            mouse.accepted = !!nearest;
-            if (nearest) {
-                offX = mouse.x - nearest.at.x;
-                offY = mouse.y - nearest.at.y;
-            }
-        }
-        onPositionChanged: (mouse) => { if (handle) handle.move(mouse.x - offX, mouse.y - offY); }
-        onReleased: {
-            var dropped = handle;
-            handle = null;
-            if (dropped)
-                dropped.drop();
-        }
-        onCanceled: handle = null
-    }
-
     // --- hint while selecting ----------------------------------------------
 
     // On a dark label of its own, to be readable over anything
     Rectangle {
+        id: hint
         objectName: "circleSearchHint"
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
         anchors.topMargin: Units.gu(4)
-        visible: overlay.phase === "selecting" && strokeCanvas.points.length === 0
+        readonly property bool wanted: overlay.phase === "selecting" && strokeCanvas.points.length === 0
+        onWantedChanged: if (wanted) hintFade.restart(); else hintFade.stop()
+        visible: wanted && opacity > 0
         width: hintText.width + Units.gu(4)
         height: hintText.height + Units.gu(2)
         radius: height / 2
         color: "#f0202020"
+
+        // Long enough to read it, then out of the way
+        SequentialAnimation {
+            id: hintFade
+            PropertyAction { target: hint; property: "opacity"; value: 1 }
+            PauseAnimation { duration: 1800 }
+            NumberAnimation { target: hint; property: "opacity"; to: 0; duration: 400 }
+        }
 
         Text {
             id: hintText
@@ -579,6 +711,40 @@ Item {
             color: "white"
             font.pixelSize: Units.gu(2.2)
         }
+    }
+
+    // Until something is picked: the whole screen at once
+    Rectangle {
+        id: selectAll
+        objectName: "circleSearchSelectAll"
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: (gestureBar.visible ? gestureBar.y : parent.height) - height - Units.gu(1.5)
+        visible: overlay.phase === "selecting" && strokeCanvas.points.length === 0
+        width: selectAllText.width + Units.gu(3)
+        height: selectAllText.height + Units.gu(1.2)
+        radius: height / 2
+        color: selectAllTap.pressed ? "#f0515153" : "#f0202020"
+
+        Text {
+            id: selectAllText
+            anchors.centerIn: parent
+            text: "Select All"
+            color: "white"
+            font.pixelSize: Units.gu(1.7)
+        }
+        MouseArea {
+            id: selectAllTap
+            anchors.fill: parent
+            anchors.margins: -Units.gu(1)
+            onClicked: overlay._selectAll()
+        }
+    }
+
+    // As if all of the frozen screen was circled
+    function _selectAll() {
+        overlay.minimized = false;
+        overlay._setBox(0, 0, overlay.width, gestureBar.visible ? gestureBar.y : overlay.height);
+        overlay._readBox();
     }
 
     // --- recognition --------------------------------------------------------
@@ -667,7 +833,6 @@ Item {
         if (word < 0)
             return false;
         overlay.hasBox = false;
-        overlay._placeSheet(y);
         overlay._selectWords([word]);
         overlay.phase = "result";
         return true;
@@ -692,7 +857,6 @@ Item {
                                               x * overlay.imageScaleX, y * overlay.imageScaleY);
             overlay._setBox(clear.x / overlay.imageScaleX, clear.y / overlay.imageScaleY,
                             (clear.x + clear.w) / overlay.imageScaleX, (clear.y + clear.h) / overlay.imageScaleY);
-            overlay._placeSheet(y);
             overlay._selectWords([]);
             overlay._noText();
         }
@@ -729,7 +893,7 @@ Item {
     function _aroundWords(left, top, right, bottom) {
         var margin = Units.gu(0.8);
         overlay.selectedWords.forEach(function (index) {
-            var word = overlay.words[index];
+            var word = WordSelection.around(overlay.words[index]);
             left = Math.min(left, word.x / overlay.imageScaleX - margin);
             top = Math.min(top, word.y / overlay.imageScaleY - margin);
             right = Math.max(right, (word.x + word.w) / overlay.imageScaleX + margin);
@@ -790,10 +954,6 @@ Item {
         overlay.phase = "selecting";
     }
 
-    function _placeSheet(y) {
-        overlay.sheetOnTop = y > overlay.height * 0.55;
-    }
-
     // What is in the box: the words read there with the whole screen, which
     // comes out better than a cut-out does. A closer look only where it found
     // none.
@@ -822,7 +982,6 @@ Item {
         // The frame is kept for Identify and the image search (deleteAfter is
         // false); close() drops it via discardFrame.
         var rect = overlay._imageRect(overlay.drawnBox);
-        overlay._placeSheet(overlay.box.y + overlay.box.height / 2);
         overlay._selectWords(WordSelection.inRect(overlay.words, rect));
         if (overlay.selectedWords.length > 0) {
             overlay.phase = "result";
@@ -870,6 +1029,12 @@ Item {
             return;
         overlay.displayText = text;
         overlay.recognisedText = text.trim();
+    }
+
+    // Whether a finger that came down there and went up here was a tap: a
+    // MouseArea calls it a click wherever it was in between
+    function _stayed(from, to) {
+        return Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) < Units.gu(1.5);
     }
 
     function _stopEditing() {
@@ -921,12 +1086,14 @@ Item {
     }
 
     //! What the Search button does: asks, or searches when there is one way only
-    function _searchTapped() {
+    function _searchTapped(button) {
         overlay._stopEditing();
-        if (overlay.searchHasChoice)
+        if (overlay.searchHasChoice) {
+            overlay.searchButton = button;
             overlay.searchPickerOpen = true;
-        else
+        } else {
             overlay._search(overlay.shownText);
+        }
     }
     function _searchFor(kind) {
         overlay.searchPickerOpen = false;
@@ -1097,6 +1264,8 @@ Item {
                     return;
                 }
                 overlay.translation = r.translatedText;
+                // Without the region: zh-CN
+                overlay.reportedLang = String(r.detectedSource || "").toLowerCase().split("-")[0];
                 overlay._showTranslation(true);
                 overlay.phase = "result";
             },
@@ -1106,6 +1275,27 @@ Item {
                 overlay.statusText = "Translation service is unavailable.";
                 overlay.phase = "error";
             });
+    }
+
+    // Once the text stops changing: a handle is dragged over words one by one
+    Timer {
+        id: dictionaryTimer
+        interval: 100
+        onTriggered: overlay._askDictionary()
+    }
+    function _askDictionary() {
+        var text = overlay.recognisedText, lang = overlay.screenLang;
+        if (text === "" || lang === "" || overlay.guessedLang !== "" || !overlay.translateConfigured)
+            return;
+        overlay.service.call("luna://com.webos.service.circlesearch/knownWords",
+            JSON.stringify({ "text": text, "language": lang }),
+            function (message) {
+                var r = {};
+                try { r = JSON.parse(message.payload); } catch (e) { }
+                if (r.known === true && text === overlay.recognisedText)
+                    overlay.dictionaryLang = lang;
+            },
+            function (message) { });
     }
 
     function _showTranslation(shown) {
@@ -1122,20 +1312,16 @@ Item {
         return code ? code.toUpperCase() : "";
     }
 
-    // Picker chose a target: apply it, save it as a preference so it persists
-    // across sessions and reboots, close the picker, and translate.
     function _setTarget(code) {
         overlay.targetLang = code;
         overlay.langPickerOpen = false;
-        overlay.service.call("luna://com.palm.systemservice/setPreferences",
-            JSON.stringify({ "circleSearchTranslateLang": code }),
-            function (message) { }, function (message) { });
         overlay._translate(overlay.recognisedText);
     }
 
     function _toast(message) {
         notificationService.call("luna://com.webos.notification/createToast",
-            JSON.stringify({ "sourceId": "com.webos.surfacemanager.cardshell", "message": message }),
+            // "light": shown for a moment, and not kept in the notifications
+            JSON.stringify({ "sourceId": "com.webos.surfacemanager.cardshell", "message": message, "type": "light" }),
             function () {}, function () {});
     }
 
@@ -1263,10 +1449,6 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         readonly property bool compact: overlay.minimized && overlay.phase === "result"
-        // Where it covers nothing of the box, if there is such a place
-        readonly property bool compactOnTop: overlay.hasBox
-            ? overlay.box.y + overlay.box.height > parent.height - gestureReserve - height && overlay.box.y > height
-            : overlay.sheetOnTop
         height: compact ? Units.gu(6) : Math.min(maximumHeight, sheetColumn.implicitHeight + Units.gu(4))
         // As tall as its text needs, but some of the screen stays in view to
         // tap on, and it is clear of the keyboard
@@ -1282,9 +1464,10 @@ Item {
         // are never read as gestures, and the back-swipe stays reachable.
         property real gestureReserve: overlay.gestureArea
             ? Math.max(0, overlay.height - overlay.gestureArea.y) : 0
-        // At the top while typing, for the keyboard
-        y: ((compact ? compactOnTop : overlay.sheetOnTop) || overlay.editing) && overlay.phase !== "error" ? (visible ? 0 : -height)
-                                                           : visible ? parent.height - height - gestureReserve : parent.height
+        //! Where it ends: above that strip, or the keyboard
+        readonly property real bottomLine: overlay.editing && overlay.keyboardTop > 0
+            ? Math.min(overlay.keyboardTop, parent.height - gestureReserve) : parent.height - gestureReserve
+        y: visible ? bottomLine - height : parent.height
         Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
         // While actions are shown, swallow taps so a stray one does not dismiss
@@ -1293,9 +1476,12 @@ Item {
         MouseArea {
             anchors.fill: parent
             // The bar is easy to miss, and beside it the selection goes
-            anchors.topMargin: sheet.compact && !sheet.compactOnTop ? -Units.gu(2.5) : 0
-            anchors.bottomMargin: sheet.compact && sheet.compactOnTop ? -Units.gu(2.5) : 0
-            onClicked: {
+            anchors.topMargin: sheet.compact ? -Units.gu(2.5) : 0
+            property point from
+            onPressed: (mouse) => { from = Qt.point(mouse.x, mouse.y); }
+            onClicked: (mouse) => {
+                if (!overlay._stayed(from, mouse))
+                    return;
                 if (overlay.phase === "error") {
                     overlay.close();
                 } else if (sheet.compact) {
@@ -1336,7 +1522,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             anchors.right: parent.right
             anchors.rightMargin: Units.gu(2)
-            text: sheet.compactOnTop ? "▾" : "▴"
+            text: "▴"
             color: "#aaaaaa"
             font.pixelSize: Units.gu(2)
         }
@@ -1436,7 +1622,7 @@ Item {
                         }
                         Keys.onReturnPressed: overlay._entered()
                         Keys.onEnterPressed: overlay._entered()
-                        onCursorRectangleChanged: fieldView.show(cursorRectangle)
+                        onCursorRectangleChanged: if (activeFocus) fieldView.show(cursorRectangle)
                         onCursorPositionChanged: Qt.callLater(overlay._tellKeyboard)
                         onSelectedTextChanged: Qt.callLater(overlay._tellKeyboard)
                         color: "white"
@@ -1444,7 +1630,22 @@ Item {
                         wrapMode: TextEdit.Wrap
                         textFormat: TextEdit.PlainText
                         font.pixelSize: Units.gu(2)
-                        activeFocusOnPress: sheet.editable
+                        // Not on the press: that can be the start of a scroll,
+                        // and the keyboard would come up under it
+                        activeFocusOnPress: false
+
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: sheet.editable && !field.activeFocus
+                            property point from
+                            onPressed: (mouse) => { from = mapToItem(overlay, mouse.x, mouse.y); }
+                            onClicked: (mouse) => {
+                                if (!overlay._stayed(from, mapToItem(overlay, mouse.x, mouse.y)))
+                                    return;
+                                field.forceActiveFocus();
+                                field.cursorPosition = field.positionAt(mouse.x, mouse.y);
+                            }
+                        }
                     }
                 }
 
@@ -1506,6 +1707,7 @@ Item {
                 }
 
                 ActionButton {
+                    id: primaryButton
                     objectName: "circleSearchPrimary"
                     primary: true
                     readonly property bool searches: overlay._firstUrl(overlay.shownText) === ""
@@ -1514,12 +1716,13 @@ Item {
                     label: overlay._firstUrl(overlay.shownText) !== "" ? "Open"
                          : overlay._firstPhone(overlay.shownText) !== "" ? "Call"
                          : overlay.searchHasChoice ? "Search ▾" : "Search"
-                    onActivated: if (searches) overlay._searchTapped(); else overlay._primary()
+                    onActivated: if (searches) overlay._searchTapped(primaryButton); else overlay._primary()
                 }
                 ActionButton { label: "Copy"; objectName: "circleSearchCopy"; visible: overlay.recognisedText !== ""; onActivated: { overlay._stopEditing(); overlay._copy(overlay.displayText); } }
                 // Picking the language is what translates. It says which one
                 // while that is what is shown.
                 ActionButton {
+                    id: translateButton
                     objectName: "circleSearchTranslate"
                     label: (overlay.translatedShown ? overlay._langName(overlay.targetLang) : "Translate to") + " ▾"
                     visible: overlay.translateConfigured && overlay.recognisedText !== ""
@@ -1541,132 +1744,113 @@ Item {
                 // web search — i.e. when the text held a link or number, so the
                 // primary opened/dialled it. Otherwise it would duplicate it.
                 ActionButton {
+                    id: otherSearchButton
                     label: overlay.searchHasChoice ? "Search ▾" : "Search Web"
                     visible: overlay._firstUrl(overlay.shownText) !== "" || overlay._firstPhone(overlay.shownText) !== ""
-                    onActivated: overlay._searchTapped()
+                    onActivated: overlay._searchTapped(otherSearchButton)
                 }
             }
         }
     }
 
-    // Language picker: a modal list over the sheet to choose the translation
-    // target. Tapping the scrim or a language closes it; the current target is
-    // highlighted. Declared after the sheet so it paints above it.
-    Rectangle {
-        id: langPicker
-        anchors.fill: parent
-        visible: overlay.langPickerOpen
-        color: "#99000000"
+    //! A list that opens from a button, right above it. A tap beside it closes it.
+    component DropDown: MouseArea {
+        id: dropDown
+        //! The rows, { code, name }, and what each is called for the tests
+        property var rows: []
+        property string rowName: ""
+        //! The button: from its left, or to its right side, and up from its top
+        property real buttonLeft: 0
+        property real buttonRight: 0
+        property real buttonTop: 0
+        signal chosen(string code)
+        signal dismissed()
 
-        // Tap outside the panel dismisses without changing the target.
-        MouseArea { anchors.fill: parent; onClicked: overlay.langPickerOpen = false }
+        anchors.fill: parent
+        onClicked: dismissed()
 
         Rectangle {
-            anchors.centerIn: parent
-            width: Math.min(parent.width * 0.8, Units.gu(42))
-            height: Math.min(parent.height * 0.7, Units.gu(52))
-            color: "#1e1e1e"
-            radius: Units.gu(1.5)
+            objectName: dropDown.objectName + "Panel"
+            readonly property real edge: Units.gu(1)
+            width: Math.min(parent.width - 2 * edge, Units.gu(22))
+            height: Math.min(list.contentHeight + 2 * list.y, parent.height * 0.6,
+                             dropDown.buttonTop - Units.gu(0.5) - edge)
+            x: Math.max(edge, Math.min(dropDown.buttonRight > 0 ? dropDown.buttonRight - width : dropDown.buttonLeft,
+                                      parent.width - width - edge))
+            y: dropDown.buttonTop - Units.gu(0.5) - height
+            color: "#2c2c2e"
+            radius: Units.gu(1)
+            border.width: Units.gu(0.1)
+            border.color: "#5a5a5e"
 
-            // Swallow taps on the panel so the scrim behind does not dismiss.
             MouseArea { anchors.fill: parent }
 
-            Text {
-                id: pickerTitle
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.margins: Units.gu(2)
-                text: "Translate to"
-                color: "white"
-                font.pixelSize: Units.gu(2.2)
-            }
-
             ListView {
-                anchors.top: pickerTitle.bottom
-                anchors.topMargin: Units.gu(1)
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.leftMargin: Units.gu(1)
-                anchors.rightMargin: Units.gu(1)
-                anchors.bottomMargin: Units.gu(1)
+                id: list
+                objectName: dropDown.objectName + "List"
+                x: Units.gu(0.8)
+                y: Units.gu(0.8)
+                width: parent.width - 2 * x
+                height: parent.height - 2 * y
                 clip: true
-                model: overlay.languages
-                // The one picked last, at hand to be picked again
-                onVisibleChanged: if (visible) positionViewAtIndex(overlay.languages.findIndex(function (l) { return l.code === overlay.targetLang; }), ListView.Center)
+                interactive: contentHeight > height
+                boundsBehavior: Flickable.StopAtBounds
+                model: dropDown.rows
+                onVisibleChanged: if (visible) positionViewAtBeginning()
                 delegate: Rectangle {
+                    objectName: dropDown.rowName + modelData.code
                     width: ListView.view ? ListView.view.width : 0
                     height: Units.gu(5)
                     radius: Units.gu(0.6)
-                    color: rowTap.pressed ? "#515153"
-                         : (modelData.code === overlay.targetLang ? "#2a3b5f" : "transparent")
+                    color: rowTap.pressed ? "#515153" : "transparent"
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        anchors.left: parent.left
-                        anchors.leftMargin: Units.gu(1.5)
+                        x: Units.gu(1.2)
                         text: modelData.name
                         color: "white"
                         font.pixelSize: Units.gu(1.9)
                     }
-                    MouseArea { id: rowTap; anchors.fill: parent; onClicked: overlay._setTarget(modelData.code) }
+                    MouseArea { id: rowTap; anchors.fill: parent; onClicked: dropDown.chosen(modelData.code) }
                 }
+            }
+
+            // There is more than is in view
+            Rectangle {
+                objectName: dropDown.objectName + "ScrollBar"
+                visible: list.interactive
+                anchors.right: parent.right
+                anchors.rightMargin: Units.gu(0.3)
+                y: list.y + list.visibleArea.yPosition * list.height
+                width: Units.gu(0.5)
+                height: list.visibleArea.heightRatio * list.height
+                radius: width / 2
+                color: "#aeaeb2"
             }
         }
     }
 
-    // What to search for, in the manner of the language picker
-    Rectangle {
-        id: searchPicker
+    // Declared after the sheet so that they paint above it. Added up rather
+    // than mapped, to follow the sheet while it still slides.
+    DropDown {
+        objectName: "circleSearchLanguages"
+        visible: overlay.langPickerOpen
+        rows: overlay.languages.filter(function (language) { return language.code !== overlay.sourceLang; })
+        rowName: "circleSearchTo_"
+        buttonRight: sheetColumn.x + actions.x + translateButton.x + translateButton.width
+        buttonTop: sheet.y + sheetColumn.y + actions.y + translateButton.y
+        onChosen: (code) => overlay._setTarget(code)
+        onDismissed: overlay.langPickerOpen = false
+    }
+    DropDown {
         objectName: "circleSearchPicker"
-        anchors.fill: parent
         visible: overlay.searchPickerOpen
-        color: "#99000000"
-
-        MouseArea { anchors.fill: parent; onClicked: overlay.searchPickerOpen = false }
-
-        Rectangle {
-            anchors.centerIn: parent
-            width: Math.min(parent.width * 0.8, Units.gu(42))
-            height: searchChoices.height + Units.gu(3)
-            color: "#1e1e1e"
-            radius: Units.gu(1.5)
-
-            MouseArea { anchors.fill: parent }
-
-            Column {
-                id: searchChoices
-                y: Units.gu(2)
-                x: Units.gu(1)
-                width: parent.width - 2 * x
-
-                Text {
-                    x: Units.gu(1)
-                    height: implicitHeight + Units.gu(1)
-                    text: "Search"
-                    color: "white"
-                    font.pixelSize: Units.gu(2.2)
-                }
-                Repeater {
-                    model: [{ kind: "text", name: "Text" }, { kind: "image", name: "Image" }]
-                    delegate: Rectangle {
-                        objectName: "circleSearchFor_" + modelData.kind
-                        width: searchChoices.width
-                        height: Units.gu(5)
-                        radius: Units.gu(0.6)
-                        color: choiceTap.pressed ? "#515153" : "transparent"
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            x: Units.gu(1.5)
-                            text: modelData.name
-                            color: "white"
-                            font.pixelSize: Units.gu(1.9)
-                        }
-                        MouseArea { id: choiceTap; anchors.fill: parent; onClicked: overlay._searchFor(modelData.kind) }
-                    }
-                }
-            }
-        }
+        rows: [{ code: "text", name: "Text" }, { code: "image", name: "Image" }]
+        rowName: "circleSearchFor_"
+        readonly property Item button: overlay.searchButton || primaryButton
+        buttonLeft: sheetColumn.x + actions.x + button.x
+        buttonTop: sheet.y + sheetColumn.y + actions.y + button.y
+        onChosen: (code) => overlay._searchFor(code)
+        onDismissed: overlay.searchPickerOpen = false
     }
 
     //! Back, by key or by gesture: out of the language picker or the field, or

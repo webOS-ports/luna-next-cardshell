@@ -5,7 +5,31 @@
  * Words are { text, x, y, w, h } in the captured image's pixels, kept in the
  * order Tesseract read them, which follows columns; a selection is a sorted
  * list of indexes into them.
+ *
+ * Words that are not level have an angle, in degrees clockwise, and their x, y,
+ * w and h are as with the image turned back by that about its top left corner:
+ * there a line of them is one like any other. around is the level box around
+ * such a word in the image itself.
  */
+
+//! The point x,y turned by angle about the image's top left corner
+function turn(x, y, angle) {
+    if (!angle)
+        return { x: x, y: y };
+    var s = Math.sin(angle * Math.PI / 180), c = Math.cos(angle * Math.PI / 180);
+    return { x: x * c - y * s, y: x * s + y * c };
+}
+
+//! The level box in the image that word is in
+function around(word) {
+    return word.around || word;
+}
+
+//! Where in the image the start or the end of word is, below its text by that
+//! much
+function endOf(word, atStart, below) {
+    return turn(word.x + (atStart ? 0 : word.w), word.y + word.h + below, word.angle);
+}
 
 function _hasLetterOrDigit(text) {
     for (var i = 0; i < text.length; ++i) {
@@ -36,7 +60,7 @@ function _isStray(word, words) {
     if (!symbol && (word.text.length > 2 || word.confidence >= 85 || word.text.charCodeAt(0) >= 0x0590))
         return false;
     return !words.some(function (other) {
-        return other !== word && other.text.length > 1 && _hasLetterOrDigit(other.text)
+        return other !== word && other.angle === word.angle && other.text.length > 1 && _hasLetterOrDigit(other.text)
                && Math.abs(other.y + other.h / 2 - word.y - word.h / 2) < 0.6 * other.h
                && Math.max(other.x - word.x - word.w, word.x - other.x - other.w) < 1.5 * other.h
                && word.h < 1.5 * other.h;
@@ -62,10 +86,11 @@ function fromReply(words, rect) {
         // The edge of a frame, read as a bracket or a bar with no partner
         var text = word.text.replace(/^[\[{|_](?=\w[^\]}]*$)/, "").replace(/^([^\[{]*\w)[\]}|_]$/, "$1");
         text = _withoutLoneQuote(text, words, i);
-        kept.push({ text: text, x: word.box.x, y: word.box.y, w: word.box.w, h: word.box.h,
-                    confidence: word.confidence });
+        var angle = word.turned && word.angle ? word.angle : 0, box = angle ? word.turned : word.box;
+        kept.push({ text: text, x: box.x, y: box.y, w: box.w, h: box.h, confidence: word.confidence,
+                    angle: angle, around: angle ? word.box : null });
         if (word.text.length > 2)
-            heights.push(word.box.h);
+            heights.push(box.h);
     }
     if (heights.length > 0) {
         heights.sort(function (a, b) { return a - b; });
@@ -76,6 +101,7 @@ function fromReply(words, rect) {
 }
 
 function _centreIn(word, rect) {
+    word = around(word);
     var x = word.x + word.w / 2, y = word.y + word.h / 2;
     return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
 }
@@ -88,6 +114,7 @@ function inRect(words, rect) {
     words.forEach(function (word, i) {
         if (_centreIn(word, rect))
             found.push(i);
+        word = around(word);
         var w = Math.min(word.x + word.w, rect.x + rect.w) - Math.max(word.x, rect.x);
         var h = Math.min(word.y + word.h, rect.y + rect.h) - Math.max(word.y, rect.y);
         if (h >= 0.5 * word.h && w >= Math.min(0.4 * word.w, 0.5 * rect.w))
@@ -96,14 +123,15 @@ function inRect(words, rect) {
     if (found.length === 0)
         return touched;
     // A character in the midst of something much larger is a part of a picture
-    var first = words[found[0]];
-    return found.length === 1 && first.text.length <= 2 && first.w < rect.w / 3 && first.h < rect.h / 3 ? [] : found;
+    var text = words[found[0]].text, first = around(words[found[0]]);
+    return found.length === 1 && text.length <= 2 && first.w < rect.w / 3 && first.h < rect.h / 3 ? [] : found;
 }
 
 //! rect cut back to leave out the words around x,y, each at the side that
 //! leaves the most of it
 function without(words, rect, x, y) {
     words.forEach(function (word) {
+        word = around(word);
         if (!_overlap(word, rect))
             return;
         var right = rect.x + rect.w, bottom = rect.y + rect.h, best = null;
@@ -129,12 +157,17 @@ function _overlap(a, b) {
 function add(all, more) {
     var merged = all.slice();
     more.forEach(function (word) {
-        if (merged.some(function (other) { return _overlap(word, other); }))
+        if (merged.some(function (other) { return _overlap(around(word), around(other)); }))
             return;
         var at = 0;
         merged.forEach(function (other, i) {
-            var sameLine = Math.abs(other.y + other.h / 2 - word.y - word.h / 2) < 0.6 * Math.max(other.h, word.h);
-            if (sameLine ? other.x < word.x : other.y < word.y)
+            var a = other, b = word;
+            if (a.angle !== b.angle) {
+                a = around(a);
+                b = around(b);
+            }
+            var sameLine = Math.abs(a.y + a.h / 2 - b.y - b.h / 2) < 0.6 * Math.max(a.h, b.h);
+            if (sameLine ? a.x < b.x : a.y < b.y)
                 at = i + 1;
         });
         merged.splice(at, 0, word);
@@ -146,7 +179,8 @@ function add(all, more) {
 function indexAt(words, x, y, slop) {
     var best = -1, bestDistance = slop;
     for (var i = 0; i < words.length; ++i) {
-        var distance = Math.max(_outside(x, words[i].x, words[i].w), _outside(y, words[i].y, words[i].h));
+        var at = turn(x, y, -words[i].angle);
+        var distance = Math.max(_outside(at.x, words[i].x, words[i].w), _outside(at.y, words[i].y, words[i].h));
         if (distance <= bestDistance && (best < 0 || distance < bestDistance)) {
             best = i;
             bestDistance = distance;
@@ -164,7 +198,8 @@ function _outside(at, from, size) {
 function nearest(words, x, y) {
     var best = -1, bestDistance = Infinity;
     for (var i = 0; i < words.length; ++i) {
-        var distance = 4 * _outside(y, words[i].y, words[i].h) + _outside(x, words[i].x, words[i].w);
+        var at = turn(x, y, -words[i].angle);
+        var distance = 4 * _outside(at.y, words[i].y, words[i].h) + _outside(at.x, words[i].x, words[i].w);
         if (distance < bestDistance) {
             best = i;
             bestDistance = distance;
@@ -182,7 +217,7 @@ function range(a, b) {
 }
 
 function _follows(before, word) {
-    return Math.abs(before.y + before.h / 2 - word.y - word.h / 2) < 0.6 * Math.max(before.h, word.h)
+    return before.angle === word.angle && Math.abs(before.y + before.h / 2 - word.y - word.h / 2) < 0.6 * Math.max(before.h, word.h)
            && word.x >= before.x;
 }
 
@@ -201,7 +236,8 @@ function _lines(words, indexes, gap) {
             line.bottom = Math.max(line.bottom, word.y + word.h);
             line.words.push(word);
         } else {
-            lines.push({ left: word.x, top: word.y, right: word.x + word.w, bottom: word.y + word.h, words: [word] });
+            lines.push({ left: word.x, top: word.y, right: word.x + word.w, bottom: word.y + word.h,
+                         angle: word.angle || 0, words: [word] });
         }
         before = word;
     });
@@ -209,18 +245,18 @@ function _lines(words, indexes, gap) {
 }
 
 //! What to highlight for the selected words: a { left, top, right, bottom,
-//! joined } for each line of them, margin wider than its words. Lines of one
-//! paragraph are joined: they meet halfway, with no gap or overlap.
+//! joined, angle } for each line of them, margin wider than its words. Lines of
+//! one paragraph are joined: they meet halfway, with no gap or overlap.
 function highlights(words, indexes, margin) {
     // Far apart on one line is two columns, not a space
     var bars = _lines(words, indexes, 2).map(function (line) {
         return { left: line.left - margin, top: line.top - margin,
-                 right: line.right + margin, bottom: line.bottom + margin, joined: false };
+                 right: line.right + margin, bottom: line.bottom + margin, joined: false, angle: line.angle };
     });
     for (var i = 1; i < bars.length; ++i) {
         var above = bars[i - 1], below = bars[i];
         var height = Math.min(above.bottom - above.top, below.bottom - below.top);
-        if (below.top > above.top + height / 2 && below.top - above.bottom < 0.6 * height
+        if (below.angle === above.angle && below.top > above.top + height / 2 && below.top - above.bottom < 0.6 * height
                 && below.left < above.right && above.left < below.right) {
             above.bottom = below.top = (above.bottom + below.top) / 2;
             above.joined = below.joined = true;

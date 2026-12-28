@@ -374,6 +374,7 @@ WindowManager {
         gestureArea: gestureAreaInstance
         screenLocked: lockScreen.locked
         compositorInstance: compositor
+        frontWindow: windowManager.applicationForeground ? windowManager.appForegroundWindow : null
         keyboardTop: overlaysManagerInstance.keyboardRect.height > 0
                      ? overlaysManagerInstance.y + overlaysManagerInstance.keyboardRect.y : 0
         onFocusReleased: windowManager.takeKeyboardFocus()

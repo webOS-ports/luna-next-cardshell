@@ -3,6 +3,7 @@ import QtTest 1.0
 
 import "../qml/CircleSearch"
 import "../qml/CircleSearch/WordSelection.js" as WordSelection
+import "../qml/CircleSearch/LanguageGuess.js" as LanguageGuess
 
 /*
  * Picking text and pictures in Circle Search: strokes, taps, the handles, and
@@ -107,6 +108,143 @@ Item {
             overlay.screenLocked = false;
             if (overlay.phase !== "idle")
                 overlay.close();
+        }
+
+        function test_scrolling_the_text_is_not_tapping_it() {
+            openOverlay();
+            var many = [];
+            for (var i = 0; i < 300; ++i)
+                many.push(word("word", 10 + (i % 10) * 45, 60 + Math.floor(i / 10) * 23, 40));
+            readScreen(many);
+            mouseClick(findChild(overlay, "circleSearchSelectAll"));
+            compare(overlay.selectedWords.length, 300);
+            var field = findChild(overlay, "circleSearchField"), view = field.parent.parent;
+            tryVerify(function () { return view.interactive; });
+            wait(250);
+            compare(view.contentY, 0, "from its beginning");
+            var x = view.width / 2, y = view.height - 20;
+            mousePress(view, x, y);
+            verify(!overlay.editing, "not on the press");
+            for (var step = 1; step <= 10; ++step)
+                mouseMove(view, x, y - step * 12, 10);
+            mouseRelease(view, x, y - 120);
+            verify(view.contentY > 0, "scrolled");
+            verify(!overlay.editing, "no keyboard for a scroll");
+            tryVerify(function () { return !view.moving; });
+            // Along the edge of the box, which does not scroll
+            mousePress(view, x, view.height + 5);
+            mouseMove(view, x, view.height - 60, 10);
+            mouseRelease(view, x, view.height - 60);
+            verify(!overlay.editing);
+            mouseClick(view, x, y);
+            verify(overlay.editing, "a tap is to type");
+            verify(field.cursorPosition > 0 && field.cursorPosition < field.length, "where it was tapped");
+            overlay.back();
+        }
+
+        function test_select_all() {
+            openOverlay();
+            var all = findChild(overlay, "circleSearchSelectAll");
+            verify(all.visible, "before the screen was read");
+            mouseClick(all);
+            compare(overlay.phase, "recognizing");
+            readScreen([word("11:24", 200, 5, 60)].concat(screenWords));
+            compare(overlay.phase, "result");
+            compare(overlay.recognisedText, "11:24 Call me now or later");
+            verify(overlay.hasBox, "with a box");
+            compare(overlay.box, Qt.rect(0, 0, 480, 770), "around all but the gesture area");
+            verify(!all.visible, "something is selected");
+            overlay.close();
+        }
+
+        function test_select_all_of_a_picture() {
+            openOverlay();
+            readScreen([]);
+            mouseClick(findChild(overlay, "circleSearchSelectAll"));
+            answer(take("recognizeText"), { words: [] });
+            compare(overlay.phase, "result");
+            verify(overlay.pictureOnly && overlay.hasBox);
+            overlay.close();
+        }
+
+        // A word as the service has it in text that is turned
+        function turnedWord(text, x, y, w, angle) {
+            var middle = WordSelection.turn(x + w / 2, y + 10, angle);
+            var corners = [[x, y], [x + w, y], [x, y + 20], [x + w, y + 20]].map(function (c) { return WordSelection.turn(c[0], c[1], angle); });
+            var xs = corners.map(function (c) { return c.x; }), ys = corners.map(function (c) { return c.y; });
+            var left = Math.min.apply(null, xs), top = Math.min.apply(null, ys);
+            return { text: text, confidence: 95, angle: angle, turned: { x: x, y: y, w: w, h: 20 }, middle: middle,
+                     box: { x: left, y: top, w: Math.max.apply(null, xs) - left, h: Math.max.apply(null, ys) - top } };
+        }
+
+        function test_turned_text_data() {
+            return [{ tag: "30", angle: 30 }, { tag: "-45", angle: -45 }, { tag: "90", angle: 90 },
+                    { tag: "upside down", angle: 180 }];
+        }
+        function test_turned_text(data) {
+            // Two lines around the middle of the screen, however they are turned
+            var c = WordSelection.turn(240, 330, -data.angle);
+            var some = [["Call", -90, -25, 60], ["me", -20, -25, 40], ["now", 30, -25, 60], ["or", -90, 5, 30], ["later", -50, 5, 70]]
+                .map(function (w) { return turnedWord(w[0], c.x + w[1], c.y + w[2], w[3], data.angle); });
+            openOverlay();
+            readScreen(some.concat([word("11:24", 200, 5, 60)]));
+            mouseClick(overlay, some[1].middle.x, some[1].middle.y);
+            compare(overlay.recognisedText, "me", "tapped where it is");
+            var bar = findChild(overlay, "circleSearchHighlight0");
+            compare(bar.rotation, data.angle);
+            var middle = bar.mapToItem(overlay, bar.width / 2, bar.height / 2);
+            fuzzyCompare(middle.x, some[1].middle.x, 1.5);
+            fuzzyCompare(middle.y, some[1].middle.y, 1.5);
+            var to = WordSelection.turn(c.x + 5, c.y + 43, data.angle);
+            drag("circleSearchTextEnd", to.x, to.y);
+            compare(overlay.recognisedText, "me now or later", "along its lines");
+            overlay.close();
+        }
+
+        function openOver(state) {
+            overlay.frontWindow = { appId: "a.camera", windowProperties: { "LuneOS_clearView": state } };
+            root.launches = [];
+            root.shadeWhenCaptured = -1;
+            overlay.open();
+        }
+
+        function test_the_camera_hides_its_controls_first() {
+            openOver("ready");
+            compare(root.launches.length, 1);
+            compare(root.launches[0].id, "a.camera");
+            compare(root.launches[0].params["palm-command"], "clear-view");
+            compare(root.shadeWhenCaptured, -1, "not captured with the controls");
+            overlay.open();
+            compare(root.launches.length, 1, "asked once");
+            overlay.frontWindow = { appId: "a.camera", windowProperties: { "LuneOS_clearView": "clear" } };
+            verify(root.shadeWhenCaptured >= 0, "captured without them");
+            tryCompare(overlay, "phase", "selecting");
+            overlay.close();
+            overlay.frontWindow = null;
+        }
+
+        function test_a_camera_that_does_not_answer_is_not_waited_for() {
+            openOver("ready");
+            tryVerify(function () { return root.shadeWhenCaptured >= 0; }, 1500);
+            overlay.close();
+            overlay.frontWindow = null;
+        }
+
+        function test_closed_while_waiting_captures_nothing() {
+            openOver("ready");
+            overlay.back();
+            wait(900);
+            compare(root.shadeWhenCaptured, -1);
+            compare(overlay.phase, "idle");
+            overlay.frontWindow = null;
+        }
+
+        function test_another_application_is_not_asked() {
+            openOver("");
+            compare(root.launches.length, 0);
+            verify(root.shadeWhenCaptured >= 0, "captured at once");
+            overlay.close();
+            overlay.frontWindow = null;
         }
 
         function test_what_icons_were_read_as_is_left_out() {
@@ -832,6 +970,229 @@ Item {
             openOverlay();
             answer(late, { words: screenWords });
             verify(!overlay.screenRead);
+        }
+
+        function test_the_hint_goes_by_itself() {
+            openOverlay();
+            var hint = findChild(overlay, "circleSearchHint");
+            verify(hint.visible);
+            wait(1000);
+            compare(hint.opacity, 1, "there is time to read it");
+            tryVerify(function () { return !hint.visible; }, 2500);
+            compare(overlay.phase, "selecting");
+        }
+
+        // Where things are on screen once they have stopped moving
+        function settle() { wait(400); }
+        function bottomOf(item) { return item.mapToItem(overlay, 0, item.height).y; }
+
+        function test_the_sheet_is_at_the_bottom_and_the_selection_above_it_data() {
+            return [{ tag: "at the top", y: 100, moves: false }, { tag: "in the middle", y: 400, moves: false },
+                    { tag: "at the bottom", y: 720, moves: true }];
+        }
+        function test_the_sheet_is_at_the_bottom_and_the_selection_above_it(row) {
+            openOverlay({ translateConfigured: true });
+            readScreen([word("Hello", 100, row.y, 80)]);
+            mouseClick(overlay, 130, row.y + 10);
+            settle();
+            compare(overlay.recognisedText, "Hello");
+            var sheet = findChild(overlay, "circleSearchSheet"), scene = findChild(overlay, "circleSearchScene");
+            compare(bottomOf(sheet), gestureStrip.y);
+            compare(scene.y < 0, row.moves);
+            var bar = findChild(overlay, "circleSearchGestureBar");
+            verify(bar.visible);
+            compare(bar.mapToItem(overlay, 0, 0).y, gestureStrip.y, "the gesture bar stays");
+            compare(bottomOf(bar), overlay.height);
+            compare(bottomOf(findChild(overlay, "circleSearchFrame")), gestureStrip.y);
+            verify(bottomOf(findChild(overlay, "circleSearchTextEnd")) <= sheet.y, "its handle is not under the sheet");
+            verify(findChild(overlay, "circleSearchHighlight0").mapToItem(overlay, 0, 0).y >= 0);
+
+            // The same word again, where it is now, and then none
+            overlay.minimized = true;
+            settle();
+            compare(bottomOf(sheet), gestureStrip.y);
+            var at = findChild(overlay, "circleSearchHighlight0").mapToItem(overlay, 20, 10);
+            mouseClick(overlay, at.x, at.y);
+            compare(overlay.recognisedText, "Hello");
+            verify(!overlay.minimized);
+            overlay._deselect();
+            tryCompare(scene, "y", 0);
+        }
+
+        function test_a_tall_box_keeps_its_top_in_view() {
+            openOverlay();
+            readScreen([word("Hello", 100, 60, 80), word("there", 100, 700, 80)]);
+            stroke(30, 50, 400, 750);
+            settle();
+            var top = findChild(overlay, "circleSearchCorner0").mapToItem(overlay, 0, 0).y;
+            verify(top >= 0 && top < 60, top);
+        }
+
+        function test_nothing_moves_under_a_finger() {
+            openOverlay();
+            readScreen([word("one", 100, 300, 60), word("two", 100, 720, 60)]);
+            mouseClick(overlay, 120, 310);
+            settle();
+            var scene = findChild(overlay, "circleSearchScene");
+            compare(scene.y, 0);
+            var handle = findChild(overlay, "circleSearchTextEnd");
+            var from = handle.mapToItem(overlay, handle.width / 2, handle.height / 2);
+            mousePress(overlay, from.x, from.y);
+            mouseMove(overlay, 150, 600);
+            mouseMove(overlay, 155, 755);
+            compare(overlay.recognisedText, "one two");
+            settle();
+            compare(scene.y, 0);
+            mouseRelease(overlay, 155, 755);
+            settle();
+            verify(scene.y < 0);
+            verify(bottomOf(handle) <= findChild(overlay, "circleSearchSheet").y);
+        }
+
+        function test_the_next_picture_is_where_the_screen_is() {
+            openOverlay();
+            readScreen([word("Hello", 100, 720, 80)]);
+            mouseClick(overlay, 130, 730);
+            settle();
+            verify(overlay.pan > 0);
+            overlay.close();
+            compare(overlay.pan, 0);
+        }
+
+        function test_the_lists_open_from_their_buttons_data() {
+            return [{ tag: "language", button: "circleSearchTranslate", list: "circleSearchLanguages" },
+                    { tag: "search", button: "circleSearchPrimary", list: "circleSearchPicker" }];
+        }
+        function test_the_lists_open_from_their_buttons(row) {
+            openOverlay({ translateConfigured: true, imageSearchEngines: [{ id: "google", name: "Google Lens" }] });
+            readScreen();
+            mouseClick(overlay, 130, 110);
+            settle();
+            var button = findChild(overlay, row.button);
+            mouseClick(button);
+            settle();
+            var panel = findChild(overlay, row.list + "Panel");
+            verify(panel.visible);
+            var at = panel.mapToItem(overlay, 0, 0), from = button.mapToItem(overlay, 0, 0);
+            verify(at.y >= 0 && at.x >= 0 && at.x + panel.width <= overlay.width);
+            verify(Math.abs(at.y + panel.height - from.y) < 10, "right above the button");
+            if (row.tag === "language")
+                fuzzyCompare(at.x + panel.width, from.x + button.width, 1);
+            else
+                fuzzyCompare(at.x, from.x, 1);
+            mouseClick(overlay, 10, 10);
+            verify(!panel.visible);
+            compare(overlay.phase, "result");
+            verify(!overlay.minimized, "the tap was for the list only");
+        }
+
+        function test_the_languages_scroll_and_none_is_marked() {
+            openOverlay({ translateConfigured: true });
+            readScreen();
+            mouseClick(overlay, 130, 110);
+            overlay.targetLang = "nl";
+            overlay.langPickerOpen = true;
+            settle();
+            var list = findChild(overlay, "circleSearchLanguagesList");
+            var bar = findChild(overlay, "circleSearchLanguagesScrollBar");
+            verify(bar.visible && bar.height < list.height);
+            var before = bar.y;
+            for (var i = 0; i < 6; i++)
+                verify(Qt.colorEqual(list.itemAtIndex(i).color, "transparent"));
+            compare(list.contentY, 0);
+            var names = list.model.map(function (l) { return l.name; });
+            compare(names, names.slice().sort());
+            list.positionViewAtEnd();
+            verify(bar.y > before);
+            overlay.langPickerOpen = false;
+        }
+
+        function test_the_texts_own_language_is_not_offered() {
+            openOverlay({ translateConfigured: true });
+            readScreen([word("Das", 40, 100, 40), word("ist", 90, 100, 40), word("nicht", 140, 100, 50), word("Bonjour", 40, 400, 80)]);
+            var list = findChild(overlay, "circleSearchLanguagesList");
+            var offered = function () { return list.model.map(function (l) { return l.code; }); };
+            stroke(35, 110, 200, 111);
+            compare(overlay.recognisedText, "Das ist nicht");
+            verify(offered().indexOf("de") < 0);
+            verify(offered().indexOf("en") >= 0);
+
+            // Not clear from one word, until the translation says it
+            overlay.minimized = true;
+            mouseClick(overlay, 70, 410);
+            compare(overlay.recognisedText, "Bonjour");
+            compare(offered().length, overlay.languages.length);
+            overlay._setTarget("en");
+            answer(take("translate"), { translatedText: "Hello", detectedSource: "fr" });
+            verify(offered().indexOf("fr") < 0);
+            compare(offered().length, overlay.languages.length - 1);
+            verify(!take("setPreferences"));
+        }
+
+        function test_a_word_alone_is_looked_up_in_the_screens_language() {
+            var page = [word("Search", 40, 60, 60), word("with", 110, 60, 40), word("the", 160, 60, 30), word("text", 200, 60, 40),
+                        word("or", 250, 60, 20), word("Images", 40, 200, 80), word("Bonjour", 40, 400, 80)];
+            openOverlay({ translateConfigured: true });
+            readScreen(page);
+            compare(overlay.screenLang, "en");
+            var list = findChild(overlay, "circleSearchLanguagesList");
+            var english = function () { return list.model.some(function (l) { return l.code === "en"; }); };
+            mouseClick(overlay, 70, 210);
+            compare(overlay.recognisedText, "Images");
+            verify(english());
+            wait(200);
+            var asked = take("knownWords");
+            verify(asked);
+            compare(asked.args.text, "Images");
+            compare(asked.args.language, "en");
+            answer(asked, { known: true });
+            verify(!english());
+
+            // Not one of its words, and an answer that comes too late
+            overlay.minimized = true;
+            mouseClick(overlay, 70, 410);
+            compare(overlay.recognisedText, "Bonjour");
+            verify(english());
+            answer(asked, { known: true });
+            verify(english());
+            wait(200);
+            asked = take("knownWords");
+            compare(asked.args.text, "Bonjour");
+            answer(asked, { known: false });
+            verify(english());
+        }
+
+        function test_guessing_the_language_data() {
+            return [
+                { tag: "en", text: "Tap and hold the button to open the settings of this app." },
+                { tag: "es", text: "Mantén pulsado el botón para abrir los ajustes de la aplicación." },
+                { tag: "fr", text: "Appuyez sur le bouton pour ouvrir les paramètres de cette application." },
+                { tag: "de", text: "Halten Sie die Taste gedrückt, um die Einstellungen der App zu öffnen." },
+                { tag: "it", text: "Tieni premuto il pulsante per aprire le impostazioni della applicazione." },
+                { tag: "pt", text: "Mantenha o botão premido para abrir as definições da aplicação e não o solte." },
+                { tag: "nl", text: "Houd de knop ingedrukt om de instellingen van het toestel te openen." },
+                { tag: "pl", text: "Naciśnij i przytrzymaj przycisk, aby otworzyć ustawienia tej aplikacji." },
+                { tag: "tr", text: "Uygulamanın ayarlarını açmak için bu düğmeye basılı tutun." },
+                { tag: "sv", text: "Håll ned knappen för att öppna inställningarna och välj det språk som du vill ha." },
+                { tag: "da", text: "Hold knappen nede for at åbne indstillingerne, og vælg hvad du vil have efter det." },
+                { tag: "no", text: "Hold inne knappen for å åpne innstillingene, og velg hva du vil ha etter det." },
+                { tag: "fi", text: "Pidä painiketta painettuna, jos haluat avata asetukset, ja valitse kun se on auki." },
+                { tag: "cs", text: "Podržte tlačítko a otevřete nastavení, které je pro tuto aplikaci." },
+                { tag: "id", text: "Tekan dan tahan tombol ini untuk membuka setelan yang ada di aplikasi." },
+                { tag: "vi", text: "Nhấn và giữ nút này để mở phần cài đặt của ứng dụng." },
+                { tag: "el", text: "Πατήστε το κουμπί" }, { tag: "ru", text: "Нажмите и удерживайте эту кнопку, чтобы открыть" },
+                { tag: "uk", text: "Натисніть і утримуйте кнопку" }, { tag: "ar", text: "اضغط على الزر" },
+                { tag: "hi", text: "सेटिंग खोलने के लिए बटन को दबाएं" }, { tag: "th", text: "กดปุ่มค้างไว้" },
+                { tag: "zh", text: "按住按钮打开设置" }, { tag: "ja", text: "ボタンを長押しして設定を開く" }, { tag: "ko", text: "버튼을 길게 누르세요" },
+                // Not clear
+                { tag: "a name", text: "Alan", code: "" }, { tag: "nothing", text: "", code: "" },
+                { tag: "a place", text: "Los Angeles", code: "" }, { tag: "numbers", text: "12:45 +31 20 555 0100", code: "" },
+                { tag: "a word", text: "Settings", code: "" }, { tag: "a link", text: "https://the.of.and.example/is/it", code: "" },
+                { tag: "two characters", text: "東京", code: "" }
+            ];
+        }
+        function test_guessing_the_language(row) {
+            compare(LanguageGuess.guess(row.text), row.code === undefined ? row.tag : row.code);
         }
     }
 }
