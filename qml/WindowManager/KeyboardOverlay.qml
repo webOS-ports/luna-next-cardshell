@@ -24,6 +24,8 @@ import WebOSCoreCompositor 1.0
 Item {
     id: keyboardOverlayItem
     property var compositorInstance
+    //! The shell's KeyboardService: whether there is a physical keyboard
+    property var keyboardStatus: null
 
     //! The keyboard's own window, the screen-sized one its keys are drawn into.
     //! Null until the input method has put one up; cleared again if it goes.
@@ -46,7 +48,8 @@ Item {
      * While one of the keyboard's popups is up the whole area is the keyboard's:
      * it is dimmed, and a press anywhere in it is a press that closes the popup.
      */
-    readonly property rect keyboardRect: {
+    readonly property rect keyboardRect: keepingDown.running ? Qt.rect(0, 0, 0, 0) : panelArea
+    readonly property rect panelArea: {
         var none = Qt.rect(0, 0, 0, 0);
 
         if (!keyboardOverlayItem.visible)
@@ -66,6 +69,46 @@ Item {
 
         return Qt.rect(window.x + panel.x, window.y + panel.y, panel.width, panel.height);
     }
+
+    /*!
+     * \brief Take the keys down and leave the field its input.
+     *
+     * The application can still be typed and pasted into, and a tap on the field
+     * has it ask for the keys again. Returns whether that is what happened: not
+     * under a physical keyboard, whose suggestion bar would go and which types
+     * through the input method too, nor on a compositor that cannot.
+     */
+    function hideKeys() {
+        var inputMethod = compositorInstance ? compositorInstance.inputMethod : null;
+        if (!inputMethod || !inputMethod.active || typeof inputMethod.hidePanel !== "function"
+                || (keyboardStatus && keyboardStatus.hardwareKeyboardPresent))
+            return false;
+
+        inputMethod.hidePanel();
+        return true;
+    }
+
+    /*!
+     * \brief Keep the keys down through a hold on a field.
+     *
+     * It is to raise the edit pill, but an application may ask for the keys on
+     * it, before or after: Chromium does when the hold focuses the field, or
+     * moves its caret. For a moment, or until letKeysUp() at the next press, they
+     * are sent away as they come, and are neither seen nor in the way meanwhile.
+     */
+    function keepKeysDown() {
+        if (hideKeys())
+            keepingDown.restart();
+    }
+    function letKeysUp() {
+        keepingDown.stop();
+    }
+    Timer {
+        id: keepingDown
+        interval: 1000
+    }
+    opacity: keepingDown.running ? 0 : 1
+    onPanelAreaChanged: if (keepingDown.running && panelArea.height > 0) hideKeys()
 
     //! Whether a keyboard window has anything on screen: a WebOSSurfaceItem whose
     //! surface is mapped. Hiding the window unmaps it.

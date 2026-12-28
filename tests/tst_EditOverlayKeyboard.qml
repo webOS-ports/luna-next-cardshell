@@ -32,6 +32,9 @@ Item {
     QtObject {
         id: inputMethod
         property rect panelRect: Qt.rect(0, 0, 0, 0)
+        property bool active: true
+        property int hidden: 0
+        function hidePanel() { hidden++; }
     }
 
     QtObject {
@@ -56,6 +59,12 @@ Item {
         width: parent.width
         height: parent.height - 30
         compositorInstance: compositor
+        keyboardStatus: hardware
+    }
+
+    QtObject {
+        id: hardware
+        property bool hardwareKeyboardPresent: false
     }
 
     // The keyboard's own window: screen-sized, keys drawn in a strip of it.
@@ -100,6 +109,44 @@ Item {
             inputMethod.panelRect = Qt.rect(0, 0, 0, 0);
             panelWindow.surface.hasContent = false;
             below.presses = 0;
+            keyboardOverlay.letKeysUp();
+            hardware.hardwareKeyboardPresent = false;
+            inputMethod.hidden = 0;
+        }
+
+        // An application asks for the keys on the hold that raised the pill
+        function test_keys_stay_down_through_a_hold() {
+            keyboardOverlay.keepKeysDown();
+            compare(inputMethod.hidden, 1);
+            overlay.showAt(240, 600);
+            verify(overlay.visible);
+            showKeyboard();
+            compare(inputMethod.hidden, 2, "sent away again");
+            compare(keyboardOverlay.keyboardRect.height, 0);
+            compare(keyboardOverlay.opacity, 0);
+            verify(overlay.visible, "the pill is not taken along");
+
+            // The next press may be for the keys
+            keyboardOverlay.letKeysUp();
+            compare(keyboardOverlay.keyboardRect.height, keys.height);
+            compare(keyboardOverlay.opacity, 1);
+        }
+
+        function test_keys_are_not_kept_down_for_long() {
+            keyboardOverlay.keepKeysDown();
+            tryCompare(keyboardOverlay, "opacity", 1, 2000);
+            showKeyboard();
+            compare(inputMethod.hidden, 1);
+            compare(keyboardOverlay.keyboardRect.height, keys.height);
+        }
+
+        // Its suggestion bar and its typing are the input method's
+        function test_a_physical_keyboard_is_left_alone() {
+            hardware.hardwareKeyboardPresent = true;
+            keyboardOverlay.keepKeysDown();
+            showKeyboard();
+            compare(inputMethod.hidden, 0);
+            compare(keyboardOverlay.opacity, 1);
         }
 
         function test_no_keyboard_no_rect() {

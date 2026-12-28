@@ -57,6 +57,12 @@ Item {
         compositorInstance: compositor
     }
 
+    property int unwanted: 0
+    Connections {
+        target: overlay
+        function onKeysUnwanted() { root.unwanted++; }
+    }
+
     TestCase {
         name: "EditOverlayField"
         when: windowShown
@@ -67,6 +73,63 @@ Item {
         function cleanup() {
             overlay.hide();
             inputMethod.caret = undefined;
+            keyboard.inputFocus = true;
+            keyboard.inputHasText = true;
+            compositor.clipboardHasText = true;
+            root.unwanted = 0;
+        }
+
+        // The hold itself gives the field the focus: its caret comes first, and
+        // the word that it is being typed in after that.
+        function test_hold_on_a_field_not_typed_in_yet() {
+            keyboard.inputFocus = false;
+            overlay.showForHold(300, 215, true);
+            compare(root.unwanted, 0);
+            inputMethod.moveCaret(line);
+            compare(root.unwanted, 1);
+            verify(!overlay.visible);
+            wait(700); // a slow input method; the wait starts again at the caret
+            keyboard.inputFocus = true;
+            verify(overlay.visible);
+            compare(root.unwanted, 1);
+        }
+
+        // Qt focuses a field on the press already
+        function test_hold_on_a_field_the_press_focused() {
+            inputMethod.caret = line;
+            overlay.showForHold(300, 215, true);
+            compare(root.unwanted, 1);
+            verify(overlay.visible);
+        }
+
+        // What the hold opened has a field of its own: that is to be typed in
+        function test_a_field_elsewhere_keeps_its_keyboard() {
+            keyboard.inputFocus = false;
+            overlay.showForHold(300, 600, true);
+            inputMethod.moveCaret(line);
+            keyboard.inputFocus = true;
+            verify(!overlay.visible);
+            compare(root.unwanted, 0);
+        }
+
+        function test_no_caret_is_no_new_field() {
+            keyboard.inputFocus = false;
+            overlay.showForHold(300, 215, true);
+            keyboard.inputFocus = true;
+            verify(!overlay.visible);
+            compare(root.unwanted, 0);
+        }
+
+        function test_what_is_in_the_field_comes_later() {
+            keyboard.inputFocus = false;
+            keyboard.inputHasText = false;
+            compositor.clipboardHasText = false;
+            overlay.showForHold(300, 215, true);
+            inputMethod.moveCaret(line);
+            keyboard.inputFocus = true;
+            verify(!overlay.visible);
+            keyboard.inputHasText = true;
+            verify(overlay.visible);
         }
 
         function test_anywhere_when_the_caret_is_unknown() {
