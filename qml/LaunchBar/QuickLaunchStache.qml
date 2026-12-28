@@ -41,7 +41,10 @@ Item {
     //! The launch bar's apps, in its order: [{ appId, icon, title }]. The
     //! launcher comes after them, as on 2.2.4.
     property var apps: []
-    property url launcherIcon: Qt.resolvedUrl("../images/empty-launcher.png")
+    //! The launch bar's launcher button: webOS's sprite, of which the top
+    //! half is the button at rest
+    property url launcherIcon: Qt.resolvedUrl("../images/launcher/quicklaunch-button-launcher.png")
+    property rect launcherIconClip: Qt.rect(0, 0, 64, 64)
     property string launcherTitle: "Launcher"
     //! The top of the space the dock may go up to (2.2.4's positive space)
     property real topLimit: 0
@@ -273,6 +276,7 @@ Item {
             Image {
                 anchors.fill: parent
                 source: icon.item.icon || ""
+                sourceClipRect: icon.item.launcher ? stache.launcherIconClip : undefined
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
                 smooth: true

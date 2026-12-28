@@ -36,12 +36,33 @@ Item {
 
     property real maximizedCardTopMargin;
 
-    //! A card's size, as a share of the view, before any pinch: 0.617 on
-    //! webOS 2.2.4's Pre3, 0.5145 on LunaCE's TouchPad (kActiveScale, from
-    //! the positive space and ActiveCardWindowRatio). It was 0.6.
-    property real cardScale: Settings.tabletUi ? 0.5145 : 0.617
+    //! A card's size, as a share of the view, before any pinch: 0.5145 on
+    //! LunaCE's TouchPad (kActiveScale, from the positive space and
+    //! ActiveCardWindowRatio). A phone works it out the same way from its
+    //! own screen with the Pre3's ratio (0.659, its luna.conf), as Lunacy
+    //! does: the space under the status bar, less the 48 px kept for Just
+    //! Type, times the ratio, over the space. That is the 0.617 webOS 2.2.4
+    //! had on the Pre3 itself, and it was a fixed 0.617 everywhere.
+    readonly property real __cardArea: height - maximizedCardTopMargin
+    function __cardScaleFor(ratio, fallback) {
+        return __cardArea > Units.gu(4.8) ? (__cardArea - Units.gu(4.8)) * ratio / __cardArea : fallback;
+    }
+    property real cardScale: Settings.tabletUi ? 0.5145 : __cardScaleFor(0.659, 0.617)
     property real cardWindowWidth: width*cardScale
-    property real cardWindowHeight: height*cardScale
+    //! The card is the maximized window, under the status bar, scaled down
+    //! (LunaCE kActiveScale applies to the positive space), so it keeps the
+    //! window's proportions; a phone's too (Lunacy).
+    property real cardWindowHeight: (height - maximizedCardTopMargin) * cardScale
+    /*!
+     * Where a card's top sits in card view. A tablet places the middle of its
+     * groups as LunaCE does (CardWindowManager, CardGroup): under the status
+     * bar, 48 px kept for the Just Type field, then 40% of the way down the
+     * rest - y 352 on the TouchPad, well above the middle of the screen. A
+     * phone too, as Lunacy places them: it used to centre them, and the
+     * Just Type field above them then sat far from the cards.
+     */
+    readonly property real cardY: Math.round(maximizedCardTopMargin + Units.gu(4.8)
+                                             + (height - maximizedCardTopMargin - Units.gu(4.8)) * 0.40 - cardWindowHeight / 2)
 
     property bool interactiveList: true
     //! A quick launch is up (the tablets' wave, which a finger can start
@@ -81,10 +102,11 @@ Item {
     property int wrapperCount: 0
     //! The launcher is up over the card view: the cards drop their shadows
     property bool launcherShown: false
-    //! A group beside the middle one is drawn a little smaller: at 0.571 of
-    //! the screen against the middle group's 0.617 on the Pre3, 0.4677
-    //! against 0.5145 on the TouchPad (kNonActiveScale). It was 0.95.
-    readonly property real sideGroupScale: Settings.tabletUi ? 0.4677 / 0.5145 : 0.571 / 0.617
+    //! A group beside the middle one is drawn a little smaller: 0.4677
+    //! against 0.5145 on the TouchPad (kNonActiveScale), and on a phone the
+    //! Pre3's NonActiveCardWindowRatio against its active one, 0.61 against
+    //! 0.659 (0.571 against 0.617 on the Pre3). It was 0.95.
+    readonly property real sideGroupScale: Settings.tabletUi ? 0.4677 / 0.5145 : 0.61 / 0.659
     //! The gap between the cards of two groups as they are drawn: 10 px on
     //! webOS 2.2.4 (hard-coded in layoutGroups and slideAllGroups), 30 on
     //! LunaCE's TouchPad (GapBetweenCardGroups), in Pre3 and TouchPad pixels,
@@ -641,6 +663,8 @@ Item {
 
             Item {
                 id: cardWindowWrapper
+                // A card is let go of from here (CardWindowDelegate)
+                objectName: "draggedCardLayer"
 
                 anchors.fill: parent
 
