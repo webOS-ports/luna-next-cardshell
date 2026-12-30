@@ -633,14 +633,20 @@ Item {
         Transition {
             from: "hidden"
             to: "visible"
-            ScriptAction { script: systemMenu.visible = true }
-            NumberAnimation { target: systemMenu; property: "opacity"; from: 0; to: 1; duration: 300 }
+            SequentialAnimation {
+                // Opened again while it still fades out, it goes on from there
+                ScriptAction { script: { if (!systemMenu.visible) systemMenu.opacity = 0; systemMenu.visible = true; } }
+                NumberAnimation { target: systemMenu; property: "opacity"; to: 1; duration: 300 }
+            }
         },
         Transition {
             from: "visible"
             to: "hidden"
-            NumberAnimation { target: systemMenu; property: "opacity"; from: 1; to: 0; duration: 300 }
-            ScriptAction { script: systemMenu.visible = false }
+            // One after the other: side by side, the menu was gone at once
+            SequentialAnimation {
+                NumberAnimation { target: systemMenu; property: "opacity"; to: 0; duration: 300 }
+                ScriptAction { script: systemMenu.visible = false }
+            }
         }
     ]
 }
