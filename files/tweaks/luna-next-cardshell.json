@@ -265,6 +265,15 @@
                 "key": "enableCircleSearch",
                 "type": "ToggleButton",
                 "value": false
+            },
+            {
+                "group": "ui",
+                "restart": "none",
+                "label": "Pull a card down to close it",
+                "help": "In the card view, pull a card down to the bottom of the screen and let go: it shoots up and closes, as on webOS. When off, the card opens.",
+                "key": "pullDownClosesCard",
+                "type": "ToggleButton",
+                "value": false
             }
         ]
     }

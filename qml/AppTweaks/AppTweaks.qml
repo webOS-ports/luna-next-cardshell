@@ -30,6 +30,7 @@ Item {
     // aliases for each tweak
     property alias dateTimeTweakValue: dateTimeTweak.value
     property alias dragNDropTweakValue: dragNDropTweak.value
+    property alias pullDownClosesCardTweakValue: pullDownClosesCardTweak.value
     property alias gestureAreaTweakValue: gestureAreaTweak.value
     property alias circleSearchTweakValue: circleSearchTweak.value
     property alias showTapRippleTweakValue: showTapRippleTweak.value
@@ -109,6 +110,15 @@ Item {
         serviceName: appTweaks.serviceName
         key: "stackedCardSupport"
         defaultValue: true
+    }
+    // CardGroupDelegate: a card pulled down and let go is thrown away, as
+    // LunaSysMgr did it, instead of opened. Off until the user asks for it.
+    Tweak {
+        id: pullDownClosesCardTweak
+        owner: appTweaks.owner
+        serviceName: appTweaks.serviceName
+        key: "pullDownClosesCard"
+        defaultValue: false
     }
 
     // CardsArea
