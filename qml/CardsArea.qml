@@ -173,6 +173,14 @@ WindowManager {
         editOverlay.hide();
     }
 
+    // The full launcher takes the keyboard as well. The Home key opens it right
+    // from Just Type, whose field kept its input otherwise, and the on-screen
+    // keyboard or its suggestion bar stayed up over the launch bar.
+    onSwitchToLauncherView: {
+        if (!launcherInstance.justTypeLauncherActive)
+            takeKeyboardFocus();
+    }
+
     /*!
      * \brief Take the keyboard focus for the shell itself.
      *
@@ -986,7 +994,7 @@ WindowManager {
          * derived from it, so all of them inset together.
          *
          * Unchanged on every device that declares no cutout: barHeight is then
-         * exactly contentHeight, which is Units.gu(3).
+         * exactly contentHeight: Units.gu(3), or 2.8 on a tablet.
          */
         height: statusBarInstance.barHeight
 

@@ -26,12 +26,30 @@ import WebOSCompositorBase 1.0
 
 import "../LunaSysAPI" as LunaSysAPI
 import "../AppTweaks"
+import "../Utils"
 
 Item {
     id: launchBarItem
 
     // See AppTweaks.disableAnimations: instant on an E Ink panel.
     readonly property int animationDuration: AppTweaks.disableAnimations ? 0 : 150
+    // Showing and hiding the bar: webOS's quickLaunchDuration and
+    // quickLaunchFadeDuration (lunaAnimations.conf), both OutCubic.
+    readonly property int slideDuration: AppTweaks.disableAnimations ? 0 : 350
+    readonly property int fadeDuration: AppTweaks.disableAnimations ? 0 : 200
+
+    /*
+     * A tablet's bar is webOS 3's quick launch bar (LunaCE quicklaunchbar.cpp,
+     * layoutsettings.cpp), in TouchPad pixels turned into this screen's by
+     * WebOSPx.px(): 100 px tall, 64 px icons whose centres sit 54 px below its top,
+     * level with the launcher button's.
+     * A phone's is Lunacy's reading of it (Lunacy Docs/phone.md, QuickLaunch):
+     * 95 px tall, icons 59 px or 78 % of a fifth of the bar where that is
+     * narrower, centred 51 px below its top, the launcher button in the last
+     * of the equal slots. The same art on both.
+     */
+    readonly property bool webOSTabletLayout: Settings.tabletUi
+    readonly property real iconCentreOffset: (webOSTabletLayout ? WebOSPx.px(54) : WebOSPx.px(51)) - height / 2
 
 
     property ListModel appsModel
@@ -49,7 +67,8 @@ Item {
     state: "visible"
     anchors.bottom: parent.bottom
 
-    property real launcherBarIconSize: launchBarItem.height * 0.7;
+    property real launcherBarIconSize: webOSTabletLayout ? WebOSPx.px(64)
+                                                         : Math.min(WebOSPx.px(59), Math.floor(0.78 * launchBarItem.width / (maxIcons + 1)))
 
     //! Apps the bar holds at most; the launcher button takes one more slot.
     readonly property int maxIcons: Settings.tabletUi ? 5 : 4
@@ -62,11 +81,11 @@ Item {
      *    the same.
      *  - Tablet: as webOS 3 laid it out (LunaSysMgr QuickLaunchBar): the
      *    launcher button is centred one icon width in from the right edge,
-     *    and the apps share the bar up to the button's left edge.
+     *    and the apps share the bar up to 31 px left of the button's centre.
      */
     function slotWidthFor(n) {
         if (Settings.tabletUi)
-            return (launchBarItem.width - 1.5 * launchBarItem.launcherBarIconSize) / Math.max(n, 1);
+            return (launchBarItem.width - launchBarItem.launcherBarIconSize - WebOSPx.px(31)) / Math.max(n, 1);
         return launchBarItem.width / (n + 1);
     }
 
@@ -102,9 +121,14 @@ Item {
         Transition {
             to: "hidden"
 
-            AnchorAnimation { easing.type:Easing.InOutQuad; duration: launchBarItem.animationDuration }
+            // One after the other: a Transition runs the animations it is
+            // given side by side, and "visible" set beside the slide hid the
+            // bar before it had moved.
             SequentialAnimation {
-                NumberAnimation { property: "opacity"; duration: launchBarItem.animationDuration }
+                ParallelAnimation {
+                    AnchorAnimation { easing.type: Easing.OutCubic; duration: launchBarItem.slideDuration }
+                    NumberAnimation { property: "opacity"; easing.type: Easing.OutCubic; duration: launchBarItem.fadeDuration }
+                }
                 PropertyAction { property: "visible" }
             }
         },
@@ -114,20 +138,27 @@ Item {
             SequentialAnimation {
                 PropertyAction { property: "visible" }
                 ParallelAnimation {
-                    AnchorAnimation { easing.type:Easing.InOutQuad; duration: launchBarItem.animationDuration }
-                    NumberAnimation { property: "opacity"; duration: launchBarItem.animationDuration }
+                    AnchorAnimation { easing.type: Easing.OutCubic; duration: launchBarItem.slideDuration }
+                    NumberAnimation { property: "opacity"; easing.type: Easing.OutCubic; duration: launchBarItem.fadeDuration }
                 }
             }
         }
     ]
 
-    // background of quick laucnh
-    Rectangle {
+    // background of the quick launch bar: webOS's translucent tile
+    // The art is 105 TouchPad pixels tall, of which the bar shows the top.
+    // Stretched to that height rather than given it as a sourceSize, which
+    // never enlarges a PNG: on a denser screen than the TouchPad's it would
+    // have been tiled at its own size, over and over down the bar.
+    Item {
         anchors.fill: launchBarItem
-        opacity: 0.2
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: "grey" }
-            GradientStop { position: 1.0; color: "white" }
+        clip: true
+        Image {
+            width: parent.width
+            height: WebOSPx.px(105)
+            source: "../images/launcher/quicklaunch-bg.png"
+            fillMode: Image.TileHorizontally
+            horizontalAlignment: Image.AlignLeft
         }
     }
 
@@ -157,6 +188,7 @@ Item {
                 id: launcherIconDelegate
 
                 anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+                anchors.verticalCenterOffset: launchBarItem.iconCentreOffset
                 height: launcherIcon.height
                 width: launchBarItem.shownSlotWidth
 
@@ -379,17 +411,27 @@ Item {
             Layout.preferredHeight: launchBarItem.height
             Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
 
-            Image {
+            Item {
                 id: appsIcon
 
                 anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenterOffset: launchBarItem.iconCentreOffset
                 x: Settings.tabletUi ? parent.width - 1.5 * width : (parent.width - width) / 2
                 width: launchBarItem.launcherBarIconSize
                 height: launchBarItem.launcherBarIconSize
-                fillMode: Image.PreserveAspectFit
-                source: "../images/empty-launcher.png"
+                clip: true
+
+                // webOS's button is a sprite: normal on top, pressed below
+                Image {
+                    width: parent.width
+                    height: 2 * parent.height
+                    y: appsIconMouseArea.pressed ? -parent.height : 0
+                    source: "../images/launcher/quicklaunch-button-launcher.png"
+                    sourceSize: Qt.size(width, height)
+                }
 
                 MouseArea {
+                    id: appsIconMouseArea
                     anchors.fill: parent
                     onClicked: launchBarItem.toggleLauncherDisplay()
                 }

@@ -84,7 +84,14 @@ Item {
             // as LunaSysMgr slid it (handleMouseReleaseReorder, then
             // slideAllGroups at cardSlideDuration, OutQuart), in webOS 2.2.4
             // and LunaCE. It jumped.
-            var dragged = !!windowUserData.parent && windowUserData.parent !== cardWindowWrapper;
+            //
+            // Only from the dragged card's layer (CardGroupListView). A new
+            // window's wrapper comes from wherever the card view made it,
+            // and slid in from there over the start of its opening: on a
+            // first launch the app's card left the loading card's place and
+            // came back up from the bottom of the screen, or from the left.
+            var dragged = !!windowUserData.parent && windowUserData.parent !== cardWindowWrapper
+                          && windowUserData.parent.objectName === "draggedCardLayer";
             var from = dragged ? windowUserData.mapToItem(cardDelegateContainer, 0, 0) : null;
 
             windowUserData.parent = cardWindowWrapper;

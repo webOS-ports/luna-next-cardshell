@@ -1040,14 +1040,20 @@ Item {
         Transition {
             from: "hidden"
             to: "visible"
-            ScriptAction { script: deviceMenu.visible = true }
-            NumberAnimation { target: deviceMenu; property: "opacity"; from: 0; to: 1; duration: 300 }
+            SequentialAnimation {
+                // Opened again while it still fades out, it goes on from there
+                ScriptAction { script: { if (!deviceMenu.visible) deviceMenu.opacity = 0; deviceMenu.visible = true; } }
+                NumberAnimation { target: deviceMenu; property: "opacity"; to: 1; duration: 300 }
+            }
         },
         Transition {
             from: "visible"
             to: "hidden"
-            NumberAnimation { target: deviceMenu; property: "opacity"; from: 1; to: 0; duration: 300 }
-            ScriptAction { script: deviceMenu.visible = false }
+            // One after the other: side by side, the menu was gone at once
+            SequentialAnimation {
+                NumberAnimation { target: deviceMenu; property: "opacity"; to: 0; duration: 300 }
+                ScriptAction { script: deviceMenu.visible = false }
+            }
         }
     ]
 }

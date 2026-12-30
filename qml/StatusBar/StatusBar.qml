@@ -65,7 +65,8 @@ Item {
      * starts lower down loses far less to it - on radon 3px a side rather than
      * the 17px it would lose centred, or the 75px a naive full-radius inset takes.
      */
-    readonly property real contentHeight: Units.gu(3)
+    // webOS's tablet bar was 28 TouchPad px (LunaCE StatusBar, 20x28 background tile)
+    readonly property real contentHeight: Settings.tabletUi ? Units.gu(2.8) : Units.gu(3)
     readonly property real barHeight: contentBelowCutout
                                       ? ScreenShape.topCutoutBottom(oneRowHeight, shapeAngle) + contentHeight
                                       : oneRowHeight
@@ -205,9 +206,10 @@ Item {
     readonly property bool systemMenuVisible: systemMenu !== null && systemMenu.state === "visible"
 
     //! Close the system menu if it is open, as the outside tap does
+    //! (flagMenuReset: its drawers close once it has faded out, not before)
     function hideSystemMenu() {
         if (systemMenu && systemMenu.state === "visible") {
-            systemMenu.resetMenu();
+            systemMenu.flagMenuReset();
             systemMenu.toggleState();
         }
     }
@@ -404,7 +406,7 @@ Item {
                 mouse.accepted = false;
                 return;
             }
-            systemMenu.resetMenu()
+            systemMenu.flagMenuReset()
             systemMenu.toggleState()
         }
     }
@@ -547,7 +549,12 @@ Item {
             id: tweaksClock
             TweaksClock {
                 visible: statusBar.state!=="lockscreen"
-                fontSize: statusBar.fontSize
+                // webOS's tablet clock: Prelude bold 15 (LunaCE StatusBarClock)
+                fontSize: Settings.tabletUi ? Units.gu(1.5) : statusBar.fontSize
+                // and drawn above the middle of the bar on whole pixels, as webOS did
+                // (its baseline -2): centred, Prelude 15 lands on half a pixel
+                textOffsetY: Settings.tabletUi ? -Units.gu(1) * 0.15 : 0
+                textPadding: Settings.tabletUi ? 0 : -1
                 // Not while the display is off, when nobody sees the time.
                 // Hidden at the lock screen it still ticks: the date shown
                 // there follows it.
@@ -711,6 +718,8 @@ Item {
                 font.family: Settings.fontStatusBar
                 font.pixelSize: parent.height
                 font.bold: true
+                // as the title's (AppMenu): webOS's 90% letter spacing
+                font.letterSpacing: Settings.tabletUi ? -0.05 * parent.height : 0
                 text: carrierName
                 width: parent.width
                 elide: Text.ElideRight
@@ -799,8 +808,10 @@ Item {
             anchors.margins: Units.gu(1) / 2
             // anchors.margins already covers the right edge; the corner inset is
             // on top of it, so the icons clear the curve as well as the edge.
-            anchors.rightMargin: Units.gu(1) / 2 + statusBar.contentInsetRight
-            spacing: Units.gu(1) / 2
+            // A tablet's ends 7 px after the menu arrow (LunaCE ARROW_SPACING).
+            anchors.rightMargin: (Settings.tabletUi ? Units.gu(0.7) : Units.gu(1) / 2) + statusBar.contentInsetRight
+            // webOS's ITEM_SPACING on a tablet
+            spacing: Settings.tabletUi ? Units.gu(0.5) : Units.gu(1) / 2
 
             Image {
                 id: statusBarSeparator
@@ -830,14 +841,22 @@ Item {
                 visible: statusBar.state!=="lockscreen"
             }
 
-            Image {
-                id: systemMenuArrow
-                source: "../images/statusbar/menu-arrow.png"
+            // webOS keeps 7 px before the menu arrow (ARROW_SPACING), not the
+            // row's 5: the box carries the other 2.
+            Item {
                 anchors.verticalCenter: parent.verticalCenter
-                height: Units.gu(2.6)
-                width: Units.gu(1.5)
-                mipmap: true
+                width: systemMenuArrow.width + (Settings.tabletUi ? Units.gu(0.2) : 0)
+                height: systemMenuArrow.height
                 visible: !statusBar.blackMode && !(statusBar.state==="lockscreen")
+
+                Image {
+                    id: systemMenuArrow
+                    source: "../images/statusbar/menu-arrow.png"
+                    anchors.right: parent.right
+                    height: Units.gu(2.6)
+                    width: Units.gu(1.5)
+                    mipmap: true
+                }
             }
         }
 
@@ -947,7 +966,7 @@ Item {
             Connections {
                 target: systemMenuLoader.item
                 function onCloseSystemMenu() {
-                    systemMenu.resetMenu()
+                    systemMenu.flagMenuReset()
                     systemMenu.toggleState()
                 }
                 function onShowPowerMenu() {
