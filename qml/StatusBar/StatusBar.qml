@@ -206,9 +206,10 @@ Item {
     readonly property bool systemMenuVisible: systemMenu !== null && systemMenu.state === "visible"
 
     //! Close the system menu if it is open, as the outside tap does
+    //! (flagMenuReset: its drawers close once it has faded out, not before)
     function hideSystemMenu() {
         if (systemMenu && systemMenu.state === "visible") {
-            systemMenu.resetMenu();
+            systemMenu.flagMenuReset();
             systemMenu.toggleState();
         }
     }
@@ -405,7 +406,7 @@ Item {
                 mouse.accepted = false;
                 return;
             }
-            systemMenu.resetMenu()
+            systemMenu.flagMenuReset()
             systemMenu.toggleState()
         }
     }
@@ -965,7 +966,7 @@ Item {
             Connections {
                 target: systemMenuLoader.item
                 function onCloseSystemMenu() {
-                    systemMenu.resetMenu()
+                    systemMenu.flagMenuReset()
                     systemMenu.toggleState()
                 }
                 function onShowPowerMenu() {
