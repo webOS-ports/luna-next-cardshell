@@ -140,6 +140,10 @@ Item {
 
         anchors.left: parent.left
         anchors.right: parent.right
+        // Its full height while hidden too, where only its top is anchored.
+        // With none, the grids had no room until the launcher first opened, and
+        // made most of their icons in the middle of that slide.
+        height: launcherItem.height
         commonAppsModel: launcherItem.appsModel
         scrollingStopped: launcherItem.quickLaunchUp
     }

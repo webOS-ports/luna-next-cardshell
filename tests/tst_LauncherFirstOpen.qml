@@ -12,28 +12,46 @@ Item {
     id: root
     width: 800; height: 600
 
-    FullLauncher {
+    Item {
+        id: windowManager
+        function switchToCardView() {}
+        function switchToLauncherView() {}
+    }
+
+    Launcher {
         id: launcher
-        width: 800
+        windowManagerInstance: windowManager
+        anchors.fill: parent
     }
 
     TestCase {
         name: "LauncherFirstOpen"
         when: windowShown
 
+        function fullLauncher() {
+            for (var i = 0; i < launcher.children.length; ++i) {
+                if (launcher.children[i].commonAppsModel !== undefined)
+                    return launcher.children[i];
+            }
+            return null;
+        }
+
         function test_hidden_launcher_is_full_height() {
-            compare(launcher.state, "hidden");
-            verify(!launcher.visible);
-            compare(launcher.height, root.height);
+            var full = fullLauncher();
+            verify(full !== null);
+            compare(full.state, "hidden");
+            verify(!full.visible);
+            compare(full.height, launcher.height);
         }
 
         function test_opens_and_closes_at_full_height() {
-            launcher.state = "visible";
-            tryVerify(function() { return launcher.mapToItem(root, 0, 0).y === 0; }, 2000);
-            compare(launcher.height, root.height);
-            launcher.state = "hidden";
-            tryVerify(function() { return !launcher.visible; }, 2000);
-            compare(launcher.height, root.height);
+            var full = fullLauncher();
+            launcher.state = "fullLauncher";
+            tryVerify(function() { return full.mapToItem(root, 0, 0).y === 0; }, 2000);
+            compare(full.height, launcher.height);
+            launcher.state = "launchbar";
+            tryVerify(function() { return !full.visible; }, 2000);
+            compare(full.height, launcher.height);
         }
     }
 }

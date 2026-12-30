@@ -155,10 +155,6 @@ Item {
     state: "hidden"
     visible: false
     anchors.top: parent.bottom
-    // Its full height while hidden too, where only its top is anchored. With
-    // none, the grids had no room until the launcher first opened, and made
-    // most of their icons in the middle of that slide.
-    height: parent ? parent.height : 0
 
     focus: true
 
