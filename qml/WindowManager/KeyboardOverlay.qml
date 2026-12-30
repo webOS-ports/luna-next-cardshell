@@ -17,6 +17,7 @@
  */
 
 import QtQuick 2.0
+import QtQml 2.2
 import LunaNext.Common 0.1
 import WebOSCompositorBase 1.0
 import WebOSCoreCompositor 1.0
@@ -74,15 +75,19 @@ Item {
     /*!
      * \brief Close the keyboard, if there is one to close.
      *
-     * Returns whether there was, so that back can stop there: see
+     * Returns whether it was closed, so that back can stop there: see
      * CardsArea.backHandler. The application keeps its focus and, where the
      * compositor can take away the keys alone, the field its input: it can still
      * be pasted into. A tap on the field brings the keyboard back. Coming back to
-     * the application does not: see dismissedOn.
+     * the application does not: see dismissed.
      *
      * The suggestion bar on its own, under a physical keyboard, stays and does
      * not count. It is up for as long as a field has the focus, so every back
      * out of a field would take two swipes.
+     *
+     * Keys that cannot be taken down do not count either, or back would stop
+     * here every time and never reach the card: those of a field the compositor
+     * has no input for, and those of an application that has them straight back.
      */
     function dismissKeyboard() {
         var popup = overlayBackgroundArea.associatedPopupWindow;
@@ -94,56 +99,146 @@ Item {
 
         // The bar is 5.5 gu (webos-keyboard's wordribbonHeight), and no set of
         // keys is anywhere near as low as this.
-        if (keyboardOverlayItem.keyboardRect.height <= Units.gu(8))
+        if (!keyboardOverlayItem.keysShown)
             return false;
 
         // Keys brought up beside a physical keyboard, its Sym page among them,
         // are put away as they were asked for. The field keeps its input: the
         // physical keys are typed through the input method too, and without it
         // lose their Alt and Sym characters, capitals and suggestions.
-        if (keyboardStatus && keyboardStatus.hardwareKeyboardPresent
-                && keyboardStatus.onScreenKeyboardForced) {
+        //
+        // Not beside one that cannot be typed on, a slider that is closed: the
+        // keys are the only keyboard then, whatever was asked for earlier. And
+        // once only: the answer comes later, and if it is no, the next back
+        // closes the keyboard the ordinary way.
+        if (keyboardStatus && keyboardStatus.hardwareKeyboardUsable
+                && keyboardStatus.onScreenKeyboardForced && !unforceAsked) {
+            unforceAsked = true;
             keyboardStatus.setOnScreenKeyboardForced(false);
             return true;
         }
 
-        dismissedOn = compositorInstance.inputMethod.targetSurfaceItem;
-        takeKeysDown();
+        var inputMethod = compositorInstance ? compositorInstance.inputMethod : null;
+        var window = inputMethod && inputMethod.active ? inputMethod.targetSurfaceItem : null;
+        if (window && window === insists)
+            return false;
+
+        if (!takeKeysDown())
+            return false;
+
+        if (window && staysClosed(window)) {
+            remember(window);
+            lastDismissed = window;
+            justDismissed.restart();
+        }
         return true;
     }
 
-    //! Ends the field's input only where the keys alone cannot be taken away
-    function takeKeysDown() {
-        if (!hideKeys())
-            compositorInstance.inputMethod.deactivate();
-    }
-
-    //! The keys are back without the window having come back: they were asked for
-    readonly property bool keysShown: keyboardRect.height > Units.gu(8)
-    onKeysShownChanged: {
-        if (keysShown && !focusReturned.running
-                && compositorInstance.inputMethod.targetSurfaceItem === dismissedOn)
-            dismissedOn = null;
+    //! Whether the keys were asked to go with setOnScreenKeyboardForced(false),
+    //! and neither they nor the setting have changed since.
+    property bool unforceAsked: false
+    Connections {
+        target: keyboardOverlayItem.keyboardStatus
+        ignoreUnknownSignals: true
+        function onOnScreenKeyboardForcedChanged() { keyboardOverlayItem.unforceAsked = false; }
     }
 
     /*!
-     * \brief The window whose keyboard was closed with dismissKeyboard().
+     * \brief Take the keys down, ending the field's input only where the keys
+     * alone cannot be taken away.
      *
-     * Its field still has the application's focus, so the application asks for
-     * the keyboard again each time its window gets the focus back: opening its
-     * card, or unlocking, put up a keyboard that had just been closed. A request
-     * that comes with the focus is turned down for as long as this is set. One
-     * at any other time is a field that was tapped, and ends it.
+     * Returns whether there was a field to take them from. The compositor's
+     * deactivate() does nothing without one, and the keys would stay.
      */
-    property Item dismissedOn: null
+    function takeKeysDown() {
+        if (hideKeys())
+            return true;
 
-    Connections {
-        target: keyboardOverlayItem.dismissedOn
-        function onActiveFocusChanged() {
-            if (keyboardOverlayItem.dismissedOn.activeFocus)
-                focusReturned.restart();
-            else
-                focusReturned.stop();
+        var inputMethod = compositorInstance ? compositorInstance.inputMethod : null;
+        if (!inputMethod || !inputMethod.active)
+            return false;
+
+        inputMethod.deactivate();
+        return true;
+    }
+
+    //! More than the suggestion bar is up
+    readonly property bool keysShown: keyboardRect.height > Units.gu(8)
+    onKeysShownChanged: {
+        if (!keysShown) {
+            unforceAsked = false;
+            return;
+        }
+        // The keys alone are back, on a field that had its input all along
+        var inputMethod = compositorInstance ? compositorInstance.inputMethod : null;
+        if (inputMethod && inputMethod.active && isDismissed(inputMethod.targetSurfaceItem))
+            keysAsked(inputMethod.targetSurfaceItem, false);
+    }
+
+    /*!
+     * \brief The windows whose keyboard was closed with dismissKeyboard().
+     *
+     * Such a window's field still has the application's focus, so the
+     * application asks for the keyboard again each time its window gets the
+     * focus back: opening its card, or unlocking, put up a keyboard that had
+     * just been closed. A request that comes with the focus is turned down for
+     * as long as the window is in here. One at any other time is a field that
+     * was tapped, and takes the window out.
+     *
+     * Each window on its own account: closing the keyboard in a second
+     * application leaves the first as it was.
+     */
+    property var dismissed: []
+
+    function isDismissed(window) {
+        return !!window && dismissed.indexOf(window) !== -1;
+    }
+
+    function remember(window) {
+        if (!isDismissed(window))
+            dismissed = dismissed.filter(stillThere).concat([window]);
+    }
+
+    function forget(window) {
+        dismissed = dismissed.filter(function (w) { return stillThere(w) && w !== window; });
+    }
+
+    //! A window that has been closed is still an object in here, with nothing
+    //! in it: none of an item's properties reads as anything
+    function stillThere(window) {
+        return !!window && window.activeFocus !== undefined;
+    }
+
+    /*!
+     * \brief Whether a window's keyboard is kept closed when it comes back.
+     *
+     * A card's is. Just Type's is not: its window is the launcher's own, there
+     * from boot, and it is given the focus every time the launcher opens it. No
+     * request of its field would ever come at any other time, so it would open
+     * without a keyboard for good.
+     */
+    function staysClosed(window) {
+        return typeof window.type !== "string" || window.type === "_WEBOS_WINDOW_TYPE_CARD";
+    }
+
+    //! The dismissed window that last got the focus back, while that is recent
+    property Item returnedTo: null
+    //! Whether a request has been turned down since it did
+    property bool turnedDown: false
+
+    Instantiator {
+        model: keyboardOverlayItem.dismissed
+        delegate: Connections {
+            target: modelData
+            function onActiveFocusChanged() {
+                if (modelData.activeFocus) {
+                    keyboardOverlayItem.returnedTo = modelData;
+                    keyboardOverlayItem.turnedDown = false;
+                    focusReturned.restart();
+                } else if (keyboardOverlayItem.returnedTo === modelData) {
+                    focusReturned.stop();
+                }
+            }
         }
     }
 
@@ -155,21 +250,77 @@ Item {
         interval: 400
     }
 
+    //! The window dismissKeyboard() last closed the keyboard on, while that is
+    //! recent: nobody has tapped a field in this time, see insists.
+    property Item lastDismissed: null
+    Timer {
+        id: justDismissed
+        interval: focusReturned.interval
+    }
+
+    /*!
+     * \brief A window whose application has the keyboard back as soon as it is
+     * taken away.
+     *
+     * One that keeps its field focused answers the end of its input by asking
+     * for it again. Closing its keyboard does nothing that lasts, and back would
+     * stop at the keyboard every time. So its keys are left alone, and back is
+     * an ordinary back, for as long as the window keeps the focus.
+     */
+    property Item insists: null
+    Connections {
+        target: keyboardOverlayItem.insists
+        function onActiveFocusChanged() {
+            if (keyboardOverlayItem.insists && !keyboardOverlayItem.insists.activeFocus)
+                keyboardOverlayItem.insists = null;
+        }
+    }
+
+    /*!
+     * \brief The keys were asked for on a window whose keyboard was closed.
+     *
+     * \a activated is whether it was by a field getting its input, which is the
+     * only way after deactivate(); the other is the keys alone coming back.
+     */
+    function keysAsked(window, activated) {
+        if (focusReturned.running && returnedTo === window) {
+            if (activated && turnedDown) {
+                // Turned down once already, and asked for again
+                insists = window;
+                forget(window);
+                return;
+            }
+            if (activated)
+                turnedDown = true;
+            // Not from in here: the activation, or the panel's new place, is
+            // still being carried out.
+            Qt.callLater(keyboardOverlayItem.turnDown, window);
+        } else if (justDismissed.running && lastDismissed === window) {
+            insists = window;
+            forget(window);
+        } else {
+            forget(window);
+        }
+    }
+
+    //! Later than the request, so only if it still stands: the input may be
+    //! another window's by now, whose keyboard nobody closed.
+    function turnDown(window) {
+        var inputMethod = compositorInstance ? compositorInstance.inputMethod : null;
+        if (inputMethod && inputMethod.active && inputMethod.targetSurfaceItem === window
+                && isDismissed(window))
+            takeKeysDown();
+    }
+
     Connections {
         target: keyboardOverlayItem.compositorInstance ? keyboardOverlayItem.compositorInstance.inputMethod : null
         ignoreUnknownSignals: true
         function onActiveChanged() {
             var inputMethod = keyboardOverlayItem.compositorInstance.inputMethod;
             // Another window's field, or one of the shell's own, says nothing
-            // about this one
-            if (!inputMethod.active || !keyboardOverlayItem.dismissedOn
-                    || inputMethod.targetSurfaceItem !== keyboardOverlayItem.dismissedOn)
-                return;
-            if (focusReturned.running)
-                // Not from in here: the activation is still being carried out.
-                Qt.callLater(keyboardOverlayItem.takeKeysDown);
-            else
-                keyboardOverlayItem.dismissedOn = null;
+            // about these
+            if (inputMethod.active && keyboardOverlayItem.isDismissed(inputMethod.targetSurfaceItem))
+                keyboardOverlayItem.keysAsked(inputMethod.targetSurfaceItem, true);
         }
     }
 
