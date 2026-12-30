@@ -221,6 +221,13 @@ Item {
         onPressed: cardLoading.minimize()
     }
 
+    //! Going home: an application left open under the launcher is not opened
+    //! again, nor is one that is still starting.
+    function leaveApplication() {
+        behindLauncher = null;
+        cardLoading.minimize();
+    }
+
     //! A loading card was minimized: its window, taking its place, stays a
     //! card there instead of being opened.
     function keepCarded(window) {

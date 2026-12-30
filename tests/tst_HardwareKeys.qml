@@ -28,6 +28,11 @@ TestCase {
         signalName: "launcherToggleRequested"
     }
 
+    SignalSpy {
+        id: homeSpy
+        signalName: "homeRequested"
+    }
+
     function pathOf(file) {
         return decodeURIComponent(Qt.resolvedUrl(file).toString().replace(/^file:\/\//, ""));
     }
@@ -330,6 +335,17 @@ TestCase {
         compare(keys.actionFor(Qt.Key_Launch2), "torch.toggle");
         keys.userActions = "";
         compare(keys.actionFor(Qt.Key_Launch2), undefined);
+    }
+
+    function test_homeAsksForTheCardViewOnce() {
+        const keys = buttonKeys({ Key_Launch2: { press: "shell.home" } });
+        launcherSpy.target = keys;
+        launcherSpy.clear();
+        homeSpy.target = keys;
+        homeSpy.clear();
+        compare(press(keys, Qt.Key_Launch2), keys.resultAccepted);
+        compare(homeSpy.count, 1);
+        compare(launcherSpy.count, 0);
     }
 
     function test_unreadableChoicesChangeNothing() {

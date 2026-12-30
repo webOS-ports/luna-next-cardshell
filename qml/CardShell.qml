@@ -290,6 +290,7 @@ Rectangle {
                          AppTweaks.hardwareKeyActionsTweakValue : ""
 
         onLauncherToggleRequested: cardsArea.toggleLauncher()
+        onHomeRequested: cardsArea.goHome()
         onAppLaunchRequested: (appId) => cardsArea.expectLaunch(appId)
     }
 

@@ -145,6 +145,19 @@ WindowManager {
             (launcherInstance.state === "fullLauncher") ? "launchbar" : "fullLauncher";
     }
 
+    //! To the card view, for a hardware key: the launcher and the system menu
+    //! close, and an open application goes back to its card.
+    function goHome() {
+        if (lockScreen.locked)
+            return;
+
+        statusBarInstance.hideSystemMenu();
+        // As for toggleLauncher: the gesture area can see the same touch
+        launcherInstance.lastHardwareKeyToggleAt = Date.now();
+        cardViewInstance.leaveApplication();
+        windowManager.switchToCardView();
+    }
+
     //! Back, from a swipe left on the gesture area or the Escape key. With the
     //! system menu open it closes that and nothing else, as on LunaSysMgr
     //! (Key_CoreNavi_Back in SystemUiController::handleKeyEvent).
