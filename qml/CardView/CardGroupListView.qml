@@ -971,6 +971,8 @@ Item {
     property var __leftBefore
     property var __rightBefore
     property int __closedGroup: -1
+    //! A new card's group, which comes up in its place (addLoadingCard)
+    property int __newGroup: -1
     property real __closeFromLeft: 0
     property real __closeFromRight: 0
     property real __closeUp: 0
@@ -983,7 +985,20 @@ Item {
     }
 
     function closeUpShift(i) {
-        return __closeUp * (i < __closedGroup ? __closeFromLeft : __closeFromRight);
+        return i === __newGroup ? 0 : __closeUp * (i < __closedGroup ? __closeFromLeft : __closeFromRight);
+    }
+    //! Slide the groups before index at from where they were to where they are
+    //! now, and those from it on, but newGroup (-1 for none) stays. The places
+    //! are __drawnX's of one group on each side.
+    function __slideGroups(at, newGroup, leftWas, leftIs, rightWas, rightIs) {
+        __closedGroup = at;
+        __newGroup = newGroup;
+        // No group on that side: nothing to slide. Never NaN, which would end
+        // up in the groups' transform: Qt aborts when it rounds one.
+        __closeFromLeft = leftWas === undefined || leftIs === undefined ? 0 : leftWas - leftIs;
+        __closeFromRight = rightWas === undefined || rightIs === undefined ? 0 : rightWas - rightIs;
+        __closeUp = 1;
+        closeUpAnimation.start();
     }
     function __drawnX(i) {
         var item = i >= 0 ? internalListView.itemAtIndex(i) : null;
@@ -1002,13 +1017,7 @@ Item {
         internalListView.forceLayout();
         var left = __drawnX(group - 1), right = __drawnX(group);
         internalListView._closing = false;
-        __closedGroup = group;
-        // No group on that side: nothing to slide. Never NaN, which would end
-        // up in the groups' transform: Qt aborts when it rounds one.
-        __closeFromLeft = __leftBefore === undefined || left === undefined ? 0 : __leftBefore - left;
-        __closeFromRight = __rightBefore === undefined || right === undefined ? 0 : __rightBefore - right;
-        __closeUp = 1;
-        closeUpAnimation.start();
+        __slideGroups(group, -1, __leftBefore, left, __rightBefore, right);
     }
 
     Timer {
@@ -1047,8 +1056,21 @@ Item {
     //! card view; the other groups slide aside for it, as on LunaSysMgr.
     function addLoadingCard(loadingCard) {
         cancelCardDrag();
+        // Laid out for good at once, and the other groups drawn sliding there,
+        // as when one closes (__beforeClose). Slid by the ListView, the new
+        // card went along with it: it came up at the side, swung past the
+        // middle and back.
+        var before = [];
+        for( var i = 0; i < internalListView.count; ++i ) before.push(__drawnX(i));
+        internalListView._toNewCard = true;
         var groupIndex = listCardGroupsModel.addLoadingCard(loadingCard);
         internalListView.currentIndex = groupIndex;
+        closeUpAnimation.stop();
+        __closeUp = 0;
+        internalListView.forceLayout();
+        internalListView._toNewCard = false;
+        __slideGroups(groupIndex, groupIndex, before[groupIndex - 1], __drawnX(groupIndex - 1),
+                                              before[groupIndex], __drawnX(groupIndex + 1));
     }
 
     //! Take a loading card out again. In the middle, the group before it
