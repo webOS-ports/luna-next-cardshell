@@ -96,7 +96,7 @@ TestCase {
         // but the mask keeps its layer.
         tryCompare(wrapper, "useShaderCorner", false);
         verify(mask.layer.enabled);
-        compare(padded.sourceItem, null);
+        verify(!padded.live);
 
         for (var i = 0; i < 3; ++i) {
             cardView.setCurrentCardState(WindowState.Carded);
@@ -107,7 +107,7 @@ TestCase {
             compare(cardView.state, "maximizedCard");
             tryCompare(wrapper, "useShaderCorner", false);
             verify(mask.layer.enabled);
-            compare(padded.sourceItem, null);
+            verify(!padded.live);
         }
     }
 

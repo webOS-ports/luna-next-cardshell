@@ -76,11 +76,12 @@ FocusScope {
     //! screen (CardWindowDelegate). Its corners are drawn off screen: with
     //! textures that followed its size, new ones were made and the corner
     //! images loaded again for every frame, and it opened at 30 frames a
-    //! second on the SM-T713. They keep the size of the open card meanwhile.
+    //! second on the SM-T713. They keep the size of the open card meanwhile,
+    //! and while it is open, so they are there when it is minimized.
     property bool resizing: false
     readonly property size __openSize: Qt.size(Math.max(maximizedSize.width, fullscreenSize.width),
                                                Math.max(maximizedSize.height, fullscreenSize.height))
-    readonly property bool __fixedTextures: resizing && __openSize.width > 0 && __openSize.height > 0
+    readonly property bool __fixedTextures: (resizing || !useShaderCorner) && __openSize.width > 0 && __openSize.height > 0
     readonly property real __cornerImageSize: __fixedTextures && cardView ? cardView.cornerRadius : cornerRadius
 
     signal clicked();
@@ -142,14 +143,15 @@ FocusScope {
     // MultiEffect's own paddingRect cannot do this: it sizes the padded source
     // from the window before the window has followed a resize, and never
     // again, so after a maximize the card showed a squeezed window.
-    // No source while maximized, so the window is not also drawn off screen.
+    // Not live while maximized, so the window is not also drawn off screen.
     ShaderEffectSource {
         id: paddedWindow
         objectName: "paddedWindow"
         anchors.fill: cardWrapperItem
         anchors.margins: -1
         visible: false
-        sourceItem: useShaderCorner ? childWrapper : null
+        sourceItem: childWrapper
+        live: useShaderCorner
         sourceRect: Qt.rect(-1, -1, childWrapper.width + 2, childWrapper.height + 2)
         textureSize: cardWrapperItem.__fixedTextures ? Qt.size(cardWrapperItem.__openSize.width + 2, cardWrapperItem.__openSize.height + 2)
                                                      : Qt.size(0, 0)
