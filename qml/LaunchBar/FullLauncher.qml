@@ -155,6 +155,35 @@ Item {
     state: "hidden"
     visible: false
     anchors.top: parent.bottom
+    // Its own before it is opened too: with none, the pages were only laid
+    // out as it opened for the first time.
+    height: parent ? parent.height : 0
+
+    //! Drawn once below the screen when the applications are known, so that
+    //! the icons and the text are with the GPU before it is first opened: that
+    //! stopped for three quarters of a second on the SM-T713.
+    property bool warming: false
+    property bool __warmed: false
+    Connections {
+        target: fullLauncher.commonAppsModel
+        function onAppsModelRefreshed() {
+            if( !fullLauncher.__warmed ) warmUp.restart();
+        }
+    }
+    Timer {
+        id: warmUp
+        interval: 1500
+        onTriggered: {
+            fullLauncher.__warmed = true;
+            fullLauncher.warming = true;
+            warmedUp.start();
+        }
+    }
+    Timer {
+        id: warmedUp
+        interval: 1000
+        onTriggered: fullLauncher.warming = false
+    }
 
     focus: true
 
@@ -198,7 +227,7 @@ Item {
         State {
             name: "hidden"
             AnchorChanges { target: fullLauncher; anchors.top: parent.bottom; anchors.bottom: undefined }
-            PropertyChanges { target: fullLauncher; visible: false }
+            PropertyChanges { target: fullLauncher; visible: fullLauncher.warming }
             PropertyChanges { target: fullLauncher; isEditionActive: false; restoreEntryValues: false }
             PropertyChanges { target: flkMouseArea; contentY: 0; restoreEntryValues: false }
         },

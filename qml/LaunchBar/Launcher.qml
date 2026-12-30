@@ -32,6 +32,8 @@ Item {
     property Item gestureAreaInstance
     property Item windowManagerInstance
     property bool fullLauncherVisible: false
+    //! The full launcher is being drawn out of sight, before its first use
+    readonly property alias warmingUp: fullLauncherInstance.warming
 
     //! The quick launch is up (QuickLaunchStache): the launch bar makes way
     //! for it, as 2.2.4's dock was what turned into it.

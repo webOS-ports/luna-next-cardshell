@@ -464,7 +464,9 @@ WindowManager {
         // (intermittently visible behind the padlock screen). Hidden
         // outright instead, the same defensive way notificationAreaInstance
         // right below already is.
-        visible: !lockScreen.visible
+        // But for a second after start-up, when it is drawn behind it, all of
+        // it hidden or below the screen, so that it opens at once later.
+        visible: !lockScreen.visible || warmingUp
 
         z: 1 // on top of cardview when no card is active
 
