@@ -29,7 +29,10 @@ Item {
     //! (slideAllGroups, 300 ms OutQuart)
     property real groupShift: 0
     Behavior on groupShift { NumberAnimation { duration: AppTweaks.disableAnimations ? 0 : 300; easing.type: Easing.OutQuart } }
-    transform: Translate { x: cardGroupDelegateItem.groupShift }
+    //! How far this group still is from its new place after another one was
+    //! closed (CardGroupListView.closeUpShift)
+    property real closeUpShift: 0
+    transform: Translate { x: cardGroupDelegateItem.groupShift + cardGroupDelegateItem.closeUpShift }
 
     //! The pinch's spread, as a share of a card: widens the fan past its own
     //! step (CardGroupListView's PinchArea), LuneOS's own

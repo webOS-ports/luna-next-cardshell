@@ -338,6 +338,8 @@ Item {
                 }
                 internalListView.delayedCardSelect(newWindow);
             }
+            onGroupClosing: (group) => cardGroupListViewItem.__beforeClose(group)
+            onGroupClosed: (group) => cardGroupListViewItem.__afterClose(group)
             onLoadingCardReplaced: (loadingCard, window) => cardGroupListViewItem.loadingCardReplaced(loadingCard, window)
             onCardRemoved: (window) => {
                 updateKeysForwardTo(false);
@@ -378,6 +380,7 @@ Item {
             onActiveCardIndexChanged: cardGroupListViewItem.setFanPosition(index, -1)
             fanned: isCurrentGroup && cardGroupListViewItem.isCardedViewActive && !cardGroupListViewItem.stripTracked
             groupShift: cardGroupListViewItem.groupShift(index)
+            closeUpShift: cardGroupListViewItem.closeUpShift(index)
 
             y: 0
             z: ListView.isCurrentItem ? 1 : 0
@@ -449,8 +452,10 @@ Item {
             // new card, which opens from the middle as it did: LunaSysMgr
             // brought that up from below the screen (CardLoading), and slid
             // to, it opened from the side.
-            highlightMoveDuration: (AppTweaks.disableAnimations || pinchArea._pinching || _toNewCard) ? 0 : 300
+            highlightMoveDuration: (AppTweaks.disableAnimations || pinchArea._pinching || _toNewCard || _closing) ? 0 : 300
             property bool _toNewCard: false
+            //! A group is being closed: see __beforeClose
+            property bool _closing: false
             maximumFlickVelocity: width*10
             flickDeceleration: 0
 
@@ -588,6 +593,7 @@ Item {
             // as LunaSysMgr slid them together (removeCardFromGroup, then
             // slideAllGroups); they jumped.
             removeDisplaced: Transition {
+                enabled: !internalListView._closing
                 NumberAnimation { property: "x"; duration: AppTweaks.disableAnimations ? 0 : 300; easing.type: Easing.OutQuart }
             }
 
@@ -952,6 +958,59 @@ Item {
 
     property var __closingWindows: []
 
+    // The groups left close up in 300 ms, OutQuart, as LunaSysMgr slid them
+    // together (removeCardFromGroup, then slideAllGroups). Not left to the
+    // ListView: with the current group gone, it showed the one before it in
+    // the middle for a frame, put it back at the side and only then slid it;
+    // and it followed the one after it while that slid itself, so that all
+    // of them went too far and came back. So the list is laid out for good
+    // at once, and the groups are drawn sliding there from where they were:
+    // those before the closed one by one distance, those after it by another.
+    property bool __removingLoadingCard: false
+    // Where the groups beside it were drawn, undefined for none
+    property var __leftBefore
+    property var __rightBefore
+    property int __closedGroup: -1
+    property real __closeFromLeft: 0
+    property real __closeFromRight: 0
+    property real __closeUp: 0
+    NumberAnimation {
+        id: closeUpAnimation
+        target: cardGroupListViewItem
+        property: "__closeUp"
+        from: 1; to: 0
+        duration: AppTweaks.disableAnimations ? 0 : 300; easing.type: Easing.OutQuart
+    }
+
+    function closeUpShift(i) {
+        return __closeUp * (i < __closedGroup ? __closeFromLeft : __closeFromRight);
+    }
+    function __drawnX(i) {
+        var item = i >= 0 ? internalListView.itemAtIndex(i) : null;
+        return item ? item.mapToItem(internalListView, 0, 0).x : undefined;
+    }
+    function __beforeClose(group) {
+        if( !isCardedViewActive || draggedWindow || __removingLoadingCard ) return;
+        __leftBefore = __drawnX(group - 1);
+        __rightBefore = __drawnX(group + 1);
+        internalListView._closing = true;
+    }
+    function __afterClose(group) {
+        if( !internalListView._closing ) return;
+        closeUpAnimation.stop();
+        __closeUp = 0;
+        internalListView.forceLayout();
+        var left = __drawnX(group - 1), right = __drawnX(group);
+        internalListView._closing = false;
+        __closedGroup = group;
+        // No group on that side: nothing to slide. Never NaN, which would end
+        // up in the groups' transform: Qt aborts when it rounds one.
+        __closeFromLeft = __leftBefore === undefined || left === undefined ? 0 : __leftBefore - left;
+        __closeFromRight = __rightBefore === undefined || right === undefined ? 0 : __rightBefore - right;
+        __closeUp = 1;
+        closeUpAnimation.start();
+    }
+
     Timer {
         id: closingTimeout
         interval: 5000
@@ -999,7 +1058,9 @@ Item {
         var pos = listCardGroupsModel.find(loadingCard);
         if( !pos ) return;
         var wasCurrent = pos.group === internalListView.currentIndex;
+        __removingLoadingCard = true;
         listCardGroupsModel.removeWindow(loadingCard);
+        __removingLoadingCard = false;
         if( wasCurrent && listCardGroupsModel.count > 0 )
             internalListView.currentIndex = Math.max(0, Math.min(pos.group - 1, listCardGroupsModel.count - 1));
     }

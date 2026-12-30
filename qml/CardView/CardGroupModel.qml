@@ -220,11 +220,18 @@ ListModel {
         return false;
     }
 
+    //! A group goes as a whole, with its last window: before and after
+    signal groupClosing(int group)
+    signal groupClosed(int group)
+
     function removeWindow(window) {
         var pos = find(window);
         if( !pos ) return;
 
+        var closes = get(pos.group).windowList.count === 1;
+        if( closes ) groupClosing(pos.group);
         __takeWindow(pos);
+        if( closes ) groupClosed(pos.group);
         cardRemoved(window);
     }
 
