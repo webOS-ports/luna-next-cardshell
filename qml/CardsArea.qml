@@ -167,6 +167,12 @@ WindowManager {
         takeKeyboardFocus();
     }
 
+    //! Typing on a physical keyboard takes the edit pill away, as a press on the
+    //! on-screen one does: it points at where the caret was.
+    function closeEditPill() {
+        editOverlay.hide();
+    }
+
     /*!
      * \brief Take the keyboard focus for the shell itself.
      *
