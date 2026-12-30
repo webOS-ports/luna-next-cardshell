@@ -134,6 +134,10 @@ Item {
     Row {
         id: clockDigits
         height: Units.gu(8)
+        // Not drawn while they stand still: the first frame as the screen
+        // comes on can be drawn before the shell hears that it is on, and
+        // showed the time it went off at.
+        opacity: clockItem.ticking ? 1 : 0
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
         // Clamp: on short landscape screens (e.g. 480px tall) 35% of the
