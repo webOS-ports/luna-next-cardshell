@@ -136,7 +136,9 @@ Item {
             mouseMove(view, x, view.height - 60, 10);
             mouseRelease(view, x, view.height - 60);
             verify(!overlay.editing);
-            mouseClick(view, x, y);
+            // In the middle: the scroll can have gone to the end of the text,
+            // and the last line stops short of the middle of the box
+            mouseClick(view, x, view.height / 2);
             verify(overlay.editing, "a tap is to type");
             verify(field.cursorPosition > 0 && field.cursorPosition < field.length, "where it was tapped");
             overlay.back();
