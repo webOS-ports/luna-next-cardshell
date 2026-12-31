@@ -554,6 +554,31 @@ Item {
             compare(overlay.recognisedText, "Call me now or later");
         }
 
+        // _readBox() would put back the words in the box as it was drawn, and
+        // drop what was typed or translated
+        function test_a_corner_that_is_only_touched_reads_nothing_again() {
+            openOverlay({ translateConfigured: true });
+            readScreen();
+            stroke(35, 95, 155, 125);
+            var drawn = overlay.recognisedText;
+            drag("circleSearchTextEnd", 115, 162);
+            var extended = overlay.recognisedText;
+            verify(extended !== drawn, "the text's end was moved: " + drawn + " / " + extended);
+            overlay._setTarget("nl");
+            answer(take("translate"), { translatedText: "vertaald", detectedSource: "en" });
+            var before = overlay.box;
+            var corner = findChild(overlay, "circleSearchCorner0");
+            verify(corner.visible);
+            var at = corner.mapToItem(overlay, corner.width / 2, corner.height / 2);
+            mousePress(overlay, at.x, at.y);
+            mouseMove(overlay, at.x + 1, at.y + 1);
+            mouseRelease(overlay, at.x + 1, at.y + 1);
+            compare(overlay.recognisedText, extended);
+            compare(overlay.translation, "vertaald");
+            verify(overlay.translatedShown);
+            compare(overlay.box, before);
+        }
+
         function test_a_picture_is_sent_only_from_its_button() {
             openOverlay();
             readScreen();
@@ -951,6 +976,68 @@ Item {
             stroke(100, 300, 300, 450);
             answer(take("recognizeText"), { words: [] });
             verify(findChild(overlay, "circleSearchImage").visible);
+        }
+
+        // A translation of nothing has no way back to the original
+        function test_an_empty_translation_says_so_data() {
+            return [{ tag: "empty", reply: { translatedText: "" } }, { tag: "blank", reply: { translatedText: " \n" } },
+                    { tag: "missing", reply: { } }];
+        }
+        function test_an_empty_translation_says_so(data) {
+            openOverlay({ translateConfigured: true });
+            readScreen();
+            mouseClick(overlay, 130, 110);
+            var original = overlay.recognisedText;
+            overlay._setTarget("nl");
+            answer(take("translate"), data.reply);
+            compare(overlay.phase, "error");
+            compare(overlay.statusText, "Couldn't translate that.");
+            verify(!overlay.translatedShown && !overlay.translating);
+            compare(overlay.displayText, original);
+        }
+
+        // It came back as a black screen with a sheet, over the application
+        function test_an_answer_after_closing_is_dropped_data() {
+            return [
+                { tag: "identified", method: "visualSearch", fails: false },
+                { tag: "identify failed", method: "visualSearch", fails: true },
+                { tag: "closer look failed", method: "recognizeText", fails: true },
+                { tag: "image search failed", method: "imageSearch", fails: true },
+                { tag: "identified, locked", method: "visualSearch", fails: false, lock: true }
+            ];
+        }
+        function test_an_answer_after_closing_is_dropped(data) {
+            openOverlay({ visionConfigured: data.method === "visualSearch",
+                          imageSearchEngines: [{ id: "google", name: "Google Lens" }] });
+            readScreen();
+            stroke(100, 300, 300, 450);
+            if (data.method !== "recognizeText")
+                answer(take("recognizeText"), { words: [] });
+            if (data.method === "imageSearch")
+                overlay._imageSearch();
+            compare(overlay.phase, "recognizing");
+            var late = take(data.method);
+            verify(late, data.method + " was asked");
+            if (data.lock)
+                overlay.screenLocked = true;
+            else
+                overlay.close();
+            if (data.fails)
+                late.failed({ payload: "{}" });
+            else
+                answer(late, { label: "a cat" });
+            compare(overlay.phase, "idle");
+            compare(overlay.recognisedText, "");
+        }
+
+        function test_identifying_a_picture() {
+            openOverlay({ visionConfigured: true });
+            readScreen();
+            stroke(100, 300, 300, 450);
+            answer(take("recognizeText"), { words: [] });
+            answer(take("visualSearch"), { label: "a cat" });
+            compare(overlay.phase, "result");
+            compare(overlay.recognisedText, "a cat");
         }
 
         function test_locking_closes_it() {

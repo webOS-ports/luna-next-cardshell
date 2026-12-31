@@ -624,6 +624,10 @@ Item {
             // How far from the handle's middle it was taken hold of
             property real offX: 0
             property real offY: 0
+            // Where the finger came down, and whether it has left there: a
+            // handle that was only touched is not moved, nor its box read again
+            property point from: Qt.point(0, 0)
+            property bool moved: false
 
             onPressed: (mouse) => {
                 var nearest = null, distance = Units.gu(2.5);
@@ -636,17 +640,26 @@ Item {
                     }
                 }
                 handle = nearest;
+                moved = false;
+                from = Qt.point(mouse.x, mouse.y);
                 mouse.accepted = !!nearest;
                 if (nearest) {
                     offX = mouse.x - nearest.at.x;
                     offY = mouse.y - nearest.at.y;
                 }
             }
-            onPositionChanged: (mouse) => { if (handle) handle.move(mouse.x - offX, mouse.y - offY); }
+            onPositionChanged: (mouse) => {
+                if (!handle)
+                    return;
+                if (!moved && Math.hypot(mouse.x - from.x, mouse.y - from.y) < Units.gu(0.5))
+                    return;
+                moved = true;
+                handle.move(mouse.x - offX, mouse.y - offY);
+            }
             onReleased: {
                 var dropped = handle;
                 handle = null;
-                if (dropped)
+                if (dropped && moved)
                     dropped.drop();
             }
             onCanceled: handle = null
@@ -1012,7 +1025,7 @@ Item {
                 }
             },
             function (message) {
-                if (session !== overlay.session)
+                if (session !== overlay.session || overlay.phase !== "recognizing")
                     return;
                 overlay.statusText = "Circle Search service is unavailable.";
                 overlay.phase = "error";
@@ -1129,7 +1142,7 @@ Item {
                 overlay.phase = "error";
             },
             function (message) {
-                if (session !== overlay.session)
+                if (session !== overlay.session || overlay.phase !== "recognizing")
                     return;
                 overlay.statusText = "Circle Search service is unavailable.";
                 overlay.phase = "error";
@@ -1146,10 +1159,14 @@ Item {
             return;
         }
         overlay.phase = "recognizing";
+        // An answer that comes after it was closed, or opened again, is not shown
+        var session = overlay.session;
         overlay.service.call("luna://com.webos.service.circlesearch/visualSearch",
             JSON.stringify({ "path": overlay.framePath, "rect": overlay.selectionRect,
                              "deleteAfter": false }),
             function (message) {
+                if (session !== overlay.session || overlay.phase !== "recognizing")
+                    return;
                 var r = JSON.parse(message.payload);
                 if (!r.returnValue) {
                     overlay.statusText = r.errorText || "Couldn't identify that.";
@@ -1170,6 +1187,8 @@ Item {
                 overlay.phase = "result";
             },
             function (message) {
+                if (session !== overlay.session || overlay.phase !== "recognizing")
+                    return;
                 overlay.statusText = "Circle Search service is unavailable.";
                 overlay.phase = "error";
             });
@@ -1263,7 +1282,14 @@ Item {
                     overlay.phase = "error";
                     return;
                 }
-                overlay.translation = r.translatedText;
+                // Nothing came back for it (symbols only): there is nothing to show
+                var translated = typeof r.translatedText === "string" ? r.translatedText : "";
+                if (translated.trim() === "") {
+                    overlay.statusText = "Couldn't translate that.";
+                    overlay.phase = "error";
+                    return;
+                }
+                overlay.translation = translated;
                 // Without the region: zh-CN
                 overlay.reportedLang = String(r.detectedSource || "").toLowerCase().split("-")[0];
                 overlay._showTranslation(true);

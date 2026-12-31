@@ -56,6 +56,7 @@ Item {
         SignalSpy { id: qlStarts; target: area; signalName: "quickLaunchStarted" }
         SignalSpy { id: qlMoves; target: area; signalName: "quickLaunchMoved" }
         SignalSpy { id: qlEnds; target: area; signalName: "quickLaunchEnded" }
+        SignalSpy { id: areaHolds; target: area; signalName: "pressAndHoldGesture" }
         SignalSpy { id: gestureHolds; target: gestureArea; signalName: "pressAndHoldGesture" }
         SignalSpy { id: gestureTaps; target: gestureArea; signalName: "tapGesture" }
         SignalSpy { id: gestureRights; target: gestureArea; signalName: "swipeRightGesture" }
@@ -144,6 +145,32 @@ Item {
             mouseRelease(gestureArea, 300, 40);
             gestureArea.holdTaken = false;
             compare(gestureTaps.count, data.taps);
+        }
+
+        // Nor the quick launch, when the finger then goes up onto the screen
+        // and rests there: under Circle Search that is the start of a circle.
+        function test_a_long_press_that_is_taken_is_no_quick_launch_data() {
+            return [{ tag: "taken", taken: true, starts: 0 }, { tag: "not taken", taken: false, starts: 1 }];
+        }
+        function test_a_long_press_that_is_taken_is_no_quick_launch(data) {
+            area.holdTaken = data.taken;
+            areaHolds.clear();
+            var x = 300, y = 50, up = (topFromPress() - 40) * px;
+            mousePress(area, x, y);
+            tryCompare(areaHolds, "count", 1);
+            for (var i = 1; i <= 10; ++i)
+                mouseMove(area, x, y + up * i / 10, 15, Qt.LeftButton);
+            wait(300);
+            area.holdTaken = false;
+            compare(qlStarts.count, data.starts);
+            mouseRelease(area, x, y + up, Qt.LeftButton, Qt.NoModifier, 16);
+            compare(qlEnds.count, data.starts);
+            compare(counts(), "tap 0 up 0 down 0 left 0 right 0 none 0");
+            // and the next touch is its own
+            init();
+            var at = upAndHold(topFromPress() - 40, 150, 200);
+            tryCompare(qlStarts, "count", 1, 400);
+            mouseRelease(area, at.x, at.y, Qt.LeftButton, Qt.NoModifier, 16);
         }
 
         // ---- swipe up and hold: the quick launch wave ----
