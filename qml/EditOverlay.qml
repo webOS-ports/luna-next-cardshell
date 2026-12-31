@@ -329,21 +329,34 @@ Item {
      * gets the pill too, and keysUnwanted() says to leave the keyboard down.
      * Only when its caret shows that it is the field that was held - what a hold
      * opened may have a field of its own, which is to be typed in.
+     *
+     * With \a keysDown the field was being typed in, with the keyboard down: it
+     * is to stay there as well, if the hold gets the pill.
      */
-    function showForHold(x, y, newField) {
+    function showForHold(x, y, newField, keysDown) {
         editOverlay.stopWaitingForCaret();
 
         caretWait.holdAt = Qt.point(x, y);
         caretWait.newField = newField === true;
+        caretWait.keysUnwanted = caretWait.newField || keysDown === true;
         if (editOverlay.editable || caretWait.newField) {
             caretWait.restart();
             editOverlay.answerHold();
         }
     }
 
-    //! A hold is on a field that was not typed in before: it is to be edited
-    //! with the pill, not with the keyboard
+    //! A hold is on a field whose keyboard is down: it is to be edited with the
+    //! pill, not with the keyboard. Said once for a hold, and only for one that
+    //! gets the pill: the shell can send the keys away, but not ask for them.
     signal keysUnwanted()
+
+    function sayKeysUnwanted() {
+        if (!caretWait.keysUnwanted)
+            return;
+
+        caretWait.keysUnwanted = false;
+        editOverlay.keysUnwanted();
+    }
 
     function answerHold() {
         if (caretWait.newField) {
@@ -356,12 +369,19 @@ Item {
             // to say that it has it
             caretWait.newField = false;
             caretWait.restart();
-            editOverlay.keysUnwanted();
+
+            // Paste is offered whatever is in the field, so the pill is sure
+            // to come: the keys go before they are seen. Otherwise only with
+            // the pill, or a hold on an empty field would get neither.
+            if (!editOverlay.selectionKnown || editOverlay.clipboardHasText)
+                editOverlay.sayKeysUnwanted();
         }
 
         editOverlay.showAt(caretWait.holdAt.x, caretWait.holdAt.y);
-        if (editOverlay.visible)
+        if (editOverlay.visible) {
             caretWait.stop();
+            editOverlay.sayKeysUnwanted();
+        }
     }
 
     // What is in the field is told apart from its having the focus, and may
@@ -383,6 +403,8 @@ Item {
 
         property point holdAt
         property bool newField: false
+        //! Whether the hold is still to say keysUnwanted()
+        property bool keysUnwanted: false
 
         interval: 1000
         repeat: false

@@ -962,13 +962,12 @@ WindowManager {
             repeat: false
 
             onTriggered: {
-                var x = editPressMonitor.point.position.x;
-                var y = editPressMonitor.point.position.y;
-
-                if (editPressMonitor.editableAtPress && editPressMonitor.keysDownAtPress
-                        && editOverlay.onField(x, y))
-                    overlaysManagerInstance.keepKeysDown();
-                editOverlay.showForHold(x, y, !editPressMonitor.editableAtPress);
+                // The caret may come to the hold only later: the overlay says
+                // keysUnwanted() when it has, and there is a pill for it.
+                editOverlay.showForHold(editPressMonitor.point.position.x,
+                                        editPressMonitor.point.position.y,
+                                        !editPressMonitor.editableAtPress,
+                                        editPressMonitor.keysDownAtPress);
             }
         }
     }

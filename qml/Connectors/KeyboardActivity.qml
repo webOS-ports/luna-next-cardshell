@@ -51,6 +51,11 @@ Item {
     //! by itself, nor a volume, power or navigation key.
     signal typed()
 
+    //! Whether the arrow keys are someone moving the caret. Not on a phone
+    //! without a keyboard, where a fingerprint sensor sends them when it is
+    //! touched: TrackpadScroll drops those, but this filter sees them first.
+    property bool arrowKeysWanted: true
+
     property double _lastReported: -1
     property bool _warned: false
 
@@ -101,11 +106,12 @@ Item {
         case Qt.Key_Delete:
         case Qt.Key_Home:
         case Qt.Key_End:
+            return true;
         case Qt.Key_Left:
         case Qt.Key_Up:
         case Qt.Key_Right:
         case Qt.Key_Down:
-            return true;
+            return keyboardActivity.arrowKeysWanted;
         }
 
         // A key with a character is that character; the others start here.

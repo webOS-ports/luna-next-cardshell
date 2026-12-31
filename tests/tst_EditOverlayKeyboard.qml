@@ -65,6 +65,8 @@ Item {
     QtObject {
         id: hardware
         property bool hardwareKeyboardPresent: false
+        property bool hardwareKeyboardUsable: false
+        property bool onScreenKeyboardForced: false
     }
 
     // The keyboard's own window: screen-sized, keys drawn in a strip of it.
@@ -111,6 +113,8 @@ Item {
             below.presses = 0;
             keyboardOverlay.letKeysUp();
             hardware.hardwareKeyboardPresent = false;
+            hardware.hardwareKeyboardUsable = false;
+            hardware.onScreenKeyboardForced = false;
             inputMethod.hidden = 0;
         }
 
@@ -143,10 +147,28 @@ Item {
         // Its suggestion bar and its typing are the input method's
         function test_a_physical_keyboard_is_left_alone() {
             hardware.hardwareKeyboardPresent = true;
+            hardware.hardwareKeyboardUsable = true;
             keyboardOverlay.keepKeysDown();
             showKeyboard();
             compare(inputMethod.hidden, 0);
             compare(keyboardOverlay.opacity, 1);
+        }
+
+        // The keys are on screen all the same: a slider that is closed, or the
+        // on-screen keyboard asked for beside the physical one
+        function test_a_physical_keyboard_with_the_keys_on_screen_data() {
+            return [{ tag: "closed slider", usable: false, forced: false },
+                    { tag: "on-screen keyboard forced", usable: true, forced: true }];
+        }
+        function test_a_physical_keyboard_with_the_keys_on_screen(data) {
+            hardware.hardwareKeyboardPresent = true;
+            hardware.hardwareKeyboardUsable = data.usable;
+            hardware.onScreenKeyboardForced = data.forced;
+            keyboardOverlay.keepKeysDown();
+            compare(inputMethod.hidden, 1);
+            showKeyboard();
+            compare(inputMethod.hidden, 2);
+            compare(keyboardOverlay.opacity, 0);
         }
 
         function test_no_keyboard_no_rect() {

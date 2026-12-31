@@ -76,12 +76,15 @@ Item {
      * The application can still be typed and pasted into, and a tap on the field
      * has it ask for the keys again. Returns whether that is what happened: not
      * under a physical keyboard, whose suggestion bar would go and which types
-     * through the input method too, nor on a compositor that cannot.
+     * through the input method too, nor on a compositor that cannot. A keyboard
+     * that cannot be typed on - a slider that is closed - or beside which the
+     * on-screen one was asked for has the keys on screen like any other device.
      */
     function hideKeys() {
         var inputMethod = compositorInstance ? compositorInstance.inputMethod : null;
         if (!inputMethod || !inputMethod.active || typeof inputMethod.hidePanel !== "function"
-                || (keyboardStatus && keyboardStatus.hardwareKeyboardPresent))
+                || (keyboardStatus && keyboardStatus.hardwareKeyboardUsable
+                    && !keyboardStatus.onScreenKeyboardForced))
             return false;
 
         inputMethod.hidePanel();

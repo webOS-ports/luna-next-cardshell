@@ -11,6 +11,9 @@ import "../qml/Connectors"
 TestCase {
     name: "KeyboardActivity"
 
+    // What the shell has by this name: none here, the keys are fed by hand
+    property var compositor: null
+
     KeyboardActivity { id: activity }
 
     SignalSpy {
@@ -21,6 +24,25 @@ TestCase {
 
     function init() {
         typedSpy.clear();
+        activity.arrowKeysWanted = true;
+    }
+
+    // A phone without a keyboard gets arrows from its fingerprint sensor, which
+    // nobody typed: a finger resting on it must not take the pill away
+    function test_arrows_without_a_keyboard_data() {
+        return [
+            { tag: "up", key: Qt.Key_Up, types: 0 },
+            { tag: "down", key: Qt.Key_Down, types: 0 },
+            { tag: "left", key: Qt.Key_Left, types: 0 },
+            { tag: "right", key: Qt.Key_Right, types: 0 },
+            { tag: "letter", key: Qt.Key_A, types: 1 },
+            { tag: "backspace", key: Qt.Key_Backspace, types: 1 }
+        ];
+    }
+    function test_arrows_without_a_keyboard(data) {
+        activity.arrowKeysWanted = false;
+        compare(activity._onKey(data.key, true, false, 0), activity.nextPolicy);
+        compare(typedSpy.count, data.types);
     }
 
     function test_typing_data() {
@@ -31,6 +53,7 @@ TestCase {
             { tag: "backspace", key: Qt.Key_Backspace, types: 1 },
             { tag: "return", key: Qt.Key_Return, types: 1 },
             { tag: "left", key: Qt.Key_Left, types: 1 },
+            { tag: "up", key: Qt.Key_Up, types: 1 },
             { tag: "shift", key: Qt.Key_Shift, types: 0 },
             { tag: "alt", key: Qt.Key_Alt, types: 0 },
             { tag: "control", key: Qt.Key_Control, types: 0 },

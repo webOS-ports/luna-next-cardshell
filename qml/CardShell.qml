@@ -268,6 +268,7 @@ Rectangle {
     KeyboardActivity {
         id: keyboardActivity
         onTyped: cardsArea.closeEditPill()
+        arrowKeysWanted: hardwareKeyboardStatus.hardwareKeyboardPresent
     }
 
     // The hardware call keys - answer, menu, back, hangup - which reach the

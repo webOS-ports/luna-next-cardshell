@@ -132,6 +132,71 @@ Item {
             verify(overlay.visible);
         }
 
+        // Nothing to offer, so no pill: the keys are not sent away either, or
+        // the field would be left with neither. The shell cannot ask for them.
+        function test_no_pill_keeps_the_keys() {
+            keyboard.inputFocus = false;
+            keyboard.inputHasText = false;
+            compositor.clipboardHasText = false;
+            overlay.showForHold(300, 215, true);
+            inputMethod.moveCaret(line);
+            keyboard.inputFocus = true;
+            wait(1100);
+            verify(!overlay.visible);
+            compare(root.unwanted, 0);
+        }
+
+        // Without anything to paste the pill is not sure to come: the keys go
+        // when it does
+        function test_keys_go_with_the_pill_when_there_is_nothing_to_paste() {
+            keyboard.inputFocus = false;
+            keyboard.inputHasText = false;
+            compositor.clipboardHasText = false;
+            overlay.showForHold(300, 215, true);
+            inputMethod.moveCaret(line);
+            keyboard.inputFocus = true;
+            compare(root.unwanted, 0);
+            keyboard.inputHasText = true;
+            verify(overlay.visible);
+            compare(root.unwanted, 1);
+        }
+
+        // A field that is typed in, with the keyboard down: on its line at
+        // once, on another when the caret has come there
+        function test_hold_with_the_keys_down_data() {
+            return [{ tag: "on the caret's line", y: 215, moves: false, down: true, unwanted: 1 },
+                    { tag: "on another line", y: 400, moves: true, down: true, unwanted: 1 },
+                    { tag: "with the keys up", y: 400, moves: true, down: false, unwanted: 0 }];
+        }
+        function test_hold_with_the_keys_down(data) {
+            inputMethod.caret = line;
+            overlay.showForHold(240, data.y, false, data.down);
+            if (data.moves) {
+                verify(!overlay.visible);
+                compare(root.unwanted, 0, "not before the caret is there");
+                inputMethod.moveCaret(Qt.rect(200, 390, 2, 30));
+            }
+            verify(overlay.visible);
+            compare(root.unwanted, data.unwanted);
+            inputMethod.moveCaret(Qt.rect(200, 392, 2, 30));
+            compare(root.unwanted, data.unwanted, "once for a hold");
+        }
+
+        // Elsewhere than on the field, or with nothing to offer: no pill, and
+        // the keys are the application's to ask for
+        function test_hold_with_the_keys_down_and_no_pill_data() {
+            return [{ tag: "elsewhere", y: 600, text: true }, { tag: "nothing to offer", y: 215, text: false }];
+        }
+        function test_hold_with_the_keys_down_and_no_pill(data) {
+            inputMethod.caret = line;
+            keyboard.inputHasText = data.text;
+            compositor.clipboardHasText = data.text;
+            overlay.showForHold(240, data.y, false, true);
+            wait(1100);
+            verify(!overlay.visible);
+            compare(root.unwanted, 0);
+        }
+
         function test_anywhere_when_the_caret_is_unknown() {
             overlay.showAt(240, 600);
             verify(overlay.visible);
