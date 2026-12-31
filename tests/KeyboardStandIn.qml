@@ -95,12 +95,17 @@ Item {
     QtObject {
         id: keyboardStatusObject
         property bool hardwareKeyboardPresent: false
-        property bool hardwareKeyboardUsable: false
+        //! As maliit reports it: forcing the keys has it take every physical
+        //! keyboard for not usable, whether it could be typed on or not.
+        property bool hardwareKeyboardUsable: canBeTypedOn && !onScreenKeyboardForced
+        property bool canBeTypedOn: false
         property bool onScreenKeyboardForced: false
         function setOnScreenKeyboardForced(forced) {
             standIn.calls = standIn.calls.concat(["setOnScreenKeyboardForced"]);
             if (!standIn.imeAnswers)
                 return;
+            // In the order KeyboardService sets them
+            hardwareKeyboardUsable = canBeTypedOn && !forced;
             onScreenKeyboardForced = forced;
             standIn._layOut();
         }

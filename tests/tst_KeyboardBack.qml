@@ -142,7 +142,7 @@ Item {
         // The suggestion bar alone, under a physical keyboard
         function test_suggestion_bar_is_not_a_keyboard() {
             rig.keyboard.keyboardStatus.hardwareKeyboardPresent = true;
-            rig.keyboard.keyboardStatus.hardwareKeyboardUsable = true;
+            rig.keyboard.keyboardStatus.canBeTypedOn = true;
             rig.app.forceActiveFocus();
             rig.app.tapField();
             compare(rig.overlay.keyboardRect.height, rig.keyboard.barHeight);
@@ -156,7 +156,7 @@ Item {
         function test_physical_keyboard_keeps_its_input() {
             var status = rig.keyboard.keyboardStatus;
             status.hardwareKeyboardPresent = true;
-            status.hardwareKeyboardUsable = true;
+            status.canBeTypedOn = true;
             status.onScreenKeyboardForced = true;
             typeIn(rig.app);
             swipeBack();
@@ -185,8 +185,9 @@ Item {
             compare(cardBacks, 0);
         }
 
-        // The same, with On-Screen Keyboard left on from when it was open: the
-        // keys are closed as on any phone, and the setting is not what did it.
+        // The same, with On-Screen Keyboard left on from when it was open. That
+        // looks the same as one that is open until the setting is off, so it is
+        // turned off, and the keys are closed as on any phone.
         function test_closed_slider_with_the_keys_forced() {
             var status = rig.keyboard.keyboardStatus;
             status.hardwareKeyboardPresent = true;
@@ -194,7 +195,7 @@ Item {
             rig.keyboard.canHidePanel = true;
             typeIn(rig.app);
             swipeBack();
-            compare(rig.keyboard.count("setOnScreenKeyboardForced"), 0);
+            compare(rig.keyboard.count("setOnScreenKeyboardForced"), 1);
             compare(rig.keyboard.count("hidePanel"), 1);
             compare(rig.keyboard.count("deactivate"), 0, "the field lost its input");
             verify(!rig.overlay.keysShown, "back was taken and the keys stayed");
@@ -207,7 +208,7 @@ Item {
         function test_forced_keys_that_do_not_go() {
             var status = rig.keyboard.keyboardStatus;
             status.hardwareKeyboardPresent = true;
-            status.hardwareKeyboardUsable = true;
+            status.canBeTypedOn = true;
             status.onScreenKeyboardForced = true;
             rig.keyboard.imeAnswers = false;
             typeIn(rig.app);

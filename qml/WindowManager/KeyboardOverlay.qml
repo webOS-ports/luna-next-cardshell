@@ -107,17 +107,22 @@ Item {
         // physical keys are typed through the input method too, and without it
         // lose their Alt and Sym characters, capitals and suggestions.
         //
-        // Not beside one that cannot be typed on, a slider that is closed: the
-        // keys are the only keyboard then, whatever was asked for earlier. And
-        // once only: the answer comes later, and if it is no, the next back
-        // closes the keyboard the ordinary way.
-        if (keyboardStatus && keyboardStatus.hardwareKeyboardUsable
+        // Whether that keyboard is usable is no help here: with the keys forced
+        // the input method reports every one as not usable. It is known once the
+        // force has ended, see onOnScreenKeyboardForcedChanged. Once only: if
+        // the answer is no, the next back closes the keyboard the ordinary way.
+        if (keyboardStatus && keyboardStatus.hardwareKeyboardPresent
                 && keyboardStatus.onScreenKeyboardForced && !unforceAsked) {
             unforceAsked = true;
             keyboardStatus.setOnScreenKeyboardForced(false);
             return true;
         }
 
+        return closeKeys();
+    }
+
+    //! Takes the keys down for back, and remembers where. Returns whether they went.
+    function closeKeys() {
         var inputMethod = compositorInstance ? compositorInstance.inputMethod : null;
         var window = inputMethod && inputMethod.active ? inputMethod.targetSurfaceItem : null;
         if (window && window === insists)
@@ -140,7 +145,16 @@ Item {
     Connections {
         target: keyboardOverlayItem.keyboardStatus
         ignoreUnknownSignals: true
-        function onOnScreenKeyboardForcedChanged() { keyboardOverlayItem.unforceAsked = false; }
+        function onOnScreenKeyboardForcedChanged() {
+            var asked = keyboardOverlayItem.unforceAsked;
+            keyboardOverlayItem.unforceAsked = false;
+            // The physical keyboard cannot be typed on after all, a slider that
+            // is closed: the keys stay up as the only ones there are, and back
+            // was to close them. KeyboardService sets usable before forced.
+            if (asked && !target.onScreenKeyboardForced && !target.hardwareKeyboardUsable
+                    && keyboardOverlayItem.keysShown)
+                keyboardOverlayItem.closeKeys();
+        }
     }
 
     /*!
