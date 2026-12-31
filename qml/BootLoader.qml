@@ -146,8 +146,10 @@ Item {
                 artSuffix = canvasSize > 1440 ? "@4x" : canvasSize > 720 ? "@2x" : "@1x";
         }
         onCanvasSizeChanged: Qt.callLater(pickArt)
+        // Nothing once the boot screen has faded out, which frees the artwork: it is
+        // not shown again, and the two @4x PNGs take 90 MB of graphics memory.
         function artSource(name) {
-            if (artSuffix === "")
+            if (artSuffix === "" || !bootScreenItem.visible)
                 return "";
             return "images/lune-os-bootscreen-" + name + "-alpha"
                     + (artSuffix === "@1x" ? "" : artSuffix) + ".png";
@@ -159,6 +161,7 @@ Item {
             width: bootScreenItem.canvasSize
             height: bootScreenItem.canvasSize
             source: bootScreenItem.artSource("idle")
+            cache: false
             fillMode: Image.PreserveAspectFit
             smooth: true
             mipmap: true
@@ -170,6 +173,7 @@ Item {
             width: bootScreenItem.canvasSize
             height: bootScreenItem.canvasSize
             source: bootScreenItem.artSource("glowing")
+            cache: false
             fillMode: Image.PreserveAspectFit
             smooth: true
             mipmap: true
