@@ -146,9 +146,14 @@ WindowManager {
     }
 
     //! To the card view, for a hardware key: the launcher and the system menu
-    //! close, and an open application goes back to its card.
+    //! close, and an open application goes back to its card. Only where the
+    //! shell's gestures work (gesturesEnabled): the lock screen, dock mode
+    //! and First Use are not left by a key either. In dock mode the status
+    //! bar and the launch bar came back over the clock, and the next unlock
+    //! went to the card view; First Use has no gesture area so that its
+    //! application cannot be carded.
     function goHome() {
-        if (lockScreen.locked)
+        if (!gesturesEnabled)
             return;
 
         statusBarInstance.hideSystemMenu();

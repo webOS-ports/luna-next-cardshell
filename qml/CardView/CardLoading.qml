@@ -136,13 +136,15 @@ Item {
         __expected = expected;
     }
 
-    // Whether the shell launched appId lately; forgets it either way.
+    // The launch of appId the shell made lately, or null; forgets it either
+    // way.
     function __takeExpected(appId) {
         var now = Date.now();
-        var found = false;
+        var found = null;
         __expected = __expected.filter(function (e) {
             if (e.appId === appId) {
-                found = found || now - e.at < cardLoading.expectInterval;
+                if (!found && now - e.at < cardLoading.expectInterval)
+                    found = e;
                 return false;
             }
             return now - e.at < cardLoading.expectInterval;
@@ -150,7 +152,9 @@ Item {
         return found;
     }
 
-    function begin(appId, splashBackground) {
+    //! minimized: the user went elsewhere before SAM said it was starting
+    //! (minimizeExpected()).
+    function begin(appId, splashBackground, minimized) {
         if (!appId || appId.length === 0)
             return;
         if (cardView && cardView.hasCard(appId))
@@ -162,6 +166,7 @@ Item {
 
         cancel();
         __appId = appId;
+        __minimized = minimized === true;
         // SAM gives the application's folder when it has no splash
         // background: file:///usr/palm/applications/<id>/
         var background = splashBackground || "";
@@ -177,6 +182,16 @@ Item {
     function minimize() {
         if (__appId.length > 0)
             __minimized = true;
+    }
+
+    //! As minimize(), for the launches SAM has not announced yet: between
+    //! the launch request and its "splash" event there is nothing loading
+    //! to minimize, and the card then came up and opened over the card view
+    //! the user had just asked for. Their cards start minimized.
+    function minimizeExpected() {
+        __expected = __expected.map(function (e) {
+            return { "appId": e.appId, "at": e.at, "minimized": true };
+        });
     }
 
     //! Opened from the stack again: its window is opened when it comes.
@@ -330,8 +345,9 @@ Item {
                 return;
 
             if (event === "splash") {
-                if (cardLoading.__takeExpected(appId))
-                    cardLoading.begin(appId, splashBackground);
+                const expected = cardLoading.__takeExpected(appId);
+                if (expected)
+                    cardLoading.begin(appId, splashBackground, expected.minimized === true);
                 return;
             }
 
@@ -357,8 +373,13 @@ Item {
                 return;
             if (!window || window.type !== "_WEBOS_WINDOW_TYPE_CARD")
                 return;
-            if (!window.appId || window.appId === cardLoading.__appId)
+            if (!window.appId || window.appId === cardLoading.__appId) {
+                // Minimized already: it stays a card, as a window that takes
+                // a loading card's place does (replaced()).
+                if (cardLoading.__minimized && cardLoading.cardView)
+                    cardLoading.cardView.keepCarded(window);
                 cardLoading.__stop();
+            }
         }
     }
 

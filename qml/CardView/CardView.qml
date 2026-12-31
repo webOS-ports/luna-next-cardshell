@@ -221,11 +221,26 @@ Item {
         onPressed: cardLoading.minimize()
     }
 
+    /*!
+     * When a hardware key last sent the shell to the card view
+     * (leaveApplication()). A finger on a capacitive Home key under the
+     * screen can be seen by the gesture area too, as Launcher's
+     * lastHardwareKeyToggleAt has it for a swipe up: its tap comes some
+     * 70-90 ms after the key, finds the card the key just put in the stack,
+     * and would open it again. A tap that soon after the key is the same
+     * press, and is not acted on.
+     */
+    property real leftApplicationAt: 0
+    readonly property int keyThenTapWindowMs: 500
+
     //! Going home: an application left open under the launcher is not opened
-    //! again, nor is one that is still starting.
+    //! again, nor is one that is still starting - whether its loading card
+    //! is there yet or SAM has still to say that it starts.
     function leaveApplication() {
         behindLauncher = null;
+        leftApplicationAt = Date.now();
         cardLoading.minimize();
+        cardLoading.minimizeExpected();
     }
 
     //! A loading card was minimized: its window, taking its place, stays a
@@ -546,6 +561,9 @@ Item {
         id: gestureAreaConnections
         target: gestureAreaInstance
         function onTapGesture() {
+            // The Home key's own press, seen by the gesture area as well
+            if( Date.now() - cardViewItem.leftApplicationAt < cardViewItem.keyThenTapWindowMs )
+                return;
             if( 0 === windowManagerInstance.nbRegisteredTapActionsBeforeTap ) {
                 // An application loading is minimized, and one minimized is
                 // opened again, as LunaSysMgr's Home key did.
