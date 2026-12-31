@@ -48,7 +48,7 @@ Item {
      * While one of the keyboard's popups is up the whole area is the keyboard's:
      * it is dimmed, and a press anywhere in it is a press that closes the popup.
      */
-    readonly property rect keyboardRect: keepingDown.running ? Qt.rect(0, 0, 0, 0) : panelArea
+    readonly property rect keyboardRect: keysKeptDown ? Qt.rect(0, 0, 0, 0) : panelArea
     readonly property rect panelArea: {
         var none = Qt.rect(0, 0, 0, 0);
 
@@ -96,22 +96,54 @@ Item {
      *
      * It is to raise the edit pill, but an application may ask for the keys on
      * it, before or after: Chromium does when the hold focuses the field, or
-     * moves its caret. For a moment, or until letKeysUp() at the next press, they
-     * are sent away as they come, and are neither seen nor in the way meanwhile.
+     * moves its caret, and Qt when the finger lifts. While that finger is down
+     * and for a moment after, or until the next press, they are sent away as
+     * they come, and are neither seen nor in the way meanwhile.
      */
     function keepKeysDown() {
-        if (hideKeys())
+        if (!hideKeys())
+            return;
+
+        keysKeptDown = true;
+        keptAtMost.restart();
+        if (fingerDown)
+            keepingDown.stop();
+        else
             keepingDown.restart();
     }
     function letKeysUp() {
+        keysKeptDown = false;
         keepingDown.stop();
+        keptAtMost.stop();
     }
+
+    //! Whether the keys are being kept down
+    property bool keysKeptDown: false
+
+    //! Whether a finger is on the application: the shell says. A new press may
+    //! be for the keys, and the one that holds lifts whenever it likes.
+    property bool fingerDown: false
+    onFingerDownChanged: {
+        if (fingerDown)
+            letKeysUp();
+        else if (keysKeptDown)
+            keepingDown.restart();
+    }
+
+    // From the finger lifting, or from the hold when there is none
     Timer {
         id: keepingDown
         interval: 1000
+        onTriggered: keyboardOverlayItem.letKeysUp()
     }
-    opacity: keepingDown.running ? 0 : 1
-    onPanelAreaChanged: if (keepingDown.running && panelArea.height > 0) hideKeys()
+    // A finger that is never seen to lift does not keep them down for good
+    Timer {
+        id: keptAtMost
+        interval: 10000
+        onTriggered: keyboardOverlayItem.letKeysUp()
+    }
+    opacity: keysKeptDown ? 0 : 1
+    onPanelAreaChanged: if (keysKeptDown && panelArea.height > 0) hideKeys()
 
     //! Whether a keyboard window has anything on screen: a WebOSSurfaceItem whose
     //! surface is mapped. Hiding the window unmaps it.

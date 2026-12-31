@@ -768,7 +768,6 @@ WindowManager {
 
             onActiveChanged: {
                 if (caretMagnifierMonitor.active) {
-                    overlaysManagerInstance.letKeysUp();
                     caretMagnifierMonitor.pillAfterDrag = false;
                     caretMagnifier.press(caretMagnifierMonitor.point.position.x,
                                          caretMagnifierMonitor.point.position.y);
@@ -804,6 +803,28 @@ WindowManager {
                 }
             }
         }
+    }
+
+    /*
+     * The finger, for the keyboard a hold keeps down: until it lifts, and not
+     * through the next press. Watched whenever an application is in front: the
+     * loupe's watcher is off until a field is typed in, and the pill's while
+     * the pill is up, which it is before the finger that raised it lifts.
+     */
+    Item {
+        anchors.fill: parent
+        z: 1000
+
+        enabled: editOverlay.applicationForeground
+
+        PointHandler {
+            id: keysFingerMonitor
+        }
+    }
+    Binding {
+        target: overlaysManagerInstance
+        property: "fingerDown"
+        value: keysFingerMonitor.active && editOverlay.applicationForeground
     }
 
     /*!

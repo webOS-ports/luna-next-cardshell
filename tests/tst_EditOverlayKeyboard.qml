@@ -111,6 +111,7 @@ Item {
             inputMethod.panelRect = Qt.rect(0, 0, 0, 0);
             panelWindow.surface.hasContent = false;
             below.presses = 0;
+            keyboardOverlay.fingerDown = false;
             keyboardOverlay.letKeysUp();
             hardware.hardwareKeyboardPresent = false;
             hardware.hardwareKeyboardUsable = false;
@@ -169,6 +170,52 @@ Item {
             showKeyboard();
             compare(inputMethod.hidden, 2);
             compare(keyboardOverlay.opacity, 0);
+        }
+
+        // The finger that holds may stay down for long, and the application
+        // asks for the keys when it lifts: a moment from then, not from the hold
+        function test_keys_stay_down_until_the_finger_lifts() {
+            keyboardOverlay.fingerDown = true;
+            keyboardOverlay.keepKeysDown();
+            wait(1800);
+            showKeyboard();
+            compare(inputMethod.hidden, 2, "sent away while the finger is down");
+            compare(keyboardOverlay.keyboardRect.height, 0);
+            panelWindow.surface.hasContent = false;
+
+            keyboardOverlay.fingerDown = false;
+            wait(600);
+            showKeyboard();
+            compare(inputMethod.hidden, 3, "and as it lifts");
+            compare(keyboardOverlay.opacity, 0);
+            panelWindow.surface.hasContent = false;
+
+            tryCompare(keyboardOverlay, "opacity", 1, 1000);
+            showKeyboard();
+            compare(inputMethod.hidden, 3, "not for long after");
+            compare(keyboardOverlay.keyboardRect.height, keys.height);
+        }
+
+        // A tap on the field right after the hold is for the keys
+        function test_the_next_press_gets_the_keys() {
+            keyboardOverlay.fingerDown = true;
+            keyboardOverlay.keepKeysDown();
+            keyboardOverlay.fingerDown = false;
+            keyboardOverlay.fingerDown = true;
+            keyboardOverlay.fingerDown = false;
+            showKeyboard();
+            compare(inputMethod.hidden, 1);
+            compare(keyboardOverlay.keyboardRect.height, keys.height);
+            compare(keyboardOverlay.opacity, 1);
+        }
+
+        // A finger that is never seen to lift
+        function test_keys_are_not_kept_down_for_good() {
+            keyboardOverlay.fingerDown = true;
+            keyboardOverlay.keepKeysDown();
+            tryCompare(keyboardOverlay, "opacity", 1, 11000);
+            showKeyboard();
+            compare(keyboardOverlay.keyboardRect.height, keys.height);
         }
 
         function test_no_keyboard_no_rect() {
