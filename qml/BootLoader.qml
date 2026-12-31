@@ -149,7 +149,7 @@ Item {
         // Nothing once the boot screen has faded out, which frees the artwork: it is
         // not shown again, and the two @4x PNGs take 90 MB of graphics memory.
         function artSource(name) {
-            if (artSuffix === "" || opacity === 0)
+            if (artSuffix === "" || !bootScreenItem.visible)
                 return "";
             return "images/lune-os-bootscreen-" + name + "-alpha"
                     + (artSuffix === "@1x" ? "" : artSuffix) + ".png";
