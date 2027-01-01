@@ -78,10 +78,14 @@ Item {
             call.done({ payload: JSON.stringify(reply) });
         }
 
+        //! What is circled is for its text: stroke() goes on to Select Text
+        property bool forText: false
+
         // To pick text, as after Select Text
         function openOverlay(status) {
             openForPictures(status);
             overlay.textMode = true;
+            forText = true;
         }
 
         function openForPictures(status) {
@@ -95,6 +99,12 @@ Item {
         function readScreen(words) { answer(take("recognizeText"), { words: words || screenWords }); }
 
         function stroke(x1, y1, x2, y2) {
+            swipe(x1, y1, x2, y2);
+            if (forText)
+                overlay._selectText();
+        }
+
+        function swipe(x1, y1, x2, y2) {
             var input = overlay;
             mousePress(input, x1, y1);
             mouseMove(input, (x1 + x2) / 2, (y1 + y2) / 2);
@@ -113,6 +123,7 @@ Item {
         }
 
         function cleanup() {
+            forText = false;
             overlay.screenLocked = false;
             if (overlay.phase !== "idle")
                 overlay.close();
@@ -211,6 +222,26 @@ Item {
             compare(overlay.phase, "selecting");
             stroke(30, 95, 230, 125);
             verify(overlay.pictureOnly);
+        }
+
+        function test_another_box_is_a_picture_again() {
+            openForPictures();
+            readScreen();
+            stroke(30, 95, 230, 125);
+            press("circleSearchSelectText");
+            compare(overlay.recognisedText, "Call me now");
+            drag("circleSearchCorner3", 230, 170);
+            verify(overlay.textMode, "the same box, only larger");
+            compare(overlay.recognisedText, "Call me now or later");
+
+            stroke(290, 60, 30, 125); // not from a corner of that one
+            compare(overlay.phase, "result");
+            verify(overlay.pictureOnly && !overlay.textMode);
+            compare(overlay.selectedWords.length, 0);
+            compare(overlay.recognisedText, "");
+            verify(button("circleSearchImage").visible);
+            press("circleSearchSelectText");
+            compare(overlay.recognisedText, "Call me now", "and its text when asked for");
         }
 
         function test_without_a_picture_search_it_is_the_text() {
@@ -1021,9 +1052,9 @@ Item {
             if (data.tag !== "selecting")
                 mouseClick(overlay, 130, 110);
             compare(overlay.phase, data.tag);
-            stroke(150, 785, 300, 785); // forward: nothing
+            swipe(150, 785, 300, 785); // forward: nothing
             compare(overlay.phase, data.tag);
-            stroke(300, 785, 150, 785);
+            swipe(300, 785, 150, 785);
             compare(overlay.phase, "idle");
             verify(take("discardFrame"));
         }

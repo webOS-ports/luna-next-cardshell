@@ -89,8 +89,8 @@ Item {
     property bool screenRead: false
     //! What to do then for a tap or a stroke made before that, a function
     property var whenRead: null
-    //! Text is being picked, after Select Text: a tap is for a word then, and a
-    //! stroke for the words in it. A picture otherwise.
+    //! Text is being picked, after Select Text: a tap is for a word then, and the
+    //! box for the words in it. Until another one is drawn: that is a picture.
     property bool textMode: false
     //! Select Text found none in the box
     property bool noTextHere: false
@@ -1125,7 +1125,7 @@ Item {
         overlay._readBox();
     }
 
-    // The box was drawn, or changed by its corners
+    // The box was changed by its corners
     function _boxChanged() {
         if (overlay.textMode)
             overlay._readBox();
@@ -1141,7 +1141,8 @@ Item {
         var growY = Math.max(0, least - (strokeCanvas.maxY - strokeCanvas.minY)) / 2;
         overlay._setBox(strokeCanvas.minX - growX, strokeCanvas.minY - growY,
                         strokeCanvas.maxX + growX, strokeCanvas.maxY + growY);
-        overlay._boxChanged();
+        overlay.textMode = false;
+        overlay._showPicture();
     }
 
     function _setBox(left, top, right, bottom) {
