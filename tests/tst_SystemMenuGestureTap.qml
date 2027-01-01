@@ -118,6 +118,10 @@ Item {
         property string phase: "idle"
         function back() { phase = "idle"; }
     }
+    // And for the on-screen keyboard: none here, see tst_KeyboardBack
+    property QtObject overlaysManagerInstance: QtObject {
+        function dismissKeyboard() { return false; }
+    }
 
     TestCase {
         id: testCase
