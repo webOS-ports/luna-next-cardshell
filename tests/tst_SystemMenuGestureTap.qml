@@ -113,6 +113,11 @@ Item {
 
     // CardsArea's name for the status bar, for its backHandler
     property Item statusBarInstance: statusBar
+    // and for Circle Search
+    property QtObject circleSearchOverlay: QtObject {
+        property string phase: "idle"
+        function back() { phase = "idle"; }
+    }
 
     TestCase {
         id: testCase
@@ -203,6 +208,15 @@ Item {
             compare(statusBar.systemMenu.state, "hidden");
             compare(cardBacks, 0, "back reached the card too");
             compare(windowManager.nbRegisteredTapActions(), 0);
+            swipe(-200, 0);
+            compare(cardBacks, 1, "the next back did not reach the card");
+        }
+
+        function test_back_closes_circle_search_only() {
+            circleSearchOverlay.phase = "result";
+            swipe(-200, 0);
+            compare(circleSearchOverlay.phase, "idle");
+            compare(cardBacks, 0, "back reached the card too");
             swipe(-200, 0);
             compare(cardBacks, 1, "the next back did not reach the card");
         }

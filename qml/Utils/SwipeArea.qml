@@ -12,6 +12,10 @@ MouseArea {
     //! Circle Search is invoked from this, the way Android's long-press on the
     //! navigation handle invokes Circle to Search.
     signal pressAndHoldGesture(real x, real y)
+    //! A long press does something of its own (pressAndHoldGesture), so that
+    //! nothing else comes of the touch. Otherwise it still ends as a tap or a
+    //! swipe, when the finger lifts.
+    property bool holdTaken: false
     signal swipeCanceled()
     signal swipeUpGesture(int modifiers)
     signal swipeDownGesture(int modifiers)
@@ -66,6 +70,9 @@ MouseArea {
     /* The finger went further than tapRadius from there */
     property bool _swipeInitiated: false
     property bool _quickLaunching: false
+    /* The long press of this touch was taken (holdTaken): it is no quick
+       launch either, when the finger then goes up out of the area */
+    property bool _holdUsed: false
     /* The last moves: { t, y } */
     property var _samples: []
     property real _lastX: 0
@@ -95,7 +102,7 @@ MouseArea {
     }
 
     function _checkQuickLaunch() {
-        if( !quickLaunchEnabled || _quickLaunching || !pressed ) return;
+        if( !quickLaunchEnabled || _quickLaunching || _holdUsed || !pressed ) return;
         if( Date.now() - _startTime <= quickLaunchHoldTime ) return;
         if( _lastY > -swipeUpDistance ) return;
         if( Math.abs(_verticalSpeed()) > quickLaunchMaxSpeed ) return;
@@ -108,7 +115,7 @@ MouseArea {
         id: quickLaunchCheck
         interval: 16
         repeat: true
-        running: swipeArea.pressed && swipeArea.quickLaunchEnabled && !swipeArea._quickLaunching
+        running: swipeArea.pressed && swipeArea.quickLaunchEnabled && !swipeArea._quickLaunching && !swipeArea._holdUsed
         onTriggered: swipeArea._checkQuickLaunch()
     }
 
@@ -122,14 +129,16 @@ MouseArea {
         _sample(mouse.y);
         _swipeInitiated = false;
         _quickLaunching = false;
+        _holdUsed = false;
     }
 
     onPressAndHold: (mouse) => {
-        // Defining this makes mouse.wasHeld true, so a held press no longer
+        // Accepting it makes mouse.wasHeld true, so that the press no longer
         // ends as a tap or a swipe (see onReleased). A press that has not
         // wandered past tapRadius is a deliberate long press: invoke here, the
         // moment the hold timeout fires, as Circle to Search does.
-        mouse.accepted = false;
+        mouse.accepted = holdTaken && !_swipeInitiated;
+        _holdUsed = mouse.accepted;
         if (!_swipeInitiated)
             pressAndHoldGesture(mouse.x, mouse.y);
     }
