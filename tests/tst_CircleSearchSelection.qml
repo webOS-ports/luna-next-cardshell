@@ -5,6 +5,7 @@ import "../qml/CircleSearch"
 import "../qml/CircleSearch/WordSelection.js" as WordSelection
 import "../qml/CircleSearch/LanguageGuess.js" as LanguageGuess
 import "../qml/CircleSearch/CodeLink.js" as CodeLink
+import "../qml/CircleSearch/PhoneNumber.js" as PhoneNumber
 
 /*
  * Picking text and pictures in Circle Search: strokes, taps, the handles, and
@@ -332,6 +333,66 @@ Item {
             verify(what.label.length <= 28);
             if (row.target)
                 compare(what.target, row.target);
+        }
+
+        function test_a_phone_number_has_a_call_button_beside_it() {
+            openForPictures();
+            readScreen([word("Shop", 40, 100, 60), word("(555)", 40, 140, 60), word("123-4567", 110, 140, 100),
+                        word("until", 40, 180, 50), word("01-01-2027", 100, 180, 120)]);
+            compare(overlay.phones.length, 1);
+            var call = button("circleSearchCode0");
+            verify(call && call.visible, "before anything was tapped");
+            compare(button("circleSearchCodeLabel0").text, "Call");
+            verify(call.x > 210 && call.y < 150 && call.y + call.height > 150, "after the number, not on it");
+            mouseClick(call);
+            compare(root.launches[0].id, "org.webosports.app.phone");
+            compare(root.launches[0].params.target, "tel:5551234567");
+            compare(overlay.phase, "idle");
+        }
+
+        function test_a_call_button_covers_no_text() {
+            openForPictures();
+            readScreen([word("+4930123456", 200, 140, 130), word("open", 340, 140, 60)]);
+            var call = button("circleSearchCode0");
+            verify(call.x + call.width < 200, "before it");
+            overlay.close();
+            openForPictures();
+            readScreen([word("Anna", 130, 140, 60), word("+4930123456", 200, 140, 130), word("open", 340, 140, 60)]);
+            call = button("circleSearchCode0");
+            verify(call.y >= 160 && call.x < 330 && call.x + call.width > 200, "below it");
+        }
+
+        function test_no_call_button_on_selected_text() {
+            openForPictures();
+            readScreen([word("+4930123456", 200, 140, 130)]);
+            verify(button("circleSearchCode0"));
+            overlay.textMode = true;
+            compare(overlay.phones.length, 0);
+            overlay.close();
+            openForPictures();
+            compare(overlay.phones.length, 0, "none of an earlier opening");
+        }
+
+        function test_what_is_a_phone_number_data() {
+            return [
+                { text: "555-123-4567", target: "5551234567" }, { text: "(555) 234-5678", target: "5552345678" },
+                { text: "1-800-555-0199", target: "18005550199" }, { text: "555.234.5678.", target: "5552345678" },
+                { text: "Call 5551234567 now", target: "5551234567" }, { text: "Phone: 555-1234", target: "5551234" },
+                { text: "+44 (0)20 7946 0958", target: "+442079460958" }, { text: "+31 6 12345678", target: "+31612345678" },
+                { text: "0612345678", target: "0612345678" }, { text: "030/123456-78", target: "03012345678" },
+                { text: "01 23 45 67 89", target: "0123456789" }, { text: "0031 20 1234567", target: "0031201234567" },
+                { text: "Tel.: 020 - 123 45 67", target: "0201234567" },
+                { text: "01-01-2027 09" }, { text: "2027-01-01 10 11" }, { text: "12/31/2026" }, { text: "9:38 AM" },
+                { text: "192.168.100.200" }, { text: "Order 1234567890" }, { text: "$1,234,567.89" }, { text: "0.123456789" },
+                { text: "4111 1111 1111 1111" }, { text: "#0123456789" }, { text: "1080 1500 1620" }, { text: "AB0123456789" },
+                { text: "0000000000" }, { text: "978-3-16-148410-0" }, { text: "2024 2025 2026" }
+            ].map(function (row) { row.tag = row.text; return row; });
+        }
+        function test_what_is_a_phone_number(row) {
+            var found = PhoneNumber.find(row.text + " ");
+            compare(found.length, row.target ? 1 : 0);
+            if (row.target)
+                compare(found[0].target, row.target);
         }
 
         function test_scrolling_the_text_is_not_tapping_it() {

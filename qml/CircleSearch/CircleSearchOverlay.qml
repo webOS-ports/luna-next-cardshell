@@ -24,6 +24,7 @@ import "../Utils"
 import "WordSelection.js" as WordSelection
 import "LanguageGuess.js" as LanguageGuess
 import "CodeLink.js" as CodeLink
+import "PhoneNumber.js" as PhoneNumber
 
 /*!
  * Circle Search overlay: freeze the screen, let the user circle a region, OCR
@@ -95,6 +96,9 @@ Item {
     property bool noTextHere: false
     //! The QR codes found: { box, in captured-image pixels, kind, label, target }
     property var codes: []
+    //! The phone numbers in the text on the screen, as codes. Not while text is
+    //! selected, which has a Call button of its own.
+    readonly property var phones: textMode ? [] : _phonesIn(words)
     //! Counts the openings, to know an answer that was meant for an earlier one
     property int session: 0
 
@@ -685,15 +689,18 @@ Item {
 
         // What is in a QR code, on top of it: to open with one tap
         Repeater {
-            model: overlay.phase === "selecting" || overlay.phase === "result" ? overlay.codes : []
+            model: overlay.phase === "selecting" || overlay.phase === "result" ? overlay.codes.concat(overlay.phones) : []
             delegate: Rectangle {
                 objectName: "circleSearchCode" + index
                 readonly property real middleX: (modelData.box.x + modelData.box.w / 2) / overlay.imageScaleX
                 readonly property real middleY: (modelData.box.y + modelData.box.h / 2) / overlay.imageScaleY
                 width: codeLabel.implicitWidth + Units.gu(3)
                 height: codeLabel.implicitHeight + Units.gu(1.6)
-                x: Math.max(Units.gu(0.8), Math.min(overlay.width - width - Units.gu(0.8), middleX - width / 2))
-                y: Math.max(Units.gu(0.8), Math.min(overlay.height - height - Units.gu(0.8), middleY - height / 2))
+                // Beside a phone number, which is to be read
+                readonly property point place: modelData.beside ? overlay._placeBeside(modelData.box, width, height)
+                                                                : Qt.point(middleX - width / 2, middleY - height / 2)
+                x: Math.max(Units.gu(0.8), Math.min(overlay.width - width - Units.gu(0.8), place.x))
+                y: Math.max(Units.gu(0.8), Math.min(overlay.height - height - Units.gu(0.8), place.y))
                 radius: height / 2
                 color: codeTap.pressed ? "#3367d6" : "#4c8bf5"
                 border.width: Units.gu(0.2)
@@ -871,6 +878,45 @@ Item {
         return overlay.codes.filter(function (code) {
             return x >= code.box.x && x <= code.box.x + code.box.w && y >= code.box.y && y <= code.box.y + code.box.h;
         })[0] || null;
+    }
+
+    function _phonesIn(words) {
+        var phones = [];
+        WordSelection.lines(words).forEach(function (line) {
+            var text = "", starts = [];
+            line.forEach(function (word) {
+                starts.push(text.length);
+                text += word.text + " ";
+            });
+            PhoneNumber.find(text).forEach(function (number) {
+                var boxes = line.filter(function (word, i) {
+                    return starts[i] < number.end && starts[i] + word.text.length > number.start;
+                }).map(WordSelection.around);
+                var left = Math.min.apply(null, boxes.map(function (b) { return b.x; }));
+                var top = Math.min.apply(null, boxes.map(function (b) { return b.y; }));
+                phones.push({ kind: "phone", label: "Call", target: number.target, beside: true, box: { x: left, y: top,
+                    w: Math.max.apply(null, boxes.map(function (b) { return b.x + b.w; })) - left,
+                    h: Math.max.apply(null, boxes.map(function (b) { return b.y + b.h; })) - top } });
+            });
+        });
+        return phones;
+    }
+
+    // Where a button of that size goes for what is in box: after it or before
+    // it, where there is no text, or else below it
+    function _placeBeside(box, width, height) {
+        var gap = Units.gu(0.8);
+        var left = box.x / overlay.imageScaleX, right = (box.x + box.w) / overlay.imageScaleX;
+        var bottom = (box.y + box.h) / overlay.imageScaleY;
+        var y = (box.y + box.h / 2) / overlay.imageScaleY - height / 2;
+        var clear = [right + gap, left - gap - width].filter(function (x) {
+            return x >= gap && x + width <= overlay.width - gap && !overlay.words.some(function (word) {
+                var b = WordSelection.around(word), wordX = b.x / overlay.imageScaleX, wordY = b.y / overlay.imageScaleY;
+                return wordX < x + width && wordX + b.w / overlay.imageScaleX > x
+                       && wordY < y + height && wordY + b.h / overlay.imageScaleY > y;
+            });
+        });
+        return clear.length > 0 ? Qt.point(clear[0], y) : Qt.point(right - width, bottom + gap / 2);
     }
 
     function _openCode(code) {

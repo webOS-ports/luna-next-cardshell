@@ -244,6 +244,11 @@ function _lines(words, indexes, gap) {
     return lines;
 }
 
+//! The words of each line; of two columns, each has lines of its own
+function lines(words) {
+    return _lines(words, range(0, words.length - 1), 2).map(function (line) { return line.words; });
+}
+
 //! What to highlight for the selected words: a { left, top, right, bottom,
 //! joined, angle } for each line of them, margin wider than its words. Lines of
 //! one paragraph are joined: they meet halfway, with no gap or overlap.
