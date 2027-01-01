@@ -106,10 +106,13 @@ Item {
         nfcAutoDispatch.showToast(label);
     }
 
+    // Status text that goes by: a "light" toast is only its banner. Without
+    // a type notificationmgr makes it "standard", which is listed in the
+    // notifications as well, until it is swiped away.
     function showToast(message) {
         notificationService.call("luna://com.webos.notification/createToast",
                                   JSON.stringify({"sourceId": "com.webos.surfacemanager.cardshell",
-                                                  "message": message}),
+                                                  "message": message, "type": "light"}),
                                   function () {}, function () {});
     }
 }
