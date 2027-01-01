@@ -124,6 +124,7 @@ Item {
             c.foregroundGrace = 1000;
             c.giveUpInterval = 20000;
             windowManager.locked = false;
+            cardView.leftApplicationAt = 0;
             if (defaultMinimizeOnLock === null)
                 defaultMinimizeOnLock = c.minimizeOnLock;
             c.minimizeOnLock = defaultMinimizeOnLock;
@@ -550,6 +551,79 @@ Item {
             var window = openWindow(app);
             tryCompare(cardView, "state", "maximizedCard");
             compare(cardView.currentActiveWindow(), window);
+        }
+
+        // ---- the Home key (CardView.leaveApplication) ----
+
+        // Home between the launch and SAM's "splash": there is no card to
+        // minimize yet, so the launch is remembered as minimized, and the
+        // card and the window after it stay in the stack.
+        function test_home_before_the_splash_keeps_it_carded() {
+            cardView.expectLaunch(app);
+            cardView.leaveApplication();
+            compare(cardView.loadingAppId, "");
+            lifeEvent(app, "splash");
+            lifeEvent(app, "launch");
+            verify(controller().minimized, "the launch began unminimized");
+            tryVerify(function() { return loadingCard() !== null; }, 1000);
+            checkMinimized(loadingCard(), "home before the splash");
+            verify(!findChild(cardView, "loadingPressArea").enabled);
+
+            var window = openWindow(app);
+            tryVerify(function() { return !!window.userData; }, 1000);
+            wait(300);
+            compare(cardView.state, "cardList");
+            compare(window.userData.windowState, WindowState.Carded);
+        }
+
+        // Only the launches made before the key: the next one opens.
+        function test_a_launch_after_home_opens_as_ever() {
+            cardView.expectLaunch(app);
+            cardView.leaveApplication();
+            launch(app);
+            verify(!controller().minimized);
+            var window = openWindow(app);
+            tryCompare(cardView, "state", "maximizedCard");
+            compare(cardView.currentActiveWindow(), window);
+        }
+
+        // Home after the splash but before the card is in the stack, and a
+        // window that is there before the card: no card takes it over, and
+        // it still stays in the stack.
+        function test_home_then_a_quick_window_keeps_it_carded() {
+            launch(app);
+            cardView.leaveApplication();
+            verify(controller().minimized);
+            compare(loadingCard(), null);
+            var window = openWindow(app);
+            compare(cardView.loadingAppId, "");
+            tryVerify(function() { return !!window.userData; }, 1000);
+            wait(300);
+            compare(cardView.state, "cardList");
+            compare(window.userData.windowState, WindowState.Carded);
+
+            // The next new card is brought forward as ever.
+            var other = openWindow("org.test.other");
+            tryCompare(cardView, "state", "maximizedCard");
+            compare(cardView.currentActiveWindow(), other);
+        }
+
+        // A finger on a capacitive Home key is seen by the gesture area too:
+        // its tap, right after the key, does not open the card again.
+        function test_a_tap_right_after_home_is_the_same_press() {
+            var window = openCard(app);
+            cardView.leaveApplication();
+            windowManager.switchToCardView();
+            compare(cardView.state, "cardList");
+            gestureStub.tapGesture();
+            wait(100);
+            compare(cardView.state, "cardList");
+            compare(window.userData.windowState, WindowState.Carded);
+
+            // a tap of its own, later, opens it
+            cardView.leftApplicationAt = Date.now() - cardView.keyThenTapWindowMs;
+            gestureStub.tapGesture();
+            tryCompare(cardView, "state", "maximizedCard");
         }
 
         // The launcher closing on a launch is the card view, and must not.

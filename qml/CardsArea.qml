@@ -145,6 +145,24 @@ WindowManager {
             (launcherInstance.state === "fullLauncher") ? "launchbar" : "fullLauncher";
     }
 
+    //! To the card view, for a hardware key: the launcher and the system menu
+    //! close, and an open application goes back to its card. Only where the
+    //! shell's gestures work (gesturesEnabled): the lock screen, dock mode
+    //! and First Use are not left by a key either. In dock mode the status
+    //! bar and the launch bar came back over the clock, and the next unlock
+    //! went to the card view; First Use has no gesture area so that its
+    //! application cannot be carded.
+    function goHome() {
+        if (!gesturesEnabled)
+            return;
+
+        statusBarInstance.hideSystemMenu();
+        // As for toggleLauncher: the gesture area can see the same touch
+        launcherInstance.lastHardwareKeyToggleAt = Date.now();
+        cardViewInstance.leaveApplication();
+        windowManager.switchToCardView();
+    }
+
     //! Back, from a swipe left on the gesture area or the Escape key. With the
     //! system menu open it closes that and nothing else, as on LunaSysMgr
     //! (Key_CoreNavi_Back in SystemUiController::handleKeyEvent).

@@ -295,8 +295,9 @@ Item {
     signal cardDragStart(Item window);
     signal currentCardChanged();
     signal loadingCardReplaced(Item loadingCard, Item window);
-    //! The window that took the place of a minimized loading card: it is
-    //! not brought forward.
+    //! The window of an application that was minimized while it loaded -
+    //! the one that took the place of its loading card, or came before
+    //! there was one: it is not brought forward.
     property Item keepCarded: null
 
     focus: true
@@ -609,6 +610,12 @@ Item {
                 running: false; repeat: false; interval: 10
                 onTriggered: {
                     if(!_windowToSelect) return;
+                    // Asked to stay a card after it was listed (a window
+                    // mapped before its loading card was in the stack)
+                    if(_windowToSelect === cardGroupListViewItem.keepCarded) {
+                        cardGroupListViewItem.keepCarded = null;
+                        return;
+                    }
                     if(_windowToSelect.userData) {
                         internalListView._toNewCard = true;
                         cardGroupListViewItem.cardSelect(_windowToSelect);

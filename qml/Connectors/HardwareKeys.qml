@@ -84,6 +84,9 @@ Item {
      */
     signal launcherToggleRequested()
 
+    //! Go to the card view, with the launcher closed.
+    signal homeRequested()
+
     //! A media key went to mediacontroller as keyEvent.
     signal mediaKeySent(string keyEvent)
 
@@ -105,10 +108,11 @@ Item {
     //! How long a key with a hold action has to stay down for it.
     property int holdMs: 600
 
-    //! The actions this understands. "shell.back" is a deliberate no-op: see _act().
+    //! The actions this understands. "shell.back" sends Escape to whatever has
+    //! focus, as the back gesture does: see _sendBack().
     //! "app.launch:<appId>" launches any application and is checked by isKnownAction().
     readonly property var knownActions: [
-        "call.answer", "call.hangup", "shell.launcher", "shell.back",
+        "call.answer", "call.hangup", "shell.launcher", "shell.home", "shell.back",
         "audio.mute", "display.sleep", "media.headset", "media.play",
         "media.pause", "media.stop", "media.next", "media.previous",
         "app.camera", "torch.toggle", "none"
@@ -557,6 +561,10 @@ Item {
 
         case "shell.launcher":
             hardwareKeys.launcherToggleRequested();
+            break;
+
+        case "shell.home":
+            hardwareKeys.homeRequested();
             break;
 
         case "audio.mute":
