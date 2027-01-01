@@ -72,6 +72,18 @@ FocusScope {
                                                                : 0
     property bool useShaderCorner: true
 
+    //! The card is on its way between its place in the stack and the whole
+    //! screen (CardWindowDelegate). Its corners are drawn off screen: with
+    //! textures that followed its size, new ones were made and the corner
+    //! images loaded again for every frame, and it opened at 30 frames a
+    //! second on the SM-T713. They keep the size of the open card meanwhile,
+    //! and while it is open, so they are there when it is minimized.
+    property bool resizing: false
+    readonly property size __openSize: Qt.size(Math.max(maximizedSize.width, fullscreenSize.width),
+                                               Math.max(maximizedSize.height, fullscreenSize.height))
+    readonly property bool __fixedTextures: (resizing || !useShaderCorner) && __openSize.width > 0 && __openSize.height > 0
+    readonly property real __cornerImageSize: __fixedTextures && cardView ? cardView.cornerRadius : cornerRadius
+
     signal clicked();
     signal startDrag();
     signal stopDrag();
@@ -109,6 +121,7 @@ FocusScope {
         anchors.fill: cardWrapperItem
         visible: !useShaderCorner && windowState !== WindowState.Fullscreen
         cornerRadius: cardWrapperItem.cornerRadius
+        imageSize: cardWrapperItem.__cornerImageSize
     }
     // The same corners, as the mask of the shader version. MultiEffect samples
     // its mask as a texture, so the mask has to be a layer - and one that stays
@@ -121,22 +134,27 @@ FocusScope {
         anchors.fill: cardWrapperItem
         visible: false
         cornerRadius: cardWrapperItem.cornerRadius
+        imageSize: cardWrapperItem.__cornerImageSize
         layer.enabled: true
+        layer.textureSize: cardWrapperItem.__fixedTextures ? cardWrapperItem.__openSize : Qt.size(0, 0)
     }
     // The window with a transparent pixel round it, so the edge of a card
     // tilted in a stack is filtered instead of drawn as a staircase.
     // MultiEffect's own paddingRect cannot do this: it sizes the padded source
     // from the window before the window has followed a resize, and never
     // again, so after a maximize the card showed a squeezed window.
-    // No source while maximized, so the window is not also drawn off screen.
+    // Not live while maximized, so the window is not also drawn off screen.
     ShaderEffectSource {
         id: paddedWindow
         objectName: "paddedWindow"
         anchors.fill: cardWrapperItem
         anchors.margins: -1
         visible: false
-        sourceItem: useShaderCorner ? childWrapper : null
+        sourceItem: childWrapper
+        live: useShaderCorner
         sourceRect: Qt.rect(-1, -1, childWrapper.width + 2, childWrapper.height + 2)
+        textureSize: cardWrapperItem.__fixedTextures ? Qt.size(cardWrapperItem.__openSize.width + 2, cardWrapperItem.__openSize.height + 2)
+                                                     : Qt.size(0, 0)
     }
     // Rounded corners (shader version)
     MultiEffect {

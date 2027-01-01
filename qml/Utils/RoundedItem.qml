@@ -19,6 +19,9 @@ import QtQuick 2.0
 
 Item {
     property real cornerRadius
+    //! The size the images are loaded at. Loading them again costs a frame, so
+    //! whoever animates cornerRadius keeps this still meanwhile.
+    property real imageSize: cornerRadius
 
     Image {
         anchors.top: parent.top
@@ -26,7 +29,7 @@ Item {
         width: cornerRadius
         height: cornerRadius
         source: "../images/wm-corner-top-left.png"
-        sourceSize.width: cornerRadius
+        sourceSize.width: imageSize
         sourceSize.height: 0 // ratio will be kept (see Image documentation)
     }
     Image {
@@ -35,7 +38,7 @@ Item {
         width: cornerRadius
         height: cornerRadius
         source: "../images/wm-corner-top-right.png"
-        sourceSize.width: cornerRadius
+        sourceSize.width: imageSize
         sourceSize.height: 0 // ratio will be kept (see Image documentation)
     }
     Image {
@@ -44,7 +47,7 @@ Item {
         width: cornerRadius
         height: cornerRadius
         source: "../images/wm-corner-bottom-left.png"
-        sourceSize.width: cornerRadius
+        sourceSize.width: imageSize
         sourceSize.height: 0 // ratio will be kept (see Image documentation)
     }
     Image {
@@ -53,7 +56,7 @@ Item {
         width: cornerRadius
         height: cornerRadius
         source: "../images/wm-corner-bottom-right.png"
-        sourceSize.width: cornerRadius
+        sourceSize.width: imageSize
         sourceSize.height: 0 // ratio will be kept (see Image documentation)
     }
 }

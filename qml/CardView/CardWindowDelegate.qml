@@ -70,6 +70,11 @@ Item {
         property: "fullscreenSize"
         value: Qt.size(cardDelegateContainer.fullWidth, cardDelegateContainer.fullscreenHeight)
     }
+    Binding {
+        target: cardDelegateContainer.windowUserData
+        property: "resizing"
+        value: toCardAnimation.running || toMaximizeAnimation.running || toFullscreenAnimation.running
+    }
 
     Component.onCompleted: {
         y = Qt.binding( function() { return cardY; } );
