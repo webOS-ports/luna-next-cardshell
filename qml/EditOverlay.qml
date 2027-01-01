@@ -323,16 +323,70 @@ Item {
      * caret to the press in its own time - Chromium when its own long press
      * selects the word, Qt when the finger lifts. So a hold that missed the
      * caret waits a moment for it to arrive, and gets the pill if it does.
+     *
+     * With \a newField there was no field being typed in when the finger went
+     * down. The hold may be on one all the same, which then takes the focus: it
+     * gets the pill too, and keysUnwanted() says to leave the keyboard down.
+     * Only when its caret shows that it is the field that was held - what a hold
+     * opened may have a field of its own, which is to be typed in.
+     *
+     * With \a keysDown the field was being typed in, with the keyboard down: it
+     * is to stay there as well, if the hold gets the pill.
      */
-    function showForHold(x, y) {
+    function showForHold(x, y, newField, keysDown) {
         editOverlay.stopWaitingForCaret();
-        editOverlay.showAt(x, y);
 
-        if (!editOverlay.visible && editOverlay.editable) {
-            caretWait.holdAt = Qt.point(x, y);
+        caretWait.holdAt = Qt.point(x, y);
+        caretWait.newField = newField === true;
+        caretWait.keysUnwanted = caretWait.newField || keysDown === true;
+        if (editOverlay.editable || caretWait.newField) {
             caretWait.restart();
+            editOverlay.answerHold();
         }
     }
+
+    //! A hold is on a field whose keyboard is down: it is to be edited with the
+    //! pill, not with the keyboard. Said once for a hold, and only for one that
+    //! gets the pill: the shell can send the keys away, but not ask for them.
+    signal keysUnwanted()
+
+    function sayKeysUnwanted() {
+        if (!caretWait.keysUnwanted)
+            return;
+
+        caretWait.keysUnwanted = false;
+        editOverlay.keysUnwanted();
+    }
+
+    function answerHold() {
+        if (caretWait.newField) {
+            var caret = editOverlay.caretRectangle();
+            if (caret === undefined || caret === null
+                    || !editOverlay.onField(caretWait.holdAt.x, caretWait.holdAt.y))
+                return;
+
+            // From here as for any other field, with time for the input method
+            // to say that it has it
+            caretWait.newField = false;
+            caretWait.restart();
+
+            // Paste is offered whatever is in the field, so the pill is sure
+            // to come: the keys go before they are seen. Otherwise only with
+            // the pill, or a hold on an empty field would get neither.
+            if (!editOverlay.selectionKnown || editOverlay.clipboardHasText)
+                editOverlay.sayKeysUnwanted();
+        }
+
+        editOverlay.showAt(caretWait.holdAt.x, caretWait.holdAt.y);
+        if (editOverlay.visible) {
+            caretWait.stop();
+            editOverlay.sayKeysUnwanted();
+        }
+    }
+
+    // What is in the field is told apart from its having the focus, and may
+    // come after it: until then there may be nothing to offer.
+    onItemsChanged: if (caretWait.running) editOverlay.answerHold()
 
     //! A new press: whatever an earlier hold was waiting for is not wanted now.
     function stopWaitingForCaret() {
@@ -348,6 +402,9 @@ Item {
         id: caretWait
 
         property point holdAt
+        property bool newField: false
+        //! Whether the hold is still to say keysUnwanted()
+        property bool keysUnwanted: false
 
         interval: 1000
         repeat: false
@@ -358,12 +415,8 @@ Item {
         ignoreUnknownSignals: true
 
         function onCursorRectangleChanged() {
-            if (!caretWait.running)
-                return;
-
-            editOverlay.showAt(caretWait.holdAt.x, caretWait.holdAt.y);
-            if (editOverlay.visible)
-                caretWait.stop();
+            if (caretWait.running)
+                editOverlay.answerHold();
         }
     }
 
@@ -427,8 +480,11 @@ Item {
     //! Except while a Select waits for its selection: handing the keyboard focus
     //! back can drop it for a moment, and the pill is to come back after that.
     onEditableChanged: {
-        if (editOverlay.editable)
+        if (editOverlay.editable) {
+            if (caretWait.running)
+                editOverlay.answerHold();
             return;
+        }
 
         var waiting = selectionWait.running;
         editOverlay.hide();

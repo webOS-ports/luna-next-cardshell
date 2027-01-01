@@ -47,6 +47,15 @@ Item {
     //! of every key in the system, and this filter is only watching.
     readonly property int nextPolicy: 2
 
+    //! A key that types, erases or moves the caret was pressed. Not a modifier
+    //! by itself, nor a volume, power or navigation key.
+    signal typed()
+
+    //! Whether the arrow keys are someone moving the caret. Not on a phone
+    //! without a keyboard, where a fingerprint sensor sends them when it is
+    //! touched: TrackpadScroll drops those, but this filter sees them first.
+    property bool arrowKeysWanted: true
+
     property double _lastReported: -1
     property bool _warned: false
 
@@ -79,10 +88,34 @@ Item {
     function _onKey(keycode, pressed, autoRepeat, nativeModifiers) {
         // Presses only. A release adds nothing, and an auto-repeat means a key is
         // being held rather than the user doing something new.
-        if (pressed && !autoRepeat)
+        if (pressed && !autoRepeat) {
             keyboardActivity.reportActivity();
+            if (keyboardActivity._types(keycode))
+                keyboardActivity.typed();
+        }
 
         return keyboardActivity.nextPolicy;
+    }
+
+    function _types(keycode) {
+        switch (keycode) {
+        case Qt.Key_Tab:
+        case Qt.Key_Backspace:
+        case Qt.Key_Return:
+        case Qt.Key_Enter:
+        case Qt.Key_Delete:
+        case Qt.Key_Home:
+        case Qt.Key_End:
+            return true;
+        case Qt.Key_Left:
+        case Qt.Key_Up:
+        case Qt.Key_Right:
+        case Qt.Key_Down:
+            return keyboardActivity.arrowKeysWanted;
+        }
+
+        // A key with a character is that character; the others start here.
+        return keycode > 0 && keycode < 0x01000000;
     }
 
     //! \brief Reports activity, no more often than reportIntervalMs.

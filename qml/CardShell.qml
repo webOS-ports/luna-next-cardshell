@@ -267,6 +267,8 @@ Rectangle {
     // mid-sentence on a device with a physical keyboard.
     KeyboardActivity {
         id: keyboardActivity
+        onTyped: cardsArea.closeEditPill()
+        arrowKeysWanted: hardwareKeyboardStatus.hardwareKeyboardPresent
     }
 
     // The hardware call keys - answer, menu, back, hangup - which reach the

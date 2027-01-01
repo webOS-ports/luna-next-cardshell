@@ -189,6 +189,12 @@ WindowManager {
         takeKeyboardFocus();
     }
 
+    //! Typing on a physical keyboard takes the edit pill away, as a press on the
+    //! on-screen one does: it points at where the caret was.
+    function closeEditPill() {
+        editOverlay.hide();
+    }
+
     // The full launcher takes the keyboard as well. The Home key opens it right
     // from Just Type, whose field kept its input otherwise, and the on-screen
     // keyboard or its suggestion bar stayed up over the launch bar.
@@ -655,6 +661,7 @@ WindowManager {
 
     KeyboardOverlay {
         id: overlaysManagerInstance
+        keyboardStatus: hardwareKeyboardStatus
 
         anchors.top: statusBarInstance.bottom
         /*
@@ -746,6 +753,7 @@ WindowManager {
                                (!lockScreen.locked && launcherInstance.justTypeLauncherActive)
 
         keyboardService: KeyboardService {}
+        onKeysUnwanted: overlaysManagerInstance.keepKeysDown()
 
         // The keyboard is a sibling here, inset by the status bar above it.
         keyboardRect: Qt.rect(overlaysManagerInstance.x + overlaysManagerInstance.keyboardRect.x,
@@ -827,6 +835,28 @@ WindowManager {
         }
     }
 
+    /*
+     * The finger, for the keyboard a hold keeps down: until it lifts, and not
+     * through the next press. Watched whenever an application is in front: the
+     * loupe's watcher is off until a field is typed in, and the pill's while
+     * the pill is up, which it is before the finger that raised it lifts.
+     */
+    Item {
+        anchors.fill: parent
+        z: 1000
+
+        enabled: editOverlay.applicationForeground
+
+        PointHandler {
+            id: keysFingerMonitor
+        }
+    }
+    Binding {
+        target: overlaysManagerInstance
+        property: "fingerDown"
+        value: keysFingerMonitor.active && editOverlay.applicationForeground
+    }
+
     /*!
      * \brief A long press on the text is what asks for that pill.
      *
@@ -836,10 +866,9 @@ WindowManager {
      *
      * The press is only watched, never taken: a PointHandler holds a passive
      * grab, so the touch still reaches the application underneath and whatever
-     * it does with a long press of its own is unchanged. And it is only watched
-     * at all while a text field holds the input method's focus - the same
-     * condition the pill is shown under - because otherwise every long press in
-     * every application would be a question about pasting.
+     * it does with a long press of its own is unchanged. A field that is not
+     * typed in yet takes the focus from the hold itself, so the press is watched
+     * then too: EditOverlay.showForHold() tells such a hold from the others.
      *
      * Nor is any press that starts on the on-screen keyboard: it lies under
      * this, and a held key or a key tapped with the caret in a misspelled word
@@ -851,7 +880,7 @@ WindowManager {
 
         // Nor while a hold-and-drag is carrying the caret: the pill comes up
         // when that finger lifts, not under it when it pauses.
-        enabled: editOverlay.editable && !editOverlay.visible
+        enabled: editOverlay.applicationForeground && !editOverlay.visible
                  && !caretMagnifierMonitor.pillAfterDrag
 
         PointHandler {
@@ -867,6 +896,12 @@ WindowManager {
             //! press none of the pill's business from start to finish.
             property bool pressedOnKeyboard: false
 
+            //! Whether a field was being typed in as it went down.
+            property bool editableAtPress: false
+
+            //! Whether the keyboard was down then: a hold leaves it there.
+            property bool keysDownAtPress: false
+
             onActiveChanged: {
                 if (editPressMonitor.active) {
                     editPressMonitor.pressedOnKeyboard =
@@ -881,6 +916,8 @@ WindowManager {
                     }
 
                     editPressMonitor.pressedAt = editPressMonitor.point.position;
+                    editPressMonitor.editableAtPress = editOverlay.editable;
+                    editPressMonitor.keysDownAtPress = overlaysManagerInstance.keyboardRect.height <= 0;
                     editPressMonitor.selectedAtPress = editOverlay.hasSelection;
                     editTapTimer.stop();
                     spellingTapTimer.stop();
@@ -894,7 +931,8 @@ WindowManager {
 
                     // The hold timer still running means the finger neither
                     // moved off nor stayed down long enough: that was a tap.
-                    var wasTap = editPressTimer.running;
+                    // One that brought up a field is a tap to type in it.
+                    var wasTap = editPressTimer.running && editPressMonitor.editableAtPress;
                     editPressTimer.stop();
 
                     if (wasTap && editPressMonitor.selectedAtPress)
@@ -974,8 +1012,14 @@ WindowManager {
             interval: 700
             repeat: false
 
-            onTriggered: editOverlay.showForHold(editPressMonitor.point.position.x,
-                                                 editPressMonitor.point.position.y)
+            onTriggered: {
+                // The caret may come to the hold only later: the overlay says
+                // keysUnwanted() when it has, and there is a pill for it.
+                editOverlay.showForHold(editPressMonitor.point.position.x,
+                                        editPressMonitor.point.position.y,
+                                        !editPressMonitor.editableAtPress,
+                                        editPressMonitor.keysDownAtPress);
+            }
         }
     }
 
