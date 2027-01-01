@@ -1018,7 +1018,8 @@ Item {
             name: "launcher-visible"
             PropertyChanges { target: statusBar; visible: true }
             PropertyChanges { target: carrierText; text: "Launcher"}
-            PropertyChanges { target: appMenu; state: "hidden" }
+            // Just Type is an application with a menu of its own
+            PropertyChanges { target: appMenu; state: statusBar.justTypeLauncherActive ? "appmenu" : "hidden" }
         },
         State {
             name: "lockscreen"
