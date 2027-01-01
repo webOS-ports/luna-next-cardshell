@@ -637,10 +637,11 @@ WindowManager {
          * drawn over them, and a notification that came in while a field had
          * the focus shrank the application for a bar that could not be seen.
          * Legacy kept that bar showing under a maximised card. Down to the
-         * gesture area still over a fullscreen card, which covers the
-         * notifications, and over the lock screen, which hides them.
+         * gesture area still over a fullscreen card and in Circle Search, which
+         * cover the notifications, and over the lock screen, which hides them.
          */
         anchors.bottom: lockScreen.visible || cardViewInstance.state === "fullscreenCard"
+                        || circleSearchOverlay.editing
                         ? (gestureAreaInstance.visible ? gestureAreaInstance.top : gestureAreaInstance.bottom)
                         : notificationAreaInstance.top
         anchors.left: parent.left
