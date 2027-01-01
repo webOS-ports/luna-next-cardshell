@@ -1208,8 +1208,22 @@ WindowManager {
         // Hidden under a fullscreen card. A flick up from the bottom edge of
         // the screen still takes it back to the cards: see
         // onScreenEdgeFlickEdgeBottom, which stands in for a hidden area.
+        // Not while the launcher is open over that card: nothing of the
+        // launcher is down here, and the card showed through.
         visible: !lockScreen.visible && gestureAreaInstance.enableGestureArea
-                 && cardViewInstance.state !== "fullscreenCard"
+                 && (cardViewInstance.state !== "fullscreenCard"
+                     || launcherInstance.launcherActive || shownOverFullscreen)
+
+        // A fullscreen card asks for the area over its bottom edge, without a
+        // change of its size, with the window property "LuneOS_gestureArea" set
+        // to "true": for as long as it shows its own bars. It does not go away
+        // under a finger, nor while Circle Search has the screen frozen.
+        readonly property bool shownOverFullscreen: {
+            var window = windowManager.appForegroundWindow;
+            var properties = window ? window.windowProperties : null;
+            return (!!properties && String(properties["LuneOS_gestureArea"]) === "true")
+                   || gestureAreaInstance.pressed || circleSearchOverlay.phase !== "idle";
+        }
 
         z: 3 // the gesture area is in front of everything, like the fullscreen window
     }

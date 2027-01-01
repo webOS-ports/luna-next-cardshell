@@ -28,6 +28,8 @@ Item {
     signal tapGesture
     signal pressAndHoldGesture(real x, real y)
     property alias holdTaken: gestureAreaInput.holdTaken
+    //! A finger is on the area, or went down on it.
+    readonly property alias pressed: gestureAreaInput.pressed
     signal swipeUpGesture(int modifiers)
     signal swipeDownGesture(int modifiers)
     signal swipeLeftGesture(int modifiers)
