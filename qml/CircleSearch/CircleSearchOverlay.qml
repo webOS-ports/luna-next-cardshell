@@ -694,7 +694,10 @@ Item {
                 objectName: "circleSearchCode" + index
                 readonly property real middleX: (modelData.box.x + modelData.box.w / 2) / overlay.imageScaleX
                 readonly property real middleY: (modelData.box.y + modelData.box.h / 2) / overlay.imageScaleY
-                width: codeLabel.implicitWidth + Units.gu(3)
+                // A phone number can be sent a text too: that half is at the end
+                readonly property bool isPhone: modelData.kind === "phone"
+                readonly property real openWidth: codeLabel.implicitWidth + Units.gu(3)
+                width: openWidth + (isPhone ? textLabel.implicitWidth + Units.gu(3) : 0)
                 height: codeLabel.implicitHeight + Units.gu(1.6)
                 // Beside a phone number, which is to be read
                 readonly property point place: modelData.beside ? overlay._placeBeside(modelData.box, width, height)
@@ -702,14 +705,16 @@ Item {
                 x: Math.max(Units.gu(0.8), Math.min(overlay.width - width - Units.gu(0.8), place.x))
                 y: Math.max(Units.gu(0.8), Math.min(overlay.height - height - Units.gu(0.8), place.y))
                 radius: height / 2
-                color: codeTap.pressed ? "#3367d6" : "#4c8bf5"
+                color: codeTap.pressed || textTap.pressed ? "#3367d6" : "#4c8bf5"
                 border.width: Units.gu(0.2)
                 border.color: "white"
 
                 Text {
                     id: codeLabel
                     objectName: "circleSearchCodeLabel" + index
-                    anchors.centerIn: parent
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.horizontalCenter: parent.left
+                    anchors.horizontalCenterOffset: parent.openWidth / 2
                     width: Math.min(implicitWidth, overlay.width - Units.gu(4.6))
                     // Never as markup: it is whatever the code says
                     textFormat: Text.PlainText
@@ -721,7 +726,34 @@ Item {
                     id: codeTap
                     anchors.fill: parent
                     anchors.margins: -Units.gu(0.8)
+                    anchors.rightMargin: parent.isPhone ? parent.width - parent.openWidth : -Units.gu(0.8)
                     onClicked: overlay._openCode(modelData)
+                }
+                Rectangle {
+                    visible: parent.isPhone
+                    x: parent.openWidth
+                    width: Units.gu(0.2)
+                    height: parent.height
+                    color: "white"
+                }
+                Text {
+                    id: textLabel
+                    visible: parent.isPhone
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: parent.openWidth + Units.gu(1.5)
+                    text: "Text"
+                    color: "white"
+                    font.pixelSize: Units.gu(1.9)
+                }
+                MouseArea {
+                    id: textTap
+                    objectName: "circleSearchCodeText" + index
+                    enabled: parent.isPhone
+                    visible: parent.isPhone
+                    anchors.fill: parent
+                    anchors.margins: -Units.gu(0.8)
+                    anchors.leftMargin: parent.openWidth
+                    onClicked: { overlay._stopEditing(); overlay._sendText(modelData.target); }
                 }
             }
         }
@@ -1492,6 +1524,12 @@ Item {
         overlay.close();
     }
 
+    // A new message to that number, still to be written
+    function _sendText(number) {
+        overlay.launcher.launch("org.webosports.app.messaging", { "target": "sms:" + number });
+        overlay.close();
+    }
+
     // Always translates the pristine recognised text (never a prior
     // translation) into overlay.targetLang; source is auto-detected.
     function _translate(text) {
@@ -1971,6 +2009,14 @@ Item {
                          : overlay._firstPhone(overlay.shownText) !== "" ? "Call"
                          : overlay.searchHasChoice ? "Search ▾" : "Search"
                     onActivated: if (searches) overlay._searchTapped(primaryButton); else overlay._primary()
+                }
+                // Beside Call
+                ActionButton {
+                    objectName: "circleSearchText"
+                    label: "Text"
+                    visible: overlay.recognisedText !== "" && overlay._firstUrl(overlay.shownText) === ""
+                             && overlay._firstPhone(overlay.shownText) !== ""
+                    onActivated: { overlay._stopEditing(); overlay._sendText(overlay._firstPhone(overlay.shownText)); }
                 }
                 ActionButton { label: "Copy"; objectName: "circleSearchCopy"; visible: overlay.recognisedText !== ""; onActivated: { overlay._stopEditing(); overlay._copy(overlay.displayText); } }
                 // Picking the language is what translates. It says which one

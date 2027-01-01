@@ -344,10 +344,44 @@ Item {
             verify(call && call.visible, "before anything was tapped");
             compare(button("circleSearchCodeLabel0").text, "Call");
             verify(call.x > 210 && call.y < 150 && call.y + call.height > 150, "after the number, not on it");
-            mouseClick(call);
+            mouseClick(call, call.openWidth / 2);
             compare(root.launches[0].id, "org.webosports.app.phone");
             compare(root.launches[0].params.target, "tel:5551234567");
             compare(overlay.phase, "idle");
+        }
+
+        function test_a_phone_number_can_be_sent_a_text() {
+            openForPictures();
+            readScreen([word("+4930123456", 40, 140, 130)]);
+            var call = button("circleSearchCode0");
+            mouseClick(call, call.width - 5);
+            compare(root.launches.length, 1);
+            compare(root.launches[0].id, "org.webosports.app.messaging");
+            compare(root.launches[0].params.target, "sms:+4930123456");
+            compare(overlay.phase, "idle");
+        }
+
+        function test_a_link_has_no_text_button() {
+            openForPictures();
+            answer(take("readCodes"), { codes: [{ text: "https://example.com", box: qrBox }] });
+            verify(!button("circleSearchCodeText0").visible);
+            var link = button("circleSearchCode0");
+            mouseClick(link, link.width - 5);
+            compare(root.launches[0].id, "org.webosports.app.atlas");
+        }
+
+        function test_the_sheet_sends_a_text_to_a_selected_number() {
+            openOverlay();
+            readScreen(screenWords.concat([word("+4930123456", 40, 240, 130)]));
+            mouseClick(overlay, 130, 110);
+            verify(!button("circleSearchText").visible, "not for words");
+            overlay.close();
+            openOverlay();
+            readScreen([word("+4930123456", 40, 140, 130)]);
+            mouseClick(overlay, 100, 150);
+            press("circleSearchText");
+            compare(root.launches[0].id, "org.webosports.app.messaging");
+            compare(root.launches[0].params.target, "sms:+4930123456");
         }
 
         function test_a_call_button_covers_no_text() {
