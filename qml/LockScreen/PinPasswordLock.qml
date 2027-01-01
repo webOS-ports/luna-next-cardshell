@@ -21,6 +21,7 @@ import LuneOS.Service 1.0
 import LunaNext.Common 0.1
 import LuneOS.Passcode 1.0
 
+import "../Utils" as Utils
 import "../Connectors"
 import "Lockout.js" as Lockout
 
@@ -104,19 +105,17 @@ Item {
     height: buttonGrid.y + buttonGrid.height + pinPasswordLock.edgeOffset + margin + buttonSpacing;
     focus: true;
 
-    BorderImage {
-        source: "../images/popup-bg.png"
+    Utils.ArtBorderImage {
+        source: Qt.resolvedUrl("../images/popup-bg.png")
         width: parent.width;
         height: parent.height;
-        //border { left: Units.gu(35/10); top: Units.gu(40/10); right: Units.gu(35/10); bottom: Units.gu(40/10) }
         border { left: 35; top: 40; right: 35; bottom: 40 }
-        smooth: true
     }
 
     Text {
         id: titleText;
         font.family: "Prelude"
-        font.pixelSize: FontUtils.sizeToPixels("large") //18 //todo
+        font.pixelSize: Utils.WebOSPx.px(18)
         font.bold: true;
         color: "#FFF";
         anchors.horizontalCenter: parent.horizontalCenter

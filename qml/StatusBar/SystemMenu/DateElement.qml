@@ -21,6 +21,7 @@ import QtQml 2.2
 import LunaNext.Common 0.1
 
 MenuListEntry {
+    id: dateElement
     property int ident: 0
 
     // The date only shows while the system menu is open. It is brought up to
@@ -63,6 +64,10 @@ MenuListEntry {
         Text {
             id: dateText
             x: ident;
+            // A long date gets smaller, not cut off
+            width: dateElement.width - 2 * ident
+            fontSizeMode: Text.HorizontalFit
+            elide: Text.ElideRight
             color: "#AAA";
             font.bold: false;
             font.pixelSize: FontUtils.sizeToPixels("medium") //16

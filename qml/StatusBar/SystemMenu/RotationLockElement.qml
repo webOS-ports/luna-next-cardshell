@@ -50,8 +50,8 @@ MenuListEntry {
             Image {
                 id: lockIndicatorOn
                 visible: !locked
-                width: Units.gu(3.2)
-                height: Units.gu(3.2)
+                width: Units.gu(2.4)
+                height: Units.gu(2.4)
                 x: parent.width - width - iconSpacing - rightMarging
                 anchors.verticalCenter: parent.verticalCenter
 
@@ -61,8 +61,8 @@ MenuListEntry {
             Image {
                 id: lockIndicatorOff
                 visible: locked
-                width: Units.gu(3.2)
-                height: Units.gu(3.2)
+                width: Units.gu(2.4)
+                height: Units.gu(2.4)
                 x: parent.width - width - iconSpacing - rightMarging
                 anchors.verticalCenter: parent.verticalCenter
 

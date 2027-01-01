@@ -20,6 +20,7 @@ import LuneOS.Service 1.0
 import LunaNext.Common 0.1
 import LuneOS.Passcode 1.0
 
+import "../Utils" as Utils
 import "Lockout.js" as Lockout
 
 /*
@@ -100,18 +101,17 @@ Item {
         NumberAnimation { id: fadeAnim; duration: 300 }
     }
 
-    BorderImage {
-        source: "../images/popup-bg.png"
+    Utils.ArtBorderImage {
+        source: Qt.resolvedUrl("../images/popup-bg.png")
         width: parent.width
         height: parent.height
         border { left: 35; top: 40; right: 35; bottom: 40 }
-        smooth: true
     }
 
     Text {
         id: titleText
         font.family: "Prelude"
-        font.pixelSize: FontUtils.sizeToPixels("large")
+        font.pixelSize: Utils.WebOSPx.px(18)
         font.bold: true
         color: "#FFF"
         anchors.horizontalCenter: parent.horizontalCenter

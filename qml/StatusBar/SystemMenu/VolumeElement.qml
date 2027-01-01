@@ -64,8 +64,8 @@ MenuListEntry {
             Image {
                 id: imgLess
                 source: "../../images/statusbar/volume-less.png"
-                width: Units.gu(3.2)
-                height: Units.gu(3.2)
+                width: Units.gu(2.4)
+                height: Units.gu(2.4)
                 x: margin
                 y: volumeElement.height/2 - height/2
             }
@@ -73,8 +73,8 @@ MenuListEntry {
             Image {
                 id: imgMore
                 source: "../../images/statusbar/volume-more.png"
-                width: Units.gu(3.2)
-                height: Units.gu(3.2)
+                width: Units.gu(2.4)
+                height: Units.gu(2.4)
                 x: volumeContent.width - width - margin
                 y: volumeElement.height/2 - height/2
             }

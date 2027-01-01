@@ -84,14 +84,21 @@ Item {
         width: Units.gu(2) 
     }
 
-    Image {
+    Item {
         id: lock
         x: sigStrength.x - width - iconSpacing
         anchors.verticalCenter: parent.verticalCenter
         visible: securityType !== NetworkService.SecurityNone
-        source: "../../images/statusbar/system-menu-lock.png"
         height: Units.gu(2.3)
-        width: Units.gu(2) 
+        width: Units.gu(2)
+
+        // webOS's image had an empty margin around the lock, this one has none
+        Image {
+            anchors.centerIn: parent
+            source: "../../images/statusbar/system-menu-lock.png"
+            height: Units.gu(1.7)
+            width: Units.gu(1.2)
+        }
     }
 
     Image {

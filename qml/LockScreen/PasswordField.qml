@@ -18,6 +18,7 @@
 
 import QtQuick 2.4
 import LunaNext.Common 0.1
+import "../Utils" as Utils
 
 Item {
     property bool isPIN: false;
@@ -72,7 +73,7 @@ Item {
         horizontalAlignment: isPIN ? TextInput.AlignHCenter : TextInput.AlignLeft;
         color: isPIN ? "#FFF" : "#000";
         font.bold: true;
-        font.pixelSize: FontUtils.sizeToPixels("large")//18
+        font.pixelSize: Utils.WebOSPx.px(18)
         //font.letterSpacing is disabled due to LNC crash on TP currently
         //font.letterSpacing: 2
         font.family: "Prelude"
@@ -81,7 +82,7 @@ Item {
         id: hintText
         visible: inputField.text.length == 0;
         color: "#9C9C9C";
-        font.pixelSize: FontUtils.sizeToPixels("large")
+        font.pixelSize: Utils.WebOSPx.px(17)
         font.family: "Prelude"
         width: parent.width - Units.gu(20/10);
         anchors.verticalCenter: parent.verticalCenter
