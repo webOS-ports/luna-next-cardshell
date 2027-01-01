@@ -273,3 +273,33 @@ function textOf(words, indexes) {
                + line.words.map(function (word) { return word.text; }).join(" ");
     }, "");
 }
+
+//! The rect around the block of text that word is in: the words of about its
+//! size that are a space or a line apart from it, or from each other
+function blockAround(words, index) {
+    var inBlock = [index], seen = {};
+    seen[index] = true;
+    for (var n = 0; n < inBlock.length; ++n) {
+        var word = words[inBlock[n]];
+        words.forEach(function (other, i) {
+            if (seen[i] || other.angle !== word.angle)
+                return;
+            var small = Math.min(word.h, other.h), large = Math.max(word.h, other.h);
+            var apartX = Math.max(other.x - word.x - word.w, word.x - other.x - other.w);
+            var apartY = Math.max(other.y - word.y - word.h, word.y - other.y - other.h);
+            if (large < 2 * small && (apartY < 0 ? apartX < 1.5 * small : apartX < 0 && apartY < 1.2 * small)) {
+                seen[i] = true;
+                inBlock.push(i);
+            }
+        });
+    }
+    var left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    inBlock.forEach(function (i) {
+        var box = around(words[i]);
+        left = Math.min(left, box.x);
+        top = Math.min(top, box.y);
+        right = Math.max(right, box.x + box.w);
+        bottom = Math.max(bottom, box.y + box.h);
+    });
+    return { x: left, y: top, w: right - left, h: bottom - top };
+}
