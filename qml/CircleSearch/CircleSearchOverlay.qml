@@ -19,6 +19,7 @@ import QtQuick 2.12
 import LunaNext.Common 0.1
 import LuneOS.Service 1.0
 import LuneOS.System 1.0
+import QtQuick.Controls.LuneOS 2.0 as LuneOS
 
 import "../Utils"
 import "WordSelection.js" as WordSelection
@@ -80,6 +81,13 @@ Item {
     //! the overlay goes away with it.
     property bool screenLocked: false
     onScreenLockedChanged: if (screenLocked && phase !== "idle") close()
+
+    // The colours of webOS's applications, as its toaster has them
+    readonly property color textColor: "#333333"
+    readonly property color dimColor: "#666666"
+    readonly property color linkColor: "#1f5f9e"
+    readonly property color accentColor: "#2071bb"
+    readonly property string artDir: "../images/circlesearch/"
 
     //! The words read so far, in captured-image pixels, and the indexes of the
     //! selected ones (WordSelection)
@@ -512,7 +520,7 @@ Item {
                 ctx.lineWidth = Units.gu(0.5);
                 ctx.lineCap = "round";
                 ctx.lineJoin = "round";
-                ctx.strokeStyle = "#4c8bf5";
+                ctx.strokeStyle = String(overlay.accentColor);
                 ctx.globalAlpha = 0.9;
                 ctx.beginPath();
                 ctx.moveTo(points[0].x, points[0].y);
@@ -568,7 +576,7 @@ Item {
                                         : Math.round(modelData.bottom / overlay.imageScaleY) - y
                 radius: modelData.joined ? 0 : Units.gu(0.3)
                 // Thin enough for the text to stay readable under it
-                color: "#664c8bf5"
+                color: "#4dffdd33"
             }
         }
 
@@ -627,7 +635,7 @@ Item {
                 }
                 function drop() { }
                 visible: !!word && overlay.phase === "result"
-                color: "#4c8bf5"
+                color: overlay.accentColor
                 width: Units.gu(2)
                 readonly property var end: word ? WordSelection.endOf(word, atStart, Units.gu(1) * overlay.imageScaleY) : null
                 at: end ? Qt.point(end.x / overlay.imageScaleX, end.y / overlay.imageScaleY) : Qt.point(0, 0)
@@ -696,7 +704,7 @@ Item {
                 readonly property real middleY: (modelData.box.y + modelData.box.h / 2) / overlay.imageScaleY
                 // A phone number can be sent a text too: that half is at the end
                 readonly property bool isPhone: modelData.kind === "phone"
-                readonly property real openWidth: codeLabel.implicitWidth + Units.gu(3)
+                readonly property real openWidth: codeLabel.width + Units.gu(modelData.beside ? 3 : 1.2)
                 width: openWidth + (isPhone ? textLabel.implicitWidth + Units.gu(3) : 0)
                 height: codeLabel.implicitHeight + Units.gu(1.6)
                 // Beside a phone number, which is to be read
@@ -704,10 +712,16 @@ Item {
                                                                 : Qt.point(middleX - width / 2, middleY - height / 2)
                 x: Math.max(Units.gu(0.8), Math.min(overlay.width - width - Units.gu(0.8), place.x))
                 y: Math.max(Units.gu(0.8), Math.min(overlay.height - height - Units.gu(0.8), place.y))
-                radius: height / 2
-                color: codeTap.pressed || textTap.pressed ? "#3367d6" : "#4c8bf5"
-                border.width: Units.gu(0.2)
+                radius: Units.gu(0.5)
+                color: overlay.accentColor
+                border.width: Units.gu(0.1)
                 border.color: "white"
+
+                Art {
+                    anchors.fill: parent
+                    source: overlay.artDir + (codeTap.pressed || textTap.pressed ? "button-down.png" : "button-up.png")
+                    border { left: 6; top: 6; right: 6; bottom: 6 }
+                }
 
                 Text {
                     id: codeLabel
@@ -715,12 +729,16 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.horizontalCenter: parent.left
                     anchors.horizontalCenterOffset: parent.openWidth / 2
-                    width: Math.min(implicitWidth, overlay.width - Units.gu(4.6))
+                    // No wider than the code: what is beside it is to be read,
+                    // and tapped, too
+                    elide: Text.ElideRight
+                    width: modelData.beside ? implicitWidth
+                         : Math.min(implicitWidth, Math.max(Units.gu(7), modelData.box.w / overlay.imageScaleX - Units.gu(1.2)))
                     // Never as markup: it is whatever the code says
                     textFormat: Text.PlainText
                     text: modelData.label
                     color: "white"
-                    font.pixelSize: Units.gu(1.9)
+                    font.pixelSize: Units.gu(modelData.beside ? 1.9 : 1.7)
                 }
                 MouseArea {
                     id: codeTap
@@ -732,7 +750,7 @@ Item {
                 Rectangle {
                     visible: parent.isPhone
                     x: parent.openWidth
-                    width: Units.gu(0.2)
+                    width: Units.gu(0.1)
                     height: parent.height
                     color: "white"
                 }
@@ -782,7 +800,7 @@ Item {
         visible: overlay.captured
         color: "transparent"
         border.width: Units.gu(0.4)
-        border.color: "#4c8bf5"
+        border.color: overlay.accentColor
     }
 
     // --- hint while selecting ----------------------------------------------
@@ -799,8 +817,15 @@ Item {
         visible: wanted && opacity > 0
         width: hintText.width + Units.gu(4)
         height: hintText.height + Units.gu(2)
-        radius: height / 2
-        color: "#f0202020"
+        color: "transparent"
+
+        Art {
+            anchors.fill: parent
+            anchors.margins: -Units.gu(1)
+            density: 1
+            source: "../images/popup-bg.png"
+            border { left: 26; top: 30; right: 26; bottom: 30 }
+        }
 
         // Long enough to read it, then out of the way
         SequentialAnimation {
@@ -828,8 +853,14 @@ Item {
         visible: overlay.phase === "selecting" && strokeCanvas.points.length === 0
         width: selectAllText.width + Units.gu(3)
         height: selectAllText.height + Units.gu(1.2)
-        radius: height / 2
-        color: selectAllTap.pressed ? "#f0515153" : "#f0202020"
+        radius: Units.gu(0.5)
+        color: "#4b4b4b"
+
+        Art {
+            anchors.fill: parent
+            source: overlay.artDir + (selectAllTap.pressed ? "button-down.png" : "button-up.png")
+            border { left: 6; top: 6; right: 6; bottom: 6 }
+        }
 
         Text {
             id: selectAllText
@@ -1638,8 +1669,15 @@ Item {
         visible: busy.visible
         width: busy.width + Units.gu(5)
         height: busy.height + Units.gu(4)
-        radius: Units.gu(2)
-        color: "#f0202020"
+        color: "transparent"
+
+        Art {
+            anchors.fill: parent
+            anchors.margins: -Units.gu(1)
+            density: 1
+            source: "../images/popup-bg.png"
+            border { left: 26; top: 30; right: 26; bottom: 30 }
+        }
     }
 
     Column {
@@ -1667,7 +1705,7 @@ Item {
                 ctx.beginPath();
                 ctx.arc(cx, cy, r, 0, 2 * Math.PI);
                 ctx.stroke();
-                ctx.strokeStyle = "#4c8bf5";       // bright accent arc
+                ctx.strokeStyle = String(overlay.accentColor);       // bright accent arc
                 ctx.beginPath();
                 ctx.arc(cx, cy, r, -Math.PI / 2, Math.PI);
                 ctx.stroke();
@@ -1706,26 +1744,30 @@ Item {
     //! one prominent/primary action is drawn in the accent colour, used
     //! sparingly, while every other action takes the neutral default. Both
     //! carry an immediate pressed state, as every tappable webOS control must.
-    component ActionButton: Rectangle {
+    component ActionButton: Item {
         id: button
-        property alias label: btnLabel.text
+        property string label: ""
         property bool primary: false
         signal activated()
         //! As wide as its label needs, before its share of what is left of the row
-        readonly property real ownWidth: btnLabel.implicitWidth + Units.gu(3)
+        readonly property real ownWidth: Math.ceil(labelSize.advanceWidth) + Units.gu(2.6)
         width: ownWidth + (parent && parent.share ? parent.share : 0)
-        height: Units.gu(5)
-        radius: Units.gu(0.8)
-        color: primary ? (tap.pressed ? "#3367d6" : "#4c8bf5")
-                       : (tap.pressed ? "#515153" : "#3a3a3c")
-        Text {
-            id: btnLabel
-            anchors.centerIn: parent
-            color: "white"
-            font.pixelSize: Units.gu(1.9)
+        height: Units.gu(4.4)
+
+        TextMetrics { id: labelSize; font: styled.font; text: button.label }
+        LuneOS.Button {
+            id: styled
+            anchors.fill: parent
+            leftPadding: 0
+            rightPadding: 0
+            text: button.label
             font.bold: button.primary
+            // The field keeps the focus until the button's own action ends it
+            focusPolicy: Qt.NoFocus
+            LuneOS.LuneOSButton.mainColor: button.primary ? LuneOS.LuneOSButton.blueColor
+                                         : LuneOS.LuneOSButton.secondaryColor
+            onClicked: button.activated()
         }
-        MouseArea { id: tap; anchors.fill: parent; onClicked: button.activated() }
     }
 
     // Beside the sheet while typing in it: done with that, and only that
@@ -1746,9 +1788,15 @@ Item {
         // tap on, and it is clear of the keyboard
         readonly property real maximumHeight: !overlay.editing ? parent.height - gestureReserve - Units.gu(8)
                                               : overlay.keyboardTop > 0 ? overlay.keyboardTop - Units.gu(1) : parent.height * 0.5
-        color: "#1e1e1e"
-        radius: Units.gu(1.5)
+        color: "transparent"
         visible: overlay.phase === "result" || overlay.phase === "error"
+
+        // webOS's toaster, which slides up from the bottom
+        Art {
+            anchors.fill: parent
+            source: overlay.artDir + "toaster-dialog.png"
+            border { left: 30; top: 30; right: 30; bottom: 4 }
+        }
 
         // The virtual gesture area owns the bottom strip of the screen. Reserve
         // its full depth (strip height plus any notch inset below it) so the
@@ -1803,7 +1851,7 @@ Item {
             anchors.rightMargin: Units.gu(1)
             text: overlay.pictureOnly ? "Search for this image?" : overlay.displayText
             textFormat: Text.PlainText
-            color: "white"
+            color: overlay.textColor
             elide: Text.ElideRight
             maximumLineCount: 1
             font.pixelSize: Units.gu(2)
@@ -1815,7 +1863,7 @@ Item {
             anchors.right: parent.right
             anchors.rightMargin: Units.gu(2)
             text: "▴"
-            color: "#aaaaaa"
+            color: overlay.dimColor
             font.pixelSize: Units.gu(2)
         }
 
@@ -1831,7 +1879,7 @@ Item {
                 width: parent.width
                 visible: overlay.phase === "result" && overlay.isIdentify && !overlay.translatedShown
                 text: "Looks like"
-                color: "#aaaaaa"
+                color: overlay.dimColor
                 font.pixelSize: Units.gu(1.7)
             }
 
@@ -1843,7 +1891,7 @@ Item {
                 text: overlay.phase === "error" ? overlay.statusText
                       : !overlay.pictureOnly ? ""
                       : overlay.noTextHere ? "No text found here. Search for this image?" : "Search for this image?"
-                color: "white"
+                color: overlay.textColor
                 wrapMode: Text.Wrap
                 maximumLineCount: 6
                 elide: Text.ElideRight
@@ -1857,10 +1905,17 @@ Item {
                 width: parent.width
                 height: fieldView.height + Units.gu(2)
                 visible: sheet.hasField
-                radius: Units.gu(0.8)
-                color: "#2c2c2e"
+                radius: Units.gu(0.7)
+                color: "transparent"
                 border.width: overlay.editing ? Units.gu(0.2) : 0
-                border.color: "#4c8bf5"
+                border.color: overlay.accentColor
+
+                Art {
+                    z: -1
+                    anchors.fill: parent
+                    source: overlay.artDir + "input-default.png"
+                    border { left: 9; top: 9; right: 9; bottom: 9 }
+                }
 
                 Flickable {
                     id: fieldView
@@ -1918,8 +1973,9 @@ Item {
                         onCursorRectangleChanged: if (activeFocus) fieldView.show(cursorRectangle)
                         onCursorPositionChanged: Qt.callLater(overlay._tellKeyboard)
                         onSelectedTextChanged: Qt.callLater(overlay._tellKeyboard)
-                        color: "white"
-                        selectionColor: "#4c8bf5"
+                        color: overlay.textColor
+                        selectionColor: "#ffea58"
+                        selectedTextColor: "black"
                         wrapMode: TextEdit.Wrap
                         textFormat: TextEdit.PlainText
                         font.pixelSize: Units.gu(2)
@@ -1971,7 +2027,7 @@ Item {
                 objectName: "circleSearchToggle"
                 visible: overlay.phase === "result" && overlay.translation !== ""
                 text: overlay.translatedShown ? "Show original" : "Show translation"
-                color: "#4c8bf5"
+                color: overlay.linkColor
                 font.pixelSize: Units.gu(1.9)
                 MouseArea {
                     anchors.fill: parent
@@ -2026,7 +2082,9 @@ Item {
                     id: translateButton
                     objectName: "circleSearchTranslate"
                     label: (overlay.translatedShown ? overlay._langName(overlay.targetLang) : "Translate to") + " ▾"
+                    // Not for a phone number
                     visible: overlay.translateConfigured && overlay.recognisedText !== ""
+                             && overlay._firstPhone(overlay.shownText) === ""
                     onActivated: { overlay._stopEditing(); overlay.langPickerOpen = true; }
                 }
                 // The picture in the box, when there is no text in it. With text
@@ -2086,10 +2144,14 @@ Item {
             x: Math.max(edge, Math.min(dropDown.buttonRight > 0 ? dropDown.buttonRight - width : dropDown.buttonLeft,
                                       parent.width - width - edge))
             y: dropDown.buttonTop - Units.gu(0.5) - height
-            color: "#2c2c2e"
-            radius: Units.gu(1)
-            border.width: Units.gu(0.1)
-            border.color: "#5a5a5e"
+            color: "transparent"
+
+            Art {
+                anchors.fill: parent
+                anchors.margins: -Units.gu(0.9)
+                source: overlay.artDir + "menu-background.png"
+                border { left: 24; top: 24; right: 24; bottom: 24 }
+            }
 
             MouseArea { anchors.fill: parent }
 
@@ -2109,13 +2171,27 @@ Item {
                     objectName: dropDown.rowName + modelData.code
                     width: ListView.view ? ListView.view.width : 0
                     height: Units.gu(5)
-                    radius: Units.gu(0.6)
-                    color: rowTap.pressed ? "#515153" : "transparent"
+                    color: rowTap.pressed ? "#40000000" : "transparent"
+                    // The rule under a row: dark, and a light one below it
+                    Rectangle {
+                        visible: index < dropDown.rows.length - 1
+                        y: parent.height - 2 * height
+                        width: parent.width
+                        height: Math.max(1, Units.gu(0.1))
+                        color: "#adadad"
+                    }
+                    Rectangle {
+                        visible: index < dropDown.rows.length - 1
+                        y: parent.height - height
+                        width: parent.width
+                        height: Math.max(1, Units.gu(0.1))
+                        color: "#ececec"
+                    }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         x: Units.gu(1.2)
                         text: modelData.name
-                        color: "white"
+                        color: overlay.textColor
                         font.pixelSize: Units.gu(1.9)
                     }
                     MouseArea { id: rowTap; anchors.fill: parent; onClicked: dropDown.chosen(modelData.code) }
