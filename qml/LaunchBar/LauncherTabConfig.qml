@@ -30,6 +30,26 @@ import LuneOS.Service 1.0
  * This is read once for all tabs rather than once per tab, so a tab can tell
  * "this app was placed somewhere else" from "this app was never placed", which
  * is what keeps an app the user dragged out of a tab from coming back into it.
+ *
+ * It also keeps the tabs the user made and the names they gave tabs (webOS CE's
+ * tab editing, LunaCE pagetabbar.cpp and dimensionslauncher.cpp), as
+ * org.webosports.lunalaunchertabs:1 objects:
+ *   tabId: string    a built-in tab's title ("Apps"), or "usertab_..." for one
+ *                    the user added
+ *   label: string    the name shown, "" for a built-in tab's own
+ *   pos: int         the order of the user's tabs, after the built-in ones
+ *   user: bool       added by the user, so it can be deleted
+ *
+ * A tab is always known by its tabId, never its name, so renaming one leaves
+ * the placements on it where they are.
+ *
+ * And the app groups (webOS CE's launcher folders, LunaCE groupicon.cpp), as
+ * org.webosports.lunalaunchergroups:1 objects:
+ *   groupId: string  "group_...", placed on a tab like an app, by the
+ *                    org.webosports.lunalaunchertab objects above
+ *   name: string
+ *   members: [string] the app ids in it, in order; they have no placement
+ *                    of their own while they are in it
  */
 QtObject {
     id: launcherTabConfig
@@ -40,6 +60,138 @@ QtObject {
 
     function placementOf(appId) {
         return placements[appId];
+    }
+
+    //! At most this many tabs, the four built-in ones included (LunaCE
+    //! PageTabBar MaxTabs); the Android tab is not counted, it is optional
+    readonly property int maxTabs: 6
+    readonly property int builtInTabCount: 4
+
+    //! The tabs the user added, in order: [{ tabId, label }]. Reassigned as a
+    //! whole on every change.
+    property var userTabs: []
+    //! tabId -> the name the user gave a built-in tab
+    property var labels: ({})
+
+    readonly property bool canAddTab: builtInTabCount + userTabs.length < maxTabs
+
+    function labelOf(tabId) {
+        for (var i = 0; i < userTabs.length; ++i)
+            if (userTabs[i].tabId === tabId)
+                return userTabs[i].label;
+        return labels[tabId] || "";
+    }
+
+    //! groupId -> { name: string, members: [appId] }. Reassigned as a whole on
+    //! every change. A change does not rebuild the tabs by itself: the launcher
+    //! saves its layout straight after, and that does (see FullLauncher).
+    property var groups: ({})
+    //! LunaCE reorderablepage.cpp: a new group's name
+    readonly property string defaultGroupName: "Group"
+
+    //! The group an app is in, or ""
+    function groupOf(appId) {
+        for (var g in groups)
+            if (groups[g].members.indexOf(appId) >= 0)
+                return g;
+        return "";
+    }
+    function isGroup(id) {
+        return String(id).indexOf("group_") === 0;
+    }
+
+    function __copyGroups() {
+        var copy = {};
+        for (var g in groups)
+            copy[g] = { name: groups[g].name, members: groups[g].members.slice() };
+        return copy;
+    }
+
+    //! Two apps make a new group (dropped onto targetId); its id
+    function makeGroup(targetId, droppedId) {
+        var copy = __copyGroups();
+        var groupId = "group_" + Date.now().toString(36) + Math.floor(Math.random() * 1e9).toString(36);
+        copy[groupId] = { name: defaultGroupName, members: [targetId, droppedId] };
+        groups = copy;
+        __persistGroups();
+        return groupId;
+    }
+    function addToGroup(groupId, appId) {
+        var copy = __copyGroups();
+        if (!copy[groupId] || copy[groupId].members.indexOf(appId) >= 0)
+            return;
+        copy[groupId].members.push(appId);
+        groups = copy;
+        __persistGroups();
+    }
+    //! Takes an app out of its group; a group left with one member is no
+    //! more (LunaCE README: it dissolves). The members left, in order.
+    function removeFromGroup(groupId, appId) {
+        var copy = __copyGroups();
+        if (!copy[groupId])
+            return [];
+        var members = copy[groupId].members.filter(function(m) { return m !== appId; });
+        if (members.length < 2)
+            delete copy[groupId];
+        else
+            copy[groupId].members = members;
+        groups = copy;
+        __persistGroups();
+        return members;
+    }
+    function renameGroup(groupId, name) {
+        name = String(name).trim();
+        var copy = __copyGroups();
+        if (!copy[groupId] || name.length === 0)
+            return;
+        copy[groupId].name = name;
+        groups = copy;
+        __persistGroups();
+    }
+
+    function isUserTab(tabId) {
+        return String(tabId).indexOf("usertab_") === 0;
+    }
+
+    function renameTab(tabId, label) {
+        label = String(label).trim();
+        if (label.length === 0)
+            return;
+        if (isUserTab(tabId)) {
+            var tabs = userTabs.slice();
+            for (var i = 0; i < tabs.length; ++i)
+                if (tabs[i].tabId === tabId)
+                    tabs[i] = { tabId: tabId, label: label };
+            userTabs = tabs;
+        }
+        else {
+            var newLabels = {};
+            for (var k in labels)
+                newLabels[k] = labels[k];
+            newLabels[tabId] = label;
+            labels = newLabels;
+        }
+        __persistTabs();
+    }
+
+    //! A new, empty tab at the end (LauncherObject::createUserTab); its tabId
+    function addTab(label) {
+        label = String(label).trim();
+        if (!canAddTab || label.length === 0)
+            return "";
+        var tabId = "usertab_" + Date.now().toString(36) + Math.floor(Math.random() * 1e9).toString(36);
+        userTabs = userTabs.concat([{ tabId: tabId, label: label }]);
+        __persistTabs();
+        return tabId;
+    }
+
+    //! Takes a tab the user added away. Its apps are the caller's to move
+    //! first (LauncherObject::deleteUserTab sends them to the first tab).
+    function removeTab(tabId) {
+        if (!isUserTab(tabId))
+            return;
+        userTabs = userTabs.filter(function(t) { return t.tabId !== tabId; });
+        __persistTabs();
     }
 
     /*
@@ -83,6 +235,72 @@ QtObject {
                   {query: {from: "org.webosports.lunalaunchertab:1",
                            orderBy: "pos", desc: false}},
                   __handleFindResult);
+        __queryDB("find",
+                  {query: {from: "org.webosports.lunalaunchertabs:1",
+                           orderBy: "pos", desc: false}},
+                  __handleTabsResult);
+        __queryDB("find",
+                  {query: {from: "org.webosports.lunalaunchergroups:1"}},
+                  __handleGroupsResult);
+    }
+
+    function __handleGroupsResult(message) {
+        var result = JSON.parse(message.payload);
+        var newGroups = {};
+        if (result && result.results) {
+            for (var i = 0; i < result.results.length; ++i) {
+                var obj = result.results[i];
+                if (obj.groupId && obj.members && obj.members.length >= 2)
+                    newGroups[obj.groupId] = { name: obj.name || defaultGroupName, members: obj.members };
+            }
+        }
+        groups = newGroups;
+        groupsLoaded();
+    }
+    //! The groups were read from db8: the tabs rebuild themselves with them
+    signal groupsLoaded()
+
+    function __persistGroups() {
+        if (Settings.isTestEnvironment)
+            return;
+        var objects = [];
+        for (var g in groups)
+            objects.push({ _kind: "org.webosports.lunalaunchergroups:1", groupId: g, name: groups[g].name, members: groups[g].members });
+        __queryDB("del", {query: {from: "org.webosports.lunalaunchergroups:1"}}, function (message) {
+            if (objects.length > 0)
+                __queryDB("put", {objects: objects}, function (message) {});
+        });
+    }
+
+    function __handleTabsResult(message) {
+        var result = JSON.parse(message.payload);
+        var tabs = [], newLabels = {};
+        if (result && result.results) {
+            for (var i = 0; i < result.results.length; ++i) {
+                var obj = result.results[i];
+                if (obj.user)
+                    tabs.push({ tabId: obj.tabId, label: obj.label });
+                else if (obj.label)
+                    newLabels[obj.tabId] = obj.label;
+            }
+        }
+        labels = newLabels;
+        userTabs = tabs.slice(0, maxTabs - builtInTabCount);
+    }
+
+    //! The whole tab list goes at once: it is a handful of objects
+    function __persistTabs() {
+        if (Settings.isTestEnvironment)
+            return;
+        var objects = [];
+        for (var k in labels)
+            objects.push({ _kind: "org.webosports.lunalaunchertabs:1", tabId: k, label: labels[k], pos: -1, user: false });
+        for (var i = 0; i < userTabs.length; ++i)
+            objects.push({ _kind: "org.webosports.lunalaunchertabs:1", tabId: userTabs[i].tabId, label: userTabs[i].label, pos: i, user: true });
+        __queryDB("del", {query: {from: "org.webosports.lunalaunchertabs:1"}}, function (message) {
+            if (objects.length > 0)
+                __queryDB("put", {objects: objects}, function (message) {});
+        });
     }
 
     function __handleFindResult(message) {
