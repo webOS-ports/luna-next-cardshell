@@ -61,8 +61,7 @@ Item {
         passwordField.clearAll();
     }
 
-    function setupDialog(isPIN, title, hintMessage, enforceLength, minLen) {
-        isPINEntry = isPIN;
+    function setupDialog(title, hintMessage, enforceLength, minLen) {
         titleText.text = title;
         enforceMinLength = enforceLength;
         minPassLength = minLen;
@@ -233,7 +232,7 @@ Item {
                 title = "Password incorrect";
             }
 
-            setupDialog(pinPasswordLock.isPINEntry, title, msg, false, 0);
+            setupDialog(title, msg, false, 0);
         }
     }
 

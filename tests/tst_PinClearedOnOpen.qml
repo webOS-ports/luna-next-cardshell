@@ -14,6 +14,10 @@ Item {
 
     PinPasswordLock { id: pin; visible: false }
 
+    // Bound to the lock mode, as LockScreen has it.
+    property string lockMode: "pin"
+    PinPasswordLock { id: bound; visible: false; isPINEntry: lockMode === "pin" }
+
     function findField(item) {
         for (var i = 0; i < item.children.length; ++i) {
             var child = item.children[i];
@@ -73,6 +77,22 @@ Item {
             pin.visible = false;
             pin.visible = true;
             verify(hasTitle("Device Locked"));
+        }
+
+        // Only the lock mode says which pad it is. A wrong PIN used to fix it
+        // to PIN, and a password set later could not be typed.
+        function test_the_pad_follows_the_lock_mode_after_a_wrong_try_data() {
+            return [ { tag: "pin to password", from: "pin", to: "password" },
+                     { tag: "password to pin", from: "password", to: "pin" } ];
+        }
+
+        function test_the_pad_follows_the_lock_mode_after_a_wrong_try(data) {
+            lockMode = data.from;
+            bound.visible = true;
+            bound.handlePasscodeResult({ payload: JSON.stringify({ returnValue: false, retriesLeft: 4 }) });
+            bound.visible = false;
+            lockMode = data.to;
+            compare(bound.isPINEntry, data.to === "pin");
         }
     }
 }
