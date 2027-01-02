@@ -32,11 +32,11 @@ Item {
     //! How far this group still is from its new place after another one was
     //! closed (CardGroupListView's removeDisplaced)
     property real closeUpShift: 0
-    //! Keeps a new card's group in the middle while the list slides to it
-    //! (CardGroupListView.newGroup)
-    property real newCardShift: 0
+    //! Draws this group where the list's slide ends, while it slides
+    //! (CardGroupListView.settledFrom)
+    property real settledShift: 0
     transform: Translate { x: cardGroupDelegateItem.groupShift + cardGroupDelegateItem.closeUpShift
-                               + cardGroupDelegateItem.newCardShift }
+                               + cardGroupDelegateItem.settledShift }
 
     //! The pinch's spread, as a share of a card: widens the fan past its own
     //! step (CardGroupListView's PinchArea), LuneOS's own

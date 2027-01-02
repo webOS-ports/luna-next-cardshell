@@ -342,4 +342,47 @@ TestCase {
         card.destroy();
         fuzzyCompare(was[0][0], cardView.width / 2, 1);
     }
+
+    // A card dragged along the groups: the others slide out of its way, none
+    // jumps a place, and the card goes on for as long as it is held there.
+    function test_a_dragged_card_makes_no_group_jump_data() {
+        return [
+            { tag: "out of a pair to the right", sizes: [2, 1], from: 0, card: 1, way: 1, hold: 400, end: "[a] | [b] | [c]" },
+            { tag: "out of a pair to the left", sizes: [2, 1], from: 0, card: 0, way: -1, hold: 400, end: "[a] | [b] | [c]" },
+            { tag: "alone into the left group", sizes: [1, 1, 1], from: 1, card: 0, way: -1, hold: 400, end: "a [b] | [c]" },
+            { tag: "the last into the left group", sizes: [1, 1, 1], from: 2, card: 0, way: -1, hold: 400, end: "[a] | b [c]" },
+            { tag: "all the way right", sizes: [1, 1, 1], from: 0, card: 0, way: 1, hold: 3600, end: "[b] | [c] | [a]" },
+            { tag: "all the way left", sizes: [1, 1, 1], from: 2, card: 0, way: -1, hold: 3600, end: "[c] | [a] | [b]" }
+        ];
+    }
+    function test_a_dragged_card_makes_no_group_jump(data) {
+        var all = openCards(["a", "b", "c"]);
+        var w = [all.a, all.b, all.c];
+        for (var g = 0, n = 0; g < data.sizes.length; n += data.sizes[g++])
+            for (var c = 1; c < data.sizes[g]; ++c)
+                verify(groups.moveWindow(w[n + c], g, c));
+        list.listView.currentIndex = data.from;
+        waitForCards();
+        var held = groups.get(data.from).windowList.get(data.card).window;
+        // where no card of its group covers it
+        var x = centreOf(held) + (data.sizes[data.from] > 1 ? (data.card ? 40 : -90) : 0);
+        mousePress(cardView, x, 400);
+        tryVerify(function() { return list.draggedWindow === held; }, 2000, "the card was not lifted");
+        var rest = w.filter(function(window) { return window !== held; }), was = rest.map(centreOf);
+        var to = cardView.width / 2 + data.way * cardView.width * 0.46;
+        for (var k = 1, start = Date.now(); Date.now() - start < data.hold; ++k) {
+            if (k <= 8) mouseMove(cardView, x + (to - x) * k / 8, 400);
+            wait(10);
+            for (var i = 0; i < rest.length; ++i) {
+                var now = centreOf(rest[i]);
+                verify(Math.abs(now - was[i]) < list.cardWindowWidth / 2,
+                       rest[i].appId + " jumped from " + Math.round(was[i]) + " to " + Math.round(now));
+                was[i] = now;
+            }
+        }
+        mouseRelease(cardView, to, 400);
+        waitForCards();
+        compare(layout(), data.end);
+        fuzzyCompare(list.listView.currentItem.mapToItem(cardView, list.listView.currentItem.width / 2, 0).x, cardView.width / 2, 1);
+    }
 }

@@ -341,7 +341,7 @@ Item {
             // The last group goes from the middle: see lastGroupCloses
             onRowsAboutToBeRemoved: (parent, first, last) => {
                 internalListView.lastGroupCloses = first > 0 && first === count - 1 && first === internalListView.currentIndex
-                    && cardGroupListViewItem.isCardedViewActive && !cardGroupListViewItem.draggedWindow
+                    && cardGroupListViewItem.isCardedViewActive
                     && !get(first).windowList.get(0).window?.loadingCard;
             }
             onLoadingCardReplaced: (loadingCard, window) => cardGroupListViewItem.loadingCardReplaced(loadingCard, window)
@@ -384,7 +384,7 @@ Item {
             onActiveCardIndexChanged: cardGroupListViewItem.setFanPosition(index, -1)
             fanned: isCurrentGroup && cardGroupListViewItem.isCardedViewActive && !cardGroupListViewItem.stripTracked
             groupShift: cardGroupListViewItem.groupShift(index)
-            newCardShift: internalListView.newGroup >= 0 && index >= internalListView.newGroup ? internalListView.toMiddle : 0
+            settledShift: internalListView.settledFrom >= 0 && index >= internalListView.settledFrom ? internalListView.toMiddle : 0
 
             y: 0
             z: ListView.isCurrentItem ? 1 : 0
@@ -470,13 +470,21 @@ Item {
                 cardGroupListViewItem.stripOffset = -(cardWindowWidth + spacing);
                 stripBack.start();
             }
-            //! The group of a new card while the list slides to it, else -1. It
-            //! and the groups after it are drawn where the slide ends, so the
-            //! card comes up in the middle and only those before it move.
-            property int newGroup: -1
+            //! While the list slides to its current group: the groups from this
+            //! one on are drawn where the slide ends, and only those before it
+            //! move. Else -1. A new card's group, which comes up in the middle
+            //! so, and the groups after one put in or taken out by a drag.
+            property int settledFrom: -1
+            //! Slide to the current group, those from group on already there
+            function settleFrom(group) {
+                // not when it is there already, with animations off
+                settledFrom = Math.abs(toMiddle) < 0.5 ? -1 : group;
+            }
+            //! A dragged card steps to the left, out of its group or into the next
+            property bool stepsLeft: false
             //! How far the list still has to slide to its current group
             readonly property real toMiddle: currentItem ? contentX + preferredHighlightBegin - currentItem.x : 0
-            onToMiddleChanged: if( Math.abs(toMiddle) < 0.5 ) newGroup = -1
+            onToMiddleChanged: if( Math.abs(toMiddle) < 0.5 ) settledFrom = -1
             maximumFlickVelocity: width*10
             flickDeceleration: 0
 
@@ -617,7 +625,18 @@ Item {
             // middle: they are laid out at once, and drawn sliding there.
             removeDisplaced: Transition {
                 id: closeUp
+                // To the left the list slides as far as they close up: they
+                // stay where they are (settledFrom).
+                enabled: !internalListView.stepsLeft
                 NumberAnimation { property: "closeUpShift"; from: closeUp.ViewTransition.item.x - closeUp.ViewTransition.destination.x; to: 0; duration: AppTweaks.disableAnimations ? 0 : 300; easing.type: Easing.OutQuart }
+            }
+
+            // A card dragged out of its group to the left: that group and those
+            // after it make room, as above.
+            addDisplaced: Transition {
+                id: makeRoom
+                enabled: internalListView.stepsLeft
+                NumberAnimation { property: "closeUpShift"; from: makeRoom.ViewTransition.item.x - makeRoom.ViewTransition.destination.x; to: 0; duration: AppTweaks.disableAnimations ? 0 : 300; easing.type: Easing.OutQuart }
             }
 
             onCurrentIndexChanged: {
@@ -743,8 +762,8 @@ Item {
             DropArea {
                 anchors.fill: parent
 
-                onEntered: (drag) => cardGroupListViewItem.__dragMovedTo(mapToItem(internalListView, drag.x, drag.y))
-                onPositionChanged: (drag) => cardGroupListViewItem.__dragMovedTo(mapToItem(internalListView, drag.x, drag.y))
+                onEntered: (drag) => cardGroupListViewItem.__dragMovedTo(mapToItem(pinchArea, drag.x, drag.y))
+                onPositionChanged: (drag) => cardGroupListViewItem.__dragMovedTo(mapToItem(pinchArea, drag.x, drag.y))
             }
 
             function startDrag(window) {
@@ -891,7 +910,8 @@ Item {
         return null;
     }
 
-    // point is in internalListView's coordinates
+    // point is in the view's coordinates, not the list's: that is drawn off
+    // its place as it slides (stripOffset)
     function __dragMovedTo(point) {
         if( !draggedWindow ) return;
 
@@ -940,6 +960,7 @@ Item {
         var size = listCardGroupsModel.get(pos.group).windowList.count;
         var groups = listCardGroupsModel.count;
         var withinGroup = direction > 0 ? pos.card < size - 1 : pos.card > 0;
+        internalListView.stepsLeft = direction < 0 && !withinGroup;
 
         if( withinGroup ) {
             // Up or down its group
@@ -962,9 +983,18 @@ Item {
             return;
         }
 
+        internalListView.forceLayout();
+        internalListView.stepsLeft = false;
+
         var after = listCardGroupsModel.find(draggedWindow);
         if( !after ) return;
         internalListView.currentIndex = after.group;
+        // Out to the right: the new group and those after it; alone into the
+        // group on the left: those after the one that is gone
+        if( !withinGroup && size > 1 && direction > 0 )
+            internalListView.settleFrom(after.group);
+        else if( !withinGroup && size === 1 && direction < 0 )
+            internalListView.settleFrom(pos.group);
         reorderStep.interval = withinGroup ? 350 : 500;
         reorderStep.restart();
     }
@@ -1019,8 +1049,7 @@ Item {
         cancelCardDrag();
         var groupIndex = listCardGroupsModel.addLoadingCard(loadingCard);
         internalListView.currentIndex = groupIndex;
-        // not when it is there already, with animations off
-        internalListView.newGroup = Math.abs(internalListView.toMiddle) < 0.5 ? -1 : groupIndex;
+        internalListView.settleFrom(groupIndex);
     }
 
     //! Take a loading card out again. In the middle, the group before it
