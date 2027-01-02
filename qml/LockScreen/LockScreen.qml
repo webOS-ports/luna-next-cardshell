@@ -45,6 +45,8 @@ Item {
     property bool locked: false;
 
     property bool needKeyboard: pinPasswordLock.visible && deviceLockMode === "password"
+    //! Where the on-screen keyboard starts, or 0 while there is none
+    property real keyboardTop: 0
 
     property string deviceLockMode: "none"
 
@@ -789,11 +791,15 @@ Item {
         id: pinPasswordLock
 
         isPINEntry: deviceLockMode == "pin"
+        inputMethod: lockScreen.compositorInstance ? lockScreen.compositorInstance.inputMethod : null
 
         visible: lockScreen.state === "pin-password"
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.verticalCenter
-        anchors.verticalCenterOffset: (Qt.inputMethod.keyboardRectangle.height/2)*-1
+        // In the middle of what the keyboard leaves free. Not Qt's own
+        // inputMethod: that knows nothing of the keyboard the shell shows.
+        anchors.verticalCenterOffset: lockScreen.needKeyboard && lockScreen.keyboardTop > 0
+                                      ? Math.max(height, lockScreen.keyboardTop) / 2 - lockScreen.height / 2 : 0
 
         onUnlock: (token) => unlockDisplay(token)
         onCanceled: {

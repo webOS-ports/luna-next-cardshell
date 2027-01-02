@@ -687,8 +687,9 @@ WindowManager {
         compositorInstance: compositor
 
         // On top of everything (including fullscreen), and of Circle Search
-        // while its field is typed in
-        z: circleSearchOverlay.editing ? circleSearchOverlay.z + 1 : 4
+        // while its field is typed in, and of the lock screen for its password
+        z: circleSearchOverlay.editing ? circleSearchOverlay.z + 1
+           : lockScreen.needKeyboard ? lockScreen.z + 1 : 4
     }
 
     DockMode {
@@ -730,6 +731,8 @@ WindowManager {
         notificationsModel: notificationsModel
         compositorInstance: compositor
         alertShowing: alertWindowsAreaInstance.lockScreenAlertShowing
+        // Both start below the status bar
+        keyboardTop: overlaysManagerInstance.keyboardRect.height > 0 ? overlaysManagerInstance.keyboardRect.y : 0
 
         isFirstUse: false
 

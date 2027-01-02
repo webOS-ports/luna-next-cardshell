@@ -16,14 +16,33 @@
 *
 * LICENSE@@@ */
 
-import QtQuick 2.4
+import QtQuick 2.15
 import LunaNext.Common 0.1
 
 Item {
     property bool isPIN: false;
     property int maxPINLength:  30
     property int maxPassLength: 30
-    property alias enteredText: inputField.text
+    //! With what an input method has not committed yet: in T9 the last letter
+    //! waits there, and Done would leave it out.
+    readonly property string enteredText: inputField.text + inputField.preeditText
+
+    //! The compositor's input method, for the on-screen keyboard. The shell is
+    //! not one of the clients it is offered to, so without this the field only
+    //! takes a hardware keyboard.
+    property var inputMethod: null
+    property string keyboardSource: "PasswordKeyboard.qml" // for tests, which have no InputMethodBridge
+    //! Whether the password is being asked for
+    readonly property bool wanted: !isPIN && visible && enabled && !!inputMethod
+    onWantedChanged: _useKeyboard(wanted)
+
+    //! Enter, on the keyboard
+    signal accepted()
+
+    function _useKeyboard(use) {
+        if (keyboard.item)
+            keyboard.item.active = use;
+    }
 
     height: isPIN ? inputField.height + Units.gu(12/10) : Units.gu(50/10)
 
@@ -58,8 +77,21 @@ Item {
         smooth: true
     }
 
+    Loader {
+        id: keyboard
+        active: !isPIN && !!inputMethod
+        source: keyboardSource
+        onLoaded: {
+            item.inputMethod = inputMethod;
+            item.field = inputField;
+            _useKeyboard(wanted);
+        }
+    }
+
     TextInput {
         id: inputField;
+        onTextChanged: if (keyboard.item) keyboard.item.update()
+        onAccepted: parent.accepted()
         width: parent.width - Units.gu(16/10);
         anchors.verticalCenter: parent.verticalCenter;
         anchors.horizontalCenter: parent.horizontalCenter;
@@ -76,10 +108,20 @@ Item {
         //font.letterSpacing is disabled due to LNC crash on TP currently
         //font.letterSpacing: 2
         font.family: "Prelude"
+
+        // A tap brings the keyboard back after it was closed, or went to another field
+        TapHandler {
+            enabled: wanted
+            onTapped: {
+                _useKeyboard(false);
+                _useKeyboard(true);
+            }
+        }
     }
+
     Text {
         id: hintText
-        visible: inputField.text.length == 0;
+        visible: enteredText.length == 0;
         color: "#9C9C9C";
         font.pixelSize: FontUtils.sizeToPixels("large")
         font.family: "Prelude"
