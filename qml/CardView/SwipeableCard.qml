@@ -9,14 +9,26 @@ Item {
     property Component cardComponent
     property alias interactive: flickableArea.interactive
     property alias cardItem: cardLoader.item
+    //! A card pulled down is thrown away, as on webOS, instead of opened
+    property bool pullDownCloses: false
     //! How far the card is pulled down before it opens when let go: a
     //! quarter of the card view's height, so about a quarter of the screen.
-    //! On LunaSysMgr a card dragged down into the gesture area went back into
-    //! place and was opened; there was no downward throw (webOS 2.2.4).
     readonly property real openDistance: swipeableRoot.height * 0.25
+    //! How far down the finger has to pull the card for it to be thrown away
+    //! when let go: until the card's centre is below the card view, as in
+    //! LunaSysMgr (CardWindowManager::handleTouchEndMinimized). Let go of
+    //! sooner, it goes back into its place.
+    property real pullDownDistance: swipeableRoot.height * 0.5
+    //! How far down LunaSysMgr said the card was being stretched
+    //! (updateAngryCardThreshold: 0.30 of half the view's height).
+    readonly property real stretchDistance: swipeableRoot.height * 0.15
 
-    signal requestDestruction()
+    //! pulledDown: it was pulled down and let go, not thrown up
+    signal requestDestruction(bool pulledDown)
     signal requestOpen()
+    //! Pulled down past stretchDistance, with pullDownCloses; once for each
+    //! time it is touched
+    signal stretched()
 
 
     /*
@@ -80,14 +92,26 @@ Item {
             // How far up the finger has come since it went down, for the
             // flick that throws a card away. Over the card, as the card's
             // MouseArea takes the press, and only passive, so the press goes
-            // on to it and the Flickable; in scene coordinates, as this moves.
+            // on to it and the Flickable. As this moves, measured in what
+            // holds the card: the scene does not turn with the screen.
             Item {
                 anchors.fill: parent
                 PointHandler {
                     id: finger
                     property real distanceUp: 0
-                    onActiveChanged: if( active ) distanceUp = 0
-                    onPointChanged: if( active ) distanceUp = point.scenePressPosition.y - point.scenePosition.y
+                    property bool hasStretched: false
+                    function heightOf(scenePoint) {
+                        return swipeableRoot.parent.mapFromItem(null, scenePoint.x, scenePoint.y).y;
+                    }
+                    onActiveChanged: if( active ) { distanceUp = 0; hasStretched = false; }
+                    onPointChanged: {
+                        if( !active ) return;
+                        distanceUp = heightOf(point.scenePressPosition) - heightOf(point.scenePosition);
+                        if( swipeableRoot.pullDownCloses && !hasStretched && flickableArea.dragging && -distanceUp > swipeableRoot.stretchDistance ) {
+                            hasStretched = true;
+                            swipeableRoot.stretched();
+                        }
+                    }
                 }
             }
         }
@@ -116,21 +140,24 @@ Item {
         onHeightChanged: Qt.callLater(resetCardPosition)
 
         // handling of card swipe-out, either by drag or by flick: off the
-        // screen the way it was thrown, in 300 ms easing out, as LunaSysMgr
-        // threw a card away (cardDeleteDuration, OutCubic).
+        // top of the screen in 300 ms easing out, as LunaSysMgr threw a card
+        // away (cardDeleteDuration, OutCubic). A card pulled down and let go
+        // is shot up and off the top as well (closeWindow's offTop).
         NumberAnimation {
             id: swipeoutCard
             target: flickableArea
             property: "contentY"
             duration: AppTweaks.disableAnimations ? 0 : 300
             easing.type: Easing.OutCubic
-            onStopped: requestDestruction(); // delete card
+            onStopped: requestDestruction(pulledDown); // delete card
 
             property bool triggered: false
+            property bool pulledDown: false
 
-            function swipeOut() {
+            function swipeOut(down) {
                 triggered = true;
-                to = flickableArea.contentY < 0 ? -swipeableRoot.height : swipeableRoot.height;
+                pulledDown = down;
+                to = swipeableRoot.height;
                 start();
             }
         }
@@ -139,7 +166,14 @@ Item {
             if(!dragging && !swipeoutCard.running) {
                 if(contentY>(swipeableRoot.height*0.5))
                 {
-                    swipeoutCard.swipeOut();
+                    swipeoutCard.swipeOut(false);
+                }
+                else if(swipeableRoot.pullDownCloses)
+                {
+                    // The finger's distance, as the card only starts to
+                    // follow past the drag threshold
+                    if(contentY<0 && -finger.distanceUp>swipeableRoot.pullDownDistance)
+                        swipeoutCard.swipeOut(true);
                 }
                 else if(contentY<-swipeableRoot.openDistance)
                 {
@@ -164,7 +198,7 @@ Item {
             if(flicking && !swipeoutCard.running) {
                 if(throwsCard(finger.distanceUp, verticalVelocity))
                 {
-                    swipeoutCard.swipeOut();
+                    swipeoutCard.swipeOut(false);
                 }
                 else
                 {

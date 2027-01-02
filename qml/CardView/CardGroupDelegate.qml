@@ -188,7 +188,8 @@ Item {
 
     property alias visualGroupDataModel: groupDataModel
 
-    signal cardRemove(Item window);
+    signal cardRemove(Item window, bool pulledDown);
+    signal cardStretched();
     signal cardSelect(Item window);
     signal groupSelect();
     signal cardDragStart(Item window);
@@ -283,13 +284,17 @@ Item {
                              !!windowUserData && !windowUserData.Drag.active &&
                              isCarded && !windowUserData.loadingCard && !cardGroupListViewInstance.fanDragging
 
-                onRequestDestruction: {
+                pullDownCloses: AppTweaks.pullDownClosesCardTweakValue === true
+                pullDownDistance: height - cardCentreY
+
+                onRequestDestruction: (pulledDown) => {
                     // remove window
-                    cardGroupDelegateItem.cardRemove(window);
+                    cardGroupDelegateItem.cardRemove(window, pulledDown);
                 }
                 // The card pulled down is the one opened, wherever it is in
                 // its group.
                 onRequestOpen: cardGroupDelegateItem.cardSelect(window)
+                onStretched: cardGroupDelegateItem.cardStretched()
 
                 cardComponent: CardWindowDelegate {
                     id: cardDelegateContainer

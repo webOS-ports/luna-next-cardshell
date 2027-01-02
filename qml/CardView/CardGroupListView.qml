@@ -290,7 +290,8 @@ Item {
     }
     property bool isCardedViewActive: false
 
-    signal cardRemove(Item window);
+    signal cardRemove(Item window, bool pulledDown);
+    signal cardStretched();
     signal cardSelect(Item window);
     signal cardDragStart(Item window);
     signal currentCardChanged();
@@ -388,7 +389,8 @@ Item {
                 cardGroupListViewItem.cardSelect(window);
             }
             onGroupSelect: internalListView.currentIndex = index
-            onCardRemove: (window) => cardGroupListViewItem.throwAway(window)
+            onCardRemove: (window, pulledDown) => cardGroupListViewItem.throwAway(window, pulledDown)
+            onCardStretched: cardGroupListViewItem.cardStretched()
             onCardDragStart: (window) => cardGroupListViewItem.startCardDrag(window)
             onCardDragStop: cardGroupListViewItem.endCardDrag()
         }
@@ -965,7 +967,7 @@ Item {
         onTriggered: cardGroupListViewItem.__restoreUnclosed()
     }
 
-    function throwAway(window) {
+    function throwAway(window, pulledDown) {
         updateKeysForwardTo(false);
         if( listCardGroupsModel.find(window) ) {
             if( window === draggedWindow )
@@ -974,7 +976,7 @@ Item {
             __closingWindows.push(window);
             closingTimeout.restart();
         }
-        cardRemove(window);
+        cardRemove(window, pulledDown);
     }
 
     function __restoreUnclosed() {

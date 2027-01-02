@@ -145,7 +145,8 @@ Item {
 
         loadingCardShown: cardLoading.loadingCard !== null && !cardLoading.minimized
 
-        onCardRemove: (window) => { cardViewItem.removeCard(window); }
+        onCardRemove: (window, pulledDown) => { cardViewItem.removeCard(window, pulledDown); }
+        onCardStretched: if( cardViewItem.upsideDown ) cardStretchSound.play()
         onLoadingCardReplaced: (loadingCard, window) => {
             cardViewItem.__handOverAppInfo(loadingCard, window);
             cardLoading.replaced(loadingCard, window);
@@ -278,11 +279,21 @@ Item {
     // LunaSysMgr played "appclose" whenever a card was thrown away
     // (CardWindowManager, lunaSystemSoundAppClose).
     FeedbackSound { id: appCloseSound; soundName: "appclose" }
+    // A card pulled down had its own two sounds, only with the screen upside
+    // down (CardWindowManager::playAngryCardSounds).
+    FeedbackSound { id: cardStretchSound; soundName: "carddrag" }
+    FeedbackSound { id: cardReleaseSound; soundName: "birdappclose" }
+    //! The screen is held upside down
+    property bool upsideDown: false
 
-    function removeCard(window) {
+    function closeSound(pulledDown) {
+        return pulledDown && upsideDown ? cardReleaseSound : appCloseSound;
+    }
+
+    function removeCard(window, pulledDown) {
         console.log("CardView.removeCard(" + window +"): calling closeWindow");
         compositorInstance.closeWindow(window);
-        appCloseSound.play();
+        closeSound(pulledDown).play();
     }
 
     function setCurrentCard(window) {

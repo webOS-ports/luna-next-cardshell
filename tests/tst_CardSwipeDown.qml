@@ -2,6 +2,7 @@ import QtQuick 2.0
 import QtTest 1.0
 import WebOSCoreCompositor 1.0
 
+import "../qml/AppTweaks"
 import "../qml/CardView"
 import "../qml/WindowStateStub.js" as WindowState
 
@@ -14,7 +15,8 @@ import "../qml/WindowStateStub.js" as WindowState
 TestCase {
     id: testCase
     name: "CardSwipeDown"
-    width: 480
+    // Room for the card view turned on its side
+    width: 800
     height: 800
     // A TestCase is hidden by default, and a hidden MouseArea gets no input.
     visible: true
@@ -60,6 +62,7 @@ TestCase {
 
     CardView {
         id: cardView
+        x: 160
         width: 480
         height: 800
         compositorInstance: slowCompositor
@@ -85,10 +88,12 @@ TestCase {
     readonly property var groups: list ? list.cardGroupModel : null
 
     function init() {
+        AppTweaks.pullDownClosesCardTweakValue = false;
         failOnWarning(/TypeError|ReferenceError|Unable to assign|Binding loop detected for property "cardSpread"/);
     }
 
     function cleanup() {
+        cardView.rotation = 0;
         slowCompositor.closeRequests = [];
         mouseRelease(cardView);
         list.cancelCardDrag();
@@ -239,21 +244,83 @@ TestCase {
         mouseRelease(cardView, p.x, p.y + dy, Qt.LeftButton, Qt.NoModifier, 300);
     }
 
-    // LunaSysMgr had no downward throw: a card dragged down into the gesture
-    // area went back into place and was opened.
-    function test_a_card_pulled_down_far_enough_opens_and_is_not_thrown_away() {
+    SignalSpy { id: stretchedSpy; target: testCase.list; signalName: "cardStretched" }
+
+    // As LunaSysMgr did it (handleTouchEndMinimized): the card is shot up off
+    // the top and closed once its centre is below the card view.
+    function test_a_card_pulled_down_past_the_bottom_is_thrown_away() {
+        AppTweaks.pullDownClosesCardTweakValue = true;
         var w = openCards(["a"]);
-        // Far past the bottom of the card view: as far as the old code needed
-        // to throw it away downwards.
-        pullDown(cardCentre(0, 0), cardView.height);
-        tryCompare(cardView, "state", "maximizedCard");
-        tryCompare(w["a"].userData, "windowState", WindowState.Maximized);
-        wait(500);
-        compare(slowCompositor.closeRequests.length, 0, "the card was thrown away");
-        compare(compositor.surfaceModel.count, 1);
+        stretchedSpy.clear();
+        var p = cardCentre(0, 0);
+        // Pressed at the top of the card: from its middle there is no room
+        p.y = list.cardY + 10;
+        pullDown(p, cardView.height - (list.cardY + list.cardWindowHeight / 2) + 10);
+        tryCompare(slowCompositor.closeRequests, "length", 1);
+        compare(slowCompositor.closeRequests[0], w["a"]);
+        compare(stretchedSpy.count, 1);
+        compare(cardView.state, "cardList", "the card was opened");
     }
 
-    function test_a_card_pulled_down_a_little_goes_back() {
+    // The shell turns its content inside the scene (OrientationHelper), so
+    // down for the card is not down for the scene.
+    function test_a_card_is_thrown_whichever_way_the_screen_is_held_data() {
+        var rows = [];
+        [0, 90, 180, 270].forEach(function(angle) {
+            rows.push({ tag: "down at " + angle, angle: angle, down: true });
+            rows.push({ tag: "up at " + angle, angle: angle, down: false });
+        });
+        return rows;
+    }
+
+    function test_a_card_is_thrown_whichever_way_the_screen_is_held(data) {
+        // The flick up does not depend on the tweak
+        AppTweaks.pullDownClosesCardTweakValue = data.down;
+        var w = openCards(["a"]);
+        cardView.rotation = data.angle;
+        stretchedSpy.clear();
+        var p = cardCentre(0, 0);
+        if (data.down) {
+            p.y = list.cardY + 10;
+            pullDown(p, cardView.height - (list.cardY + list.cardWindowHeight / 2) + 10);
+        } else {
+            // A quick flick, too short to throw the card by its distance
+            mousePress(cardView, p.x, p.y);
+            for (var i = 1; i <= 8; ++i)
+                mouseMove(cardView, p.x, p.y - 150 * i / 8, 12);
+            mouseRelease(cardView, p.x, p.y - 150, Qt.LeftButton, Qt.NoModifier, 1);
+        }
+        tryCompare(slowCompositor.closeRequests, "length", 1);
+        compare(slowCompositor.closeRequests[0], w["a"]);
+        compare(stretchedSpy.count, data.down ? 1 : 0);
+    }
+
+    function test_a_card_pulled_down_not_quite_that_far_goes_back() {
+        AppTweaks.pullDownClosesCardTweakValue = true;
+        var w = openCards(["a"]);
+        var p = cardCentre(0, 0);
+        p.y = list.cardY + 10;
+        pullDown(p, cardView.height - (list.cardY + list.cardWindowHeight / 2) - 10);
+        wait(500);
+        compare(cardView.state, "cardList");
+        compare(slowCompositor.closeRequests.length, 0, "the card was thrown away");
+        tryCompare(w["a"].userData, "y", 0);
+    }
+
+    function test_the_sounds_of_a_card_pulled_down_need_the_screen_upside_down() {
+        compare(cardView.closeSound(true).soundName, "appclose");
+        cardView.upsideDown = true;
+        compare(cardView.closeSound(true).soundName, "birdappclose");
+        compare(cardView.closeSound(false).soundName, "appclose");
+        cardView.upsideDown = false;
+    }
+
+    function test_a_card_pulled_down_a_little_goes_back_data() {
+        return [ { tag: "opens", closes: false }, { tag: "closes", closes: true } ];
+    }
+
+    function test_a_card_pulled_down_a_little_goes_back(data) {
+        AppTweaks.pullDownClosesCardTweakValue = data.closes;
         var w = openCards(["a"]);
         pullDown(cardCentre(0, 0), cardView.height * 0.15);
         wait(500);
@@ -263,8 +330,27 @@ TestCase {
         tryCompare(w["a"].userData, "y", 0);
     }
 
-    // The card pulled down is the one opened, not the top one of its group.
-    function test_a_card_pulled_down_from_its_group_is_the_one_opened() {
+    // Without the tweak, which is the default
+    function test_a_card_pulled_down_opens() {
+        var w = openCards(["a"]);
+        stretchedSpy.clear();
+        var p = cardCentre(0, 0);
+        p.y = list.cardY + 10;
+        pullDown(p, cardView.height - (list.cardY + list.cardWindowHeight / 2) + 10);
+        tryCompare(cardView, "state", "maximizedCard");
+        compare(cardView.currentActiveWindow(), w["a"]);
+        compare(slowCompositor.closeRequests.length, 0, "the card was thrown away");
+        compare(stretchedSpy.count, 0);
+    }
+
+    // The card pulled down is the one opened or closed, not the top one of
+    // its group.
+    function test_a_card_pulled_down_from_its_group_is_the_one_taken_data() {
+        return [ { tag: "opens", closes: false }, { tag: "closes", closes: true } ];
+    }
+
+    function test_a_card_pulled_down_from_its_group_is_the_one_taken(data) {
+        AppTweaks.pullDownClosesCardTweakValue = data.closes;
         var w = openCards(["a", "b"]);
         verify(list.cardGroupModel.moveWindow(w["b"], 0, 1));
         list.listView.currentIndex = 0;
@@ -273,12 +359,17 @@ TestCase {
         var group = list.listView.itemAtIndex(0);
         // On the strip of a that shows beside b
         var strip = (group.cardCentreX(0) + group.cardCentreX(1)) / 2 - list.cardWindowWidth / 2;
-        pullDown(group.mapToItem(cardView, strip, group.height / 2), cardView.height * 0.4);
-        tryCompare(cardView, "state", "maximizedCard");
-        compare(cardView.currentActiveWindow().appId, "a");
-        tryCompare(w["a"].userData, "windowState", WindowState.Maximized);
+        var p = group.mapToItem(cardView, strip, group.height / 2);
+        pullDown(p, cardView.height);
+        if (!data.closes) {
+            tryCompare(cardView, "state", "maximizedCard");
+            compare(cardView.currentActiveWindow(), w["a"]);
+            compare(slowCompositor.closeRequests.length, 0);
+            return;
+        }
+        tryCompare(slowCompositor.closeRequests, "length", 1);
+        compare(slowCompositor.closeRequests[0], w["a"]);
         compare(w["b"].userData.windowState, WindowState.Carded);
-        compare(slowCompositor.closeRequests.length, 0, "a card was thrown away");
     }
 
     function test_a_swipe_down_on_an_open_card_does_nothing() {

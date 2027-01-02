@@ -468,6 +468,7 @@ WindowManager {
         appLifeEvents: LS.applicationManager
         launcherShown: launcherInstance.fullLauncherVisible
         quickLaunchUp: quickLaunchStache.up || quickLaunchWave.up
+        upsideDown: orientationHelper.orientationAngle === 180
 
         maximizedCardTopMargin: cardViewInstance.state === "fullscreenCard" ? 0 : statusBarInstance.y + statusBarInstance.height
 
