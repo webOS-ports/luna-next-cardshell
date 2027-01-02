@@ -34,6 +34,8 @@ Item {
     //! has above it: 20 pixels on a tenderloin.
     property int  buttonSpacing: Units.gu(14/10)
     property bool isPINEntry: true
+    //! The compositor's input method, for a password; see PasswordField.
+    property alias inputMethod: passwordField.inputMethod
 
     //! What the attached keyboard's key faces are labelled with; see the PIN
     //! handling in Keys.onPressed.
@@ -78,11 +80,23 @@ Item {
     function resetEntry() {
         queuedTitle = "";
         queuedHint = "";
+        submitting = false;
         passwordField.clearAll();
         if (lockedOut)
             return;
         titleText.text = "Device Locked";
         passwordField.setHintText(isPINEntry ? "Enter PIN" : "Enter password");
+    }
+
+    function showQueued() {
+        if (queuedTitle !== "") {
+            titleText.text = queuedTitle;
+            queuedTitle = "";
+        }
+        if (queuedHint !== "") {
+            passwordField.setHintText(queuedHint);
+            queuedHint = "";
+        }
     }
 
     function queueUpTitle(newTitle, newHint) {
@@ -127,6 +141,10 @@ Item {
 
     PasswordField {
         id: passwordField;
+        onAccepted: if (enteredText.length > 0) passwordSubmitted(enteredText, isPINEntry)
+        // Typing takes "Password incorrect" away. A key that reaches the
+        // dialog itself does so below.
+        onEnteredTextChanged: if (enteredText !== "") pinPasswordLock.showQueued()
         isPIN: isPINEntry;
         enabled: !pinPasswordLock.lockedOut
         width: Units.gu(320/10) - Units.gu(4/10);
@@ -198,9 +216,14 @@ Item {
         name: "com.webos.surfacemanager.cardshell"
     }
 
+    //! A passcode is being checked. Enter can come from the field and from the
+    //! dialog, and a wrong passcode sent twice would cost two tries.
+    property bool submitting: false
+
     function submitPassword(password, isPin) {
-        if (lockedOut)
+        if (lockedOut || submitting)
             return;
+        submitting = true;
         service.call("luna://com.palm.systemmanager/matchDevicePasscode",
                      JSON.stringify({"passCode": password}),
                      handlePasscodeResult,
@@ -208,6 +231,7 @@ Item {
     }
 
     function handlePasscodeResult(message) {
+        submitting = false;
         var response = JSON.parse(message.payload);
 
         // Not the payload: on a match it carries the unlock token.
@@ -238,6 +262,7 @@ Item {
     }
 
     function handleServiceError(message) {
+        submitting = false;
         console.log("Service error: " + message);
     }
 
