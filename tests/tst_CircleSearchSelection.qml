@@ -271,16 +271,32 @@ Item {
             openForPictures();
             var asked = take("readCodes");
             verify(asked.args.rect === undefined, "all of the screen");
-            answer(asked, { codes: [{ text: "https://www.example.com/a/rather/long/address?with=more", box: qrBox }] });
+            answer(asked, { codes: [{ text: "https://www.example.de/a/rather/long/address?with=more", box: qrBox }] });
             var link = button("circleSearchCode0");
             verify(link && link.visible, "before anything was tapped or read");
-            compare(button("circleSearchCodeLabel0").text, "example.com/a/rather/long/a…");
+            compare(button("circleSearchCodeLabel0").text, "example.de/a/rather/long/ad…");
             fuzzyCompare(link.x + link.width / 2, 240 , 1);
             fuzzyCompare(link.y + link.height / 2, 380, 1);
             mouseClick(link);
             compare(root.launches[0].id, "org.webosports.app.atlas");
-            compare(root.launches[0].params.target, "https://www.example.com/a/rather/long/address?with=more", "all of it");
+            compare(root.launches[0].params.target, "https://www.example.de/a/rather/long/address?with=more", "all of it");
             compare(overlay.phase, "idle");
+        }
+
+        // The end of the site's name says whose it is, so that is what stays
+        function test_a_small_code_does_not_cut_the_end_of_the_site() {
+            openForPictures();
+            var small = { x: 160, y: 300, w: 90, h: 90 };
+            answer(take("readCodes"), { codes: [{ text: "https://bank.com.evil.example/login", box: small },
+                                                { text: "https://a.de/a/rather/long/address", box: small }] });
+            var label = button("circleSearchCodeLabel0");
+            verify(label.truncated);
+            compare(label.text, "bank.com.evil.example");
+            compare(label.elide, Text.ElideLeft);
+            label = button("circleSearchCodeLabel1");
+            verify(label.truncated);
+            compare(label.text, "a.de/a/rather/long/address");
+            compare(label.elide, Text.ElideRight, "there is room for the site");
         }
 
         function test_a_link_at_the_edge_stays_on_the_screen() {

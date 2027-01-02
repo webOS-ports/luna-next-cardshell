@@ -731,12 +731,18 @@ Item {
                     anchors.horizontalCenterOffset: parent.openWidth / 2
                     // No wider than the code: what is beside it is to be read,
                     // and tapped, too
-                    elide: Text.ElideRight
-                    width: modelData.beside ? implicitWidth
-                         : Math.min(implicitWidth, Math.max(Units.gu(7), modelData.box.w / overlay.imageScaleX - Units.gu(1.2)))
+                    readonly property real room: Math.max(Units.gu(7), modelData.box.w / overlay.imageScaleX - Units.gu(1.2))
+                    // With no room for the end of the site's name, which says
+                    // whose it is, it is the start that goes
+                    readonly property bool siteOnly: !!modelData.site && implicitLabel.advanceWidth > room && siteSize.advanceWidth > room
+                    elide: siteOnly ? Text.ElideLeft : Text.ElideRight
+                    width: modelData.beside ? implicitWidth : Math.min(implicitWidth, room)
+                    TextMetrics { id: implicitLabel; font: codeLabel.font; text: modelData.label }
+                    // With a letter to spare: cut by a hair, it loses its last one
+                    TextMetrics { id: siteSize; font: codeLabel.font; text: (modelData.site || "") + "m…" }
                     // Never as markup: it is whatever the code says
                     textFormat: Text.PlainText
-                    text: modelData.label
+                    text: siteOnly ? modelData.site : modelData.label
                     color: "white"
                     font.pixelSize: Units.gu(modelData.beside ? 1.9 : 1.7)
                 }
@@ -930,7 +936,7 @@ Item {
                    && !overlay._codeAt(code.box.x + code.box.w / 2, code.box.y + code.box.h / 2);
         }).map(function (code) {
             var what = CodeLink.describe(code.text);
-            return { box: code.box, kind: what.kind, label: what.label, target: what.target };
+            return { box: code.box, kind: what.kind, label: what.label, target: what.target, site: what.site || "" };
         });
         if (added.length > 0)
             overlay.codes = overlay.codes.concat(added);

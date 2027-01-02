@@ -26,6 +26,12 @@ function _cut(text, longest) {
     return text.length > longest ? text.substring(0, longest - 1) + "…" : text;
 }
 
+// The site a link goes to
+function siteOf(uri) {
+    var site = uri.replace(/^https?:\/\//i, "").replace(/[\/?#\\].*$/, "");
+    return site.substring(site.lastIndexOf("@") + 1).toLowerCase().replace(/^www\./, "");
+}
+
 /*
  * A link as the site it goes to and what fits of the rest. The site is what
  * tells whether to trust it: its name is never cut at the end, where it says
@@ -35,22 +41,21 @@ function _cut(text, longest) {
 function shortLink(uri) {
     var rest = uri.replace(/^https?:\/\//i, "");
     var end = rest.search(/[\/?#\\]/);
-    var site = end < 0 ? rest : rest.substring(0, end);
     var path = end < 0 ? "" : rest.substring(end);
-    site = site.substring(site.lastIndexOf("@") + 1).toLowerCase().replace(/^www\./, "");
+    var site = siteOf(uri);
     if (site.length >= LONGEST)
         return "…" + site.substring(site.length - LONGEST + 1);
     return _cut(site + (path === "/" ? "" : path), LONGEST);
 }
 
-// { kind: "link" | "phone" | "text", label, target }: target is the address,
-// the number, or the text
+// { kind: "link" | "phone" | "text", label, target, site }: target is the address,
+// the number, or the text; site is a link's, for where the label does not fit
 function describe(text) {
     text = text.trim();
     if (/^https?:\/\/[^\s\/?#\\]\S*$/i.test(text))
-        return { kind: "link", label: shortLink(text), target: text };
+        return { kind: "link", label: shortLink(text), target: text, site: siteOf(text) };
     if (/^www\.[^\s.\/]+\.\S+$/i.test(text))
-        return { kind: "link", label: shortLink(text), target: "http://" + text };
+        return { kind: "link", label: shortLink(text), target: "http://" + text, site: siteOf(text) };
     var phone = text.match(/^tel:([+0-9][0-9 ().\-]*)$/i);
     if (phone)
         return { kind: "phone", label: _cut(phone[1], LONGEST), target: phone[1].replace(/[^+0-9]/g, "") };
