@@ -4,6 +4,8 @@ import QtTest 1.0
 import "../qml/CircleSearch"
 import "../qml/CircleSearch/WordSelection.js" as WordSelection
 import "../qml/CircleSearch/LanguageGuess.js" as LanguageGuess
+import "../qml/CircleSearch/CodeLink.js" as CodeLink
+import "../qml/CircleSearch/PhoneNumber.js" as PhoneNumber
 
 /*
  * Picking text and pictures in Circle Search: strokes, taps, the handles, and
@@ -76,7 +78,17 @@ Item {
             call.done({ payload: JSON.stringify(reply) });
         }
 
+        //! What is circled is for its text: stroke() goes on to Select Text
+        property bool forText: false
+
+        // To pick text, as after Select Text
         function openOverlay(status) {
+            openForPictures(status);
+            overlay.textMode = true;
+            forText = true;
+        }
+
+        function openForPictures(status) {
             root.calls = [];
             root.launches = [];
             overlay.open();
@@ -87,6 +99,12 @@ Item {
         function readScreen(words) { answer(take("recognizeText"), { words: words || screenWords }); }
 
         function stroke(x1, y1, x2, y2) {
+            swipe(x1, y1, x2, y2);
+            if (forText)
+                overlay._selectText();
+        }
+
+        function swipe(x1, y1, x2, y2) {
             var input = overlay;
             mousePress(input, x1, y1);
             mouseMove(input, (x1 + x2) / 2, (y1 + y2) / 2);
@@ -105,9 +123,357 @@ Item {
         }
 
         function cleanup() {
+            forText = false;
             overlay.screenLocked = false;
             if (overlay.phase !== "idle")
                 overlay.close();
+        }
+
+        // --- pictures first -------------------------------------------------
+
+        function button(name) { return findChild(overlay, name); }
+        // Once the sheet is in place
+        function press(name) { wait(250); verify(button(name).visible, name + " is there"); mouseClick(button(name)); }
+
+        function test_what_is_circled_is_a_picture_first() {
+            openForPictures();
+            readScreen();
+            stroke(30, 95, 230, 125);
+            compare(overlay.phase, "result", "at once");
+            verify(overlay.pictureOnly && overlay.hasBox);
+            compare(overlay.selectedWords.length, 0);
+            compare(overlay.recognisedText, "");
+            compare(button("circleSearchMessage").text, "Search for this image?");
+            verify(button("circleSearchImage").visible);
+            verify(!button("circleSearchCopy").visible);
+            verify(!take("imageSearch"), "nothing is sent by itself");
+
+            press("circleSearchSelectText");
+            compare(overlay.phase, "result");
+            compare(overlay.recognisedText, "Call me now", "the text in the box");
+            verify(!overlay.pictureOnly);
+            verify(!button("circleSearchSelectText").visible);
+            verify(button("circleSearchCopy").visible);
+        }
+
+        function test_a_picture_need_not_wait_for_the_text() {
+            openForPictures();
+            stroke(30, 95, 230, 125);
+            compare(overlay.phase, "result", "the screen was not read yet");
+            press("circleSearchSelectText");
+            compare(overlay.phase, "recognizing", "its text has to be");
+            readScreen();
+            compare(overlay.recognisedText, "Call me now");
+        }
+
+        function test_a_tapped_word_is_a_picture_of_its_text() {
+            openForPictures();
+            readScreen(screenWords.concat([word("Elsewhere", 40, 400, 120)]));
+            mouseClick(overlay, 130, 110);
+            verify(overlay.pictureOnly && overlay.hasBox);
+            verify(overlay.box.x < 40 && overlay.box.x + overlay.box.width > 220, "all of both lines");
+            verify(overlay.box.y < 100 && overlay.box.y + overlay.box.height > 160);
+            verify(overlay.box.height < 120, "and nothing else");
+            press("circleSearchSelectText");
+            compare(overlay.recognisedText, "Call me now or later");
+            // Another word, the sheet out of the way first
+            mouseClick(overlay, 130, 110);
+            mouseClick(overlay, 130, 110);
+            compare(overlay.recognisedText, "me", "text stays what is picked");
+        }
+
+        function test_a_picture_without_text_says_so() {
+            openForPictures();
+            readScreen([]);
+            mouseClick(overlay, 240, 300);
+            verify(overlay.pictureOnly);
+            press("circleSearchSelectText");
+            answer(take("recognizeText"), { words: [] });
+            compare(overlay.phase, "result", "still there to search for");
+            verify(overlay.pictureOnly);
+            compare(button("circleSearchMessage").text, "No text found here. Search for this image?");
+            verify(!button("circleSearchSelectText").visible, "not offered again");
+            drag("circleSearchCorner3", 400, 420);
+            verify(button("circleSearchSelectText").visible, "but it is for another box");
+        }
+
+        function test_a_tap_beside_a_picture_is_done_with_it() {
+            openForPictures();
+            readScreen();
+            stroke(100, 300, 300, 400);
+            mouseClick(overlay, 50, 200);
+            verify(overlay.minimized);
+            mouseClick(overlay, 200, 350);
+            verify(!overlay.minimized && overlay.hasBox, "in the box: the sheet is back");
+            mouseClick(overlay, 50, 200);
+            mouseClick(overlay, 50, 200);
+            compare(overlay.phase, "selecting");
+            verify(!overlay.hasBox);
+        }
+
+        function test_after_deselecting_it_is_pictures_again() {
+            openForPictures();
+            readScreen();
+            stroke(30, 95, 230, 125);
+            press("circleSearchSelectText");
+            verify(overlay.textMode);
+            mouseClick(overlay, 300, 300);
+            mouseClick(overlay, 300, 300);
+            compare(overlay.phase, "selecting");
+            stroke(30, 95, 230, 125);
+            verify(overlay.pictureOnly);
+        }
+
+        function test_another_box_is_a_picture_again() {
+            openForPictures();
+            readScreen();
+            stroke(30, 95, 230, 125);
+            press("circleSearchSelectText");
+            compare(overlay.recognisedText, "Call me now");
+            drag("circleSearchCorner3", 230, 170);
+            verify(overlay.textMode, "the same box, only larger");
+            compare(overlay.recognisedText, "Call me now or later");
+
+            stroke(290, 60, 30, 125); // not from a corner of that one
+            compare(overlay.phase, "result");
+            verify(overlay.pictureOnly && !overlay.textMode);
+            compare(overlay.selectedWords.length, 0);
+            compare(overlay.recognisedText, "");
+            verify(button("circleSearchImage").visible);
+            press("circleSearchSelectText");
+            compare(overlay.recognisedText, "Call me now", "and its text when asked for");
+        }
+
+        function test_without_a_picture_search_it_is_the_text() {
+            openForPictures({});
+            readScreen();
+            stroke(30, 95, 230, 125);
+            compare(overlay.recognisedText, "Call me now");
+        }
+
+        function test_identifying_is_by_itself_only_without_text() {
+            openForPictures({ visionConfigured: true });
+            readScreen();
+            stroke(30, 95, 230, 125);
+            verify(!take("visualSearch"), "there is text in it");
+            verify(button("circleSearchSelectText").visible);
+            stroke(100, 300, 300, 400);
+            answer(take("visualSearch"), { label: "A cat" });
+            compare(overlay.recognisedText, "A cat");
+            compare(button("circleSearchField").text, "A cat");
+        }
+
+        // --- QR codes -------------------------------------------------------
+
+        readonly property var qrBox: ({ x: 160, y: 300, w: 160, h: 160 })
+
+        function test_a_code_shows_its_link_by_itself() {
+            openForPictures();
+            var asked = take("readCodes");
+            verify(asked.args.rect === undefined, "all of the screen");
+            answer(asked, { codes: [{ text: "https://www.example.de/a/rather/long/address?with=more", box: qrBox }] });
+            var link = button("circleSearchCode0");
+            verify(link && link.visible, "before anything was tapped or read");
+            compare(button("circleSearchCodeLabel0").text, "example.de/a/rather/long/ad…");
+            fuzzyCompare(link.x + link.width / 2, 240 , 1);
+            fuzzyCompare(link.y + link.height / 2, 380, 1);
+            mouseClick(link);
+            compare(root.launches[0].id, "org.webosports.app.atlas");
+            compare(root.launches[0].params.target, "https://www.example.de/a/rather/long/address?with=more", "all of it");
+            compare(overlay.phase, "idle");
+        }
+
+        // The end of the site's name says whose it is, so that is what stays
+        function test_a_small_code_does_not_cut_the_end_of_the_site() {
+            openForPictures();
+            var small = { x: 160, y: 300, w: 90, h: 90 };
+            answer(take("readCodes"), { codes: [{ text: "https://bank.com.evil.example/login", box: small },
+                                                { text: "https://a.de/a/rather/long/address", box: small }] });
+            var label = button("circleSearchCodeLabel0");
+            verify(label.truncated);
+            compare(label.text, "bank.com.evil.example");
+            compare(label.elide, Text.ElideLeft);
+            label = button("circleSearchCodeLabel1");
+            verify(label.truncated);
+            compare(label.text, "a.de/a/rather/long/address");
+            compare(label.elide, Text.ElideRight, "there is room for the site");
+        }
+
+        function test_a_link_at_the_edge_stays_on_the_screen() {
+            openForPictures();
+            answer(take("readCodes"), { codes: [{ text: "https://example.com/abcdefghijklmnop", box: { x: 0, y: 0, w: 40, h: 40 } }] });
+            var link = button("circleSearchCode0");
+            verify(link.x >= 0 && link.y >= 0 && link.x + link.width <= overlay.width);
+        }
+
+        function test_a_tapped_code_has_a_box_around_it() {
+            openForPictures();
+            answer(take("readCodes"), { codes: [{ text: "https://example.com", box: qrBox }] });
+            readScreen([]);
+            mouseClick(overlay, 170, 450);
+            verify(overlay.pictureOnly);
+            verify(overlay.box.x < 160 && overlay.box.x > 140 && overlay.box.width < 190);
+            verify(button("circleSearchCode0").visible, "with its link");
+            verify(!take("readCodes"), "which is known");
+        }
+
+        function test_a_small_code_is_found_by_circling_it() {
+            openForPictures();
+            answer(take("readCodes"), { codes: [] });
+            readScreen([]);
+            stroke(150, 290, 330, 470);
+            var closer = take("readCodes");
+            verify(closer.args.rect.x === 150 && closer.args.rect.w === 180, "only there");
+            answer(closer, { codes: [{ text: "https://example.com", box: qrBox }] });
+            verify(button("circleSearchCode0").visible);
+            // The same again is not a second one
+            overlay._addCodes([{ text: "https://example.com", box: qrBox }]);
+            compare(overlay.codes.length, 1);
+        }
+
+        function test_a_code_that_is_no_link_is_shown() {
+            openForPictures();
+            answer(take("readCodes"), { codes: [{ text: "Table 12, by the window on the left", box: qrBox }] });
+            readScreen([]);
+            mouseClick(button("circleSearchCode0"));
+            compare(root.launches.length, 0);
+            compare(overlay.phase, "result");
+            compare(overlay.recognisedText, "Table 12, by the window on the left");
+            verify(button("circleSearchCopy").visible);
+        }
+
+        function test_codes_of_an_earlier_opening_are_dropped() {
+            openForPictures();
+            var late = take("readCodes");
+            overlay.close();
+            openForPictures();
+            answer(late, { codes: [{ text: "https://example.com", box: qrBox }] });
+            compare(overlay.codes.length, 0);
+        }
+
+        function test_a_service_that_reads_no_codes_is_no_error() {
+            openForPictures();
+            take("readCodes").failed({ payload: "{}" });
+            compare(overlay.phase, "selecting");
+            compare(overlay.codes.length, 0);
+        }
+
+        function test_what_a_code_is_data() {
+            return [
+                { tag: "site", text: "https://example.com/", kind: "link", label: "example.com", target: "https://example.com/" },
+                { tag: "capitals", text: "HTTPS://EXAMPLE.COM/A", kind: "link", label: "example.com/A", target: "HTTPS://EXAMPLE.COM/A" },
+                { tag: "no scheme", text: "www.example.com/a", kind: "link", label: "example.com/a", target: "http://www.example.com/a" },
+                { tag: "user name", text: "https://bank.com@evil.example/", kind: "link", label: "evil.example" },
+                { tag: "backslash", text: "https://evil.example\\@bank.com", kind: "link", label: "evil.example\\@bank.com" },
+                { tag: "long site", text: "https://www.bank.com.login.account.evil.example/x", kind: "link", label: "….login.account.evil.example" },
+                { tag: "query", text: "https://a.de?x=1", kind: "link", label: "a.de?x=1" },
+                { tag: "phone", text: "tel:+49 30 123", kind: "phone", label: "+49 30 123", target: "+4930123" },
+                { tag: "wifi", text: "WIFI:T:WPA;S:My\\;Net;P:secret;;", kind: "text", label: "Wi-Fi: My;Net" },
+                { tag: "script", text: "javascript:alert(1)", kind: "text", label: "javascript:alert(1)" },
+                { tag: "file", text: "file:///etc/passwd", kind: "text", label: "file:///etc/passwd" }
+            ];
+        }
+        function test_what_a_code_is(row) {
+            var what = CodeLink.describe(row.text);
+            compare(what.kind, row.kind);
+            compare(what.label, row.label);
+            verify(what.label.length <= 28);
+            if (row.target)
+                compare(what.target, row.target);
+        }
+
+        function test_a_phone_number_has_a_call_button_beside_it() {
+            openForPictures();
+            readScreen([word("Shop", 40, 100, 60), word("(555)", 40, 140, 60), word("123-4567", 110, 140, 100),
+                        word("until", 40, 180, 50), word("01-01-2027", 100, 180, 120)]);
+            compare(overlay.phones.length, 1);
+            var call = button("circleSearchCode0");
+            verify(call && call.visible, "before anything was tapped");
+            compare(button("circleSearchCodeLabel0").text, "Call");
+            verify(call.x > 210 && call.y < 150 && call.y + call.height > 150, "after the number, not on it");
+            mouseClick(call, call.openWidth / 2);
+            compare(root.launches[0].id, "org.webosports.app.phone");
+            compare(root.launches[0].params.target, "tel:5551234567");
+            compare(overlay.phase, "idle");
+        }
+
+        function test_a_phone_number_can_be_sent_a_text() {
+            openForPictures();
+            readScreen([word("+4930123456", 40, 140, 130)]);
+            var call = button("circleSearchCode0");
+            mouseClick(call, call.width - 5);
+            compare(root.launches.length, 1);
+            compare(root.launches[0].id, "org.webosports.app.messaging");
+            compare(root.launches[0].params.target, "sms:+4930123456");
+            compare(overlay.phase, "idle");
+        }
+
+        function test_a_link_has_no_text_button() {
+            openForPictures();
+            answer(take("readCodes"), { codes: [{ text: "https://example.com", box: qrBox }] });
+            verify(!button("circleSearchCodeText0").visible);
+            var link = button("circleSearchCode0");
+            mouseClick(link, link.width - 5);
+            compare(root.launches[0].id, "org.webosports.app.atlas");
+        }
+
+        function test_the_sheet_sends_a_text_to_a_selected_number() {
+            openOverlay();
+            readScreen(screenWords.concat([word("+4930123456", 40, 240, 130)]));
+            mouseClick(overlay, 130, 110);
+            verify(!button("circleSearchText").visible, "not for words");
+            overlay.close();
+            openOverlay();
+            readScreen([word("+4930123456", 40, 140, 130)]);
+            mouseClick(overlay, 100, 150);
+            press("circleSearchText");
+            compare(root.launches[0].id, "org.webosports.app.messaging");
+            compare(root.launches[0].params.target, "sms:+4930123456");
+        }
+
+        function test_a_call_button_covers_no_text() {
+            openForPictures();
+            readScreen([word("+4930123456", 200, 140, 130), word("open", 340, 140, 60)]);
+            var call = button("circleSearchCode0");
+            verify(call.x + call.width < 200, "before it");
+            overlay.close();
+            openForPictures();
+            readScreen([word("Anna", 130, 140, 60), word("+4930123456", 200, 140, 130), word("open", 340, 140, 60)]);
+            call = button("circleSearchCode0");
+            verify(call.y >= 160 && call.x < 330 && call.x + call.width > 200, "below it");
+        }
+
+        function test_no_call_button_on_selected_text() {
+            openForPictures();
+            readScreen([word("+4930123456", 200, 140, 130)]);
+            verify(button("circleSearchCode0"));
+            overlay.textMode = true;
+            compare(overlay.phones.length, 0);
+            overlay.close();
+            openForPictures();
+            compare(overlay.phones.length, 0, "none of an earlier opening");
+        }
+
+        function test_what_is_a_phone_number_data() {
+            return [
+                { text: "555-123-4567", target: "5551234567" }, { text: "(555) 234-5678", target: "5552345678" },
+                { text: "1-800-555-0199", target: "18005550199" }, { text: "555.234.5678.", target: "5552345678" },
+                { text: "Call 5551234567 now", target: "5551234567" }, { text: "Phone: 555-1234", target: "5551234" },
+                { text: "+44 (0)20 7946 0958", target: "+442079460958" }, { text: "+31 6 12345678", target: "+31612345678" },
+                { text: "0612345678", target: "0612345678" }, { text: "030/123456-78", target: "03012345678" },
+                { text: "01 23 45 67 89", target: "0123456789" }, { text: "0031 20 1234567", target: "0031201234567" },
+                { text: "Tel.: 020 - 123 45 67", target: "0201234567" },
+                { text: "01-01-2027 09" }, { text: "2027-01-01 10 11" }, { text: "12/31/2026" }, { text: "9:38 AM" },
+                { text: "192.168.100.200" }, { text: "Order 1234567890" }, { text: "$1,234,567.89" }, { text: "0.123456789" },
+                { text: "4111 1111 1111 1111" }, { text: "#0123456789" }, { text: "1080 1500 1620" }, { text: "AB0123456789" },
+                { text: "0000000000" }, { text: "978-3-16-148410-0" }, { text: "2024 2025 2026" }
+            ].map(function (row) { row.tag = row.text; return row; });
+        }
+        function test_what_is_a_phone_number(row) {
+            var found = PhoneNumber.find(row.text + " ");
+            compare(found.length, row.target ? 1 : 0);
+            if (row.target)
+                compare(found[0].target, row.target);
         }
 
         function test_scrolling_the_text_is_not_tapping_it() {
@@ -320,11 +686,10 @@ Item {
                     { tag: "engine takes none", engine: "plain", typed: true, terms: "" }];
         }
         function test_words_can_go_with_a_picture(data) {
-            openOverlay({ imageSearchEngines: imageEngines });
+            openForPictures({ imageSearchEngines: imageEngines });
             answer(take("getPreferences"), { circleSearchImageEngine: data.engine });
             readScreen();
             stroke(100, 300, 300, 450);
-            answer(take("recognizeText"), { words: [] });
             compare(findChild(overlay, "circleSearchMessage").text, "Search for this image?");
             compare(findChild(overlay, "circleSearchPlaceholder").text, "Add search terms");
             if (data.typed) {
@@ -703,9 +1068,9 @@ Item {
             if (data.tag !== "selecting")
                 mouseClick(overlay, 130, 110);
             compare(overlay.phase, data.tag);
-            stroke(150, 785, 300, 785); // forward: nothing
+            swipe(150, 785, 300, 785); // forward: nothing
             compare(overlay.phase, data.tag);
-            stroke(300, 785, 150, 785);
+            swipe(300, 785, 150, 785);
             compare(overlay.phase, "idle");
             verify(take("discardFrame"));
         }
@@ -746,10 +1111,10 @@ Item {
             compare(overlay.selectedWords.length, 0);
             verify(!overlay.hasBox && !overlay.pictureOnly);
             verify(findChild(overlay, "circleSearchHint").visible);
-            // and it goes on from there
+            // and it goes on from there, as a picture again
             mouseClick(overlay, 130, 110);
             compare(overlay.phase, "result");
-            compare(overlay.selectedWords.length, 1);
+            verify(overlay.pictureOnly);
         }
 
         function test_translating() {
@@ -1009,12 +1374,12 @@ Item {
             ];
         }
         function test_an_answer_after_closing_is_dropped(data) {
-            openOverlay({ visionConfigured: data.method === "visualSearch",
-                          imageSearchEngines: [{ id: "google", name: "Google Lens" }] });
+            openForPictures({ visionConfigured: data.method === "visualSearch",
+                              imageSearchEngines: [{ id: "google", name: "Google Lens" }] });
             readScreen();
             stroke(100, 300, 300, 450);
-            if (data.method !== "recognizeText")
-                answer(take("recognizeText"), { words: [] });
+            if (data.method === "recognizeText")
+                overlay._selectText();
             if (data.method === "imageSearch")
                 overlay._imageSearch();
             compare(overlay.phase, "recognizing");
@@ -1033,10 +1398,9 @@ Item {
         }
 
         function test_identifying_a_picture() {
-            openOverlay({ visionConfigured: true });
+            openForPictures({ visionConfigured: true });
             readScreen();
             stroke(100, 300, 300, 450);
-            answer(take("recognizeText"), { words: [] });
             answer(take("visualSearch"), { label: "a cat" });
             compare(overlay.phase, "result");
             compare(overlay.recognisedText, "a cat");

@@ -19,10 +19,13 @@ import QtQuick 2.12
 import LunaNext.Common 0.1
 import LuneOS.Service 1.0
 import LuneOS.System 1.0
+import QtQuick.Controls.LuneOS 2.0 as LuneOS
 
 import "../Utils"
 import "WordSelection.js" as WordSelection
 import "LanguageGuess.js" as LanguageGuess
+import "CodeLink.js" as CodeLink
+import "PhoneNumber.js" as PhoneNumber
 
 /*!
  * Circle Search overlay: freeze the screen, let the user circle a region, OCR
@@ -31,11 +34,14 @@ import "LanguageGuess.js" as LanguageGuess
  * number). Modal over a frozen copy of whatever was on screen; closing drops
  * straight back to it.
  *
- * Text is picked by circling it, stroking over it or tapping a word, and then
- * adjusted with the two handles at its ends; the box a stroke leaves has
- * handles at its corners. The box can be searched for as a picture as well,
- * which sends that part of the screen to the service's image search: only for
- * a tap on its button. Stage-2
+ * What is circled or tapped is a picture first, whatever is in it: a box with
+ * handles at its corners, to search for with the service's image search. That
+ * sends that part of the screen, so only for a tap on its button. Select Text
+ * makes it the text in the box, if that is what is wanted: it is adjusted with
+ * the two handles at its ends, by tapping another word or by another stroke.
+ *
+ * A QR code on the screen is read as soon as it is frozen, on the device, and
+ * its link is shown on top of it, to tap. Stage-2
  * capture still goes through a temporary file because ScreenShooter has no
  * in-process pixel return yet; the service is told to delete that file the
  * instant it has read it (recognizeText deleteAfter), so the frozen frame does
@@ -76,6 +82,13 @@ Item {
     property bool screenLocked: false
     onScreenLockedChanged: if (screenLocked && phase !== "idle") close()
 
+    // The colours of webOS's applications, as its toaster has them
+    readonly property color textColor: "#333333"
+    readonly property color dimColor: "#666666"
+    readonly property color linkColor: "#1f5f9e"
+    readonly property color accentColor: "#2071bb"
+    readonly property string artDir: "../images/circlesearch/"
+
     //! The words read so far, in captured-image pixels, and the indexes of the
     //! selected ones (WordSelection)
     property var words: []
@@ -84,6 +97,16 @@ Item {
     property bool screenRead: false
     //! What to do then for a tap or a stroke made before that, a function
     property var whenRead: null
+    //! Text is being picked, after Select Text: a tap is for a word then, and the
+    //! box for the words in it. Until another one is drawn: that is a picture.
+    property bool textMode: false
+    //! Select Text found none in the box
+    property bool noTextHere: false
+    //! The QR codes found: { box, in captured-image pixels, kind, label, target }
+    property var codes: []
+    //! The phone numbers in the text on the screen, as codes. Not while text is
+    //! selected, which has a Call button of its own.
+    readonly property var phones: textMode ? [] : _phonesIn(words)
     //! Counts the openings, to know an answer that was meant for an earlier one
     property int session: 0
 
@@ -247,6 +270,9 @@ Item {
         overlay.screenRead = false;
         overlay.whenRead = null;
         overlay.hasBox = false;
+        overlay.textMode = false;
+        overlay.noTextHere = false;
+        overlay.codes = [];
         overlay.minimized = false;
         overlay.session++;
         strokeCanvas.reset();
@@ -339,6 +365,8 @@ Item {
         overlay.framePath = path;
         // Cache-bust so a second invocation does not show the previous frame.
         frozen.source = "file://" + path + "?t=" + Date.now();
+        // The codes first: that takes a fraction of what the text does
+        overlay._readCodes(null);
         overlay._readScreen();
     }
 
@@ -353,6 +381,8 @@ Item {
         overlay.words = [];
         overlay.whenRead = null;
         overlay.hasBox = false;
+        overlay.textMode = false;
+        overlay.codes = [];
         // The frozen frame is kept alive across OCR + Identify (deleteAfter is
         // false now), so drop it here when the overlay goes away.
         if (overlay.framePath && overlay.framePath.length > 0) {
@@ -490,7 +520,7 @@ Item {
                 ctx.lineWidth = Units.gu(0.5);
                 ctx.lineCap = "round";
                 ctx.lineJoin = "round";
-                ctx.strokeStyle = "#4c8bf5";
+                ctx.strokeStyle = String(overlay.accentColor);
                 ctx.globalAlpha = 0.9;
                 ctx.beginPath();
                 ctx.moveTo(points[0].x, points[0].y);
@@ -546,7 +576,7 @@ Item {
                                         : Math.round(modelData.bottom / overlay.imageScaleY) - y
                 radius: modelData.joined ? 0 : Units.gu(0.3)
                 // Thin enough for the text to stay readable under it
-                color: "#664c8bf5"
+                color: "#4dffdd33"
             }
         }
 
@@ -582,7 +612,7 @@ Item {
                 readonly property bool onLeft: index % 2 === 0
                 readonly property bool atTop: index < 2
                 function move(x, y) { overlay._moveCorner(onLeft, atTop, x, y); }
-                function drop() { overlay._readBox(); }
+                function drop() { overlay._boxChanged(); }
                 visible: overlay.hasBox && overlay.phase === "result"
                 at: Qt.point(overlay.box.x + (onLeft ? 0 : overlay.box.width),
                              overlay.box.y + (atTop ? 0 : overlay.box.height))
@@ -605,7 +635,7 @@ Item {
                 }
                 function drop() { }
                 visible: !!word && overlay.phase === "result"
-                color: "#4c8bf5"
+                color: overlay.accentColor
                 width: Units.gu(2)
                 readonly property var end: word ? WordSelection.endOf(word, atStart, Units.gu(1) * overlay.imageScaleY) : null
                 at: end ? Qt.point(end.x / overlay.imageScaleX, end.y / overlay.imageScaleY) : Qt.point(0, 0)
@@ -664,6 +694,93 @@ Item {
             }
             onCanceled: handle = null
         }
+
+        // What is in a QR code, on top of it: to open with one tap
+        Repeater {
+            model: overlay.phase === "selecting" || overlay.phase === "result" ? overlay.codes.concat(overlay.phones) : []
+            delegate: Rectangle {
+                objectName: "circleSearchCode" + index
+                readonly property real middleX: (modelData.box.x + modelData.box.w / 2) / overlay.imageScaleX
+                readonly property real middleY: (modelData.box.y + modelData.box.h / 2) / overlay.imageScaleY
+                // A phone number can be sent a text too: that half is at the end
+                readonly property bool isPhone: modelData.kind === "phone"
+                readonly property real openWidth: codeLabel.width + Units.gu(modelData.beside ? 3 : 1.2)
+                width: openWidth + (isPhone ? textLabel.implicitWidth + Units.gu(3) : 0)
+                height: codeLabel.implicitHeight + Units.gu(1.6)
+                // Beside a phone number, which is to be read
+                readonly property point place: modelData.beside ? overlay._placeBeside(modelData.box, width, height)
+                                                                : Qt.point(middleX - width / 2, middleY - height / 2)
+                x: Math.max(Units.gu(0.8), Math.min(overlay.width - width - Units.gu(0.8), place.x))
+                y: Math.max(Units.gu(0.8), Math.min(overlay.height - height - Units.gu(0.8), place.y))
+                radius: Units.gu(0.5)
+                color: overlay.accentColor
+                border.width: Units.gu(0.1)
+                border.color: "white"
+
+                Art {
+                    anchors.fill: parent
+                    source: overlay.artDir + (codeTap.pressed || textTap.pressed ? "button-down.png" : "button-up.png")
+                    border { left: 6; top: 6; right: 6; bottom: 6 }
+                }
+
+                Text {
+                    id: codeLabel
+                    objectName: "circleSearchCodeLabel" + index
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.horizontalCenter: parent.left
+                    anchors.horizontalCenterOffset: parent.openWidth / 2
+                    // No wider than the code: what is beside it is to be read,
+                    // and tapped, too
+                    readonly property real room: Math.max(Units.gu(7), modelData.box.w / overlay.imageScaleX - Units.gu(1.2))
+                    // With no room for the end of the site's name, which says
+                    // whose it is, it is the start that goes
+                    readonly property bool siteOnly: !!modelData.site && implicitLabel.advanceWidth > room && siteSize.advanceWidth > room
+                    elide: siteOnly ? Text.ElideLeft : Text.ElideRight
+                    width: modelData.beside ? implicitWidth : Math.min(implicitWidth, room)
+                    TextMetrics { id: implicitLabel; font: codeLabel.font; text: modelData.label }
+                    // With a letter to spare: cut by a hair, it loses its last one
+                    TextMetrics { id: siteSize; font: codeLabel.font; text: (modelData.site || "") + "m…" }
+                    // Never as markup: it is whatever the code says
+                    textFormat: Text.PlainText
+                    text: siteOnly ? modelData.site : modelData.label
+                    color: "white"
+                    font.pixelSize: Units.gu(modelData.beside ? 1.9 : 1.7)
+                }
+                MouseArea {
+                    id: codeTap
+                    anchors.fill: parent
+                    anchors.margins: -Units.gu(0.8)
+                    anchors.rightMargin: parent.isPhone ? parent.width - parent.openWidth : -Units.gu(0.8)
+                    onClicked: overlay._openCode(modelData)
+                }
+                Rectangle {
+                    visible: parent.isPhone
+                    x: parent.openWidth
+                    width: Units.gu(0.1)
+                    height: parent.height
+                    color: "white"
+                }
+                Text {
+                    id: textLabel
+                    visible: parent.isPhone
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: parent.openWidth + Units.gu(1.5)
+                    text: "Text"
+                    color: "white"
+                    font.pixelSize: Units.gu(1.9)
+                }
+                MouseArea {
+                    id: textTap
+                    objectName: "circleSearchCodeText" + index
+                    enabled: parent.isPhone
+                    visible: parent.isPhone
+                    anchors.fill: parent
+                    anchors.margins: -Units.gu(0.8)
+                    anchors.leftMargin: parent.openWidth
+                    onClicked: { overlay._stopEditing(); overlay._sendText(modelData.target); }
+                }
+            }
+        }
     }
 
     // The gesture area stays where it is, and as bright as ever: a swipe back
@@ -689,7 +806,7 @@ Item {
         visible: overlay.captured
         color: "transparent"
         border.width: Units.gu(0.4)
-        border.color: "#4c8bf5"
+        border.color: overlay.accentColor
     }
 
     // --- hint while selecting ----------------------------------------------
@@ -706,8 +823,15 @@ Item {
         visible: wanted && opacity > 0
         width: hintText.width + Units.gu(4)
         height: hintText.height + Units.gu(2)
-        radius: height / 2
-        color: "#f0202020"
+        color: "transparent"
+
+        Art {
+            anchors.fill: parent
+            anchors.margins: -Units.gu(1)
+            density: 1
+            source: "../images/popup-bg.png"
+            border { left: 26; top: 30; right: 26; bottom: 30 }
+        }
 
         // Long enough to read it, then out of the way
         SequentialAnimation {
@@ -735,8 +859,14 @@ Item {
         visible: overlay.phase === "selecting" && strokeCanvas.points.length === 0
         width: selectAllText.width + Units.gu(3)
         height: selectAllText.height + Units.gu(1.2)
-        radius: height / 2
-        color: selectAllTap.pressed ? "#f0515153" : "#f0202020"
+        radius: Units.gu(0.5)
+        color: "#4b4b4b"
+
+        Art {
+            anchors.fill: parent
+            source: overlay.artDir + (selectAllTap.pressed ? "button-down.png" : "button-up.png")
+            border { left: 6; top: 6; right: 6; bottom: 6 }
+        }
 
         Text {
             id: selectAllText
@@ -756,6 +886,7 @@ Item {
     // As if all of the frozen screen was circled
     function _selectAll() {
         overlay.minimized = false;
+        overlay.textMode = true;
         overlay._setBox(0, 0, overlay.width, gestureBar.visible ? gestureBar.y : overlay.height);
         overlay._readBox();
     }
@@ -781,6 +912,100 @@ Item {
             });
     }
 
+    // The QR codes on the screen, or in that part of it: a closer look, which
+    // finds smaller ones. None, or a service that cannot, is nothing to tell.
+    function _readCodes(rect) {
+        var session = overlay.session;
+        var request = { "path": overlay.framePath, "deleteAfter": false };
+        if (rect)
+            request.rect = rect;
+        overlay.service.call("luna://com.webos.service.circlesearch/readCodes", JSON.stringify(request),
+            function (message) {
+                if (session !== overlay.session || overlay.phase === "idle")
+                    return;
+                var r = {};
+                try { r = JSON.parse(message.payload); } catch (e) { }
+                overlay._addCodes(r.codes || []);
+            },
+            function (message) { });
+    }
+
+    function _addCodes(found) {
+        var added = found.filter(function (code) {
+            return !!code.box && typeof code.text === "string" && code.text.trim() !== ""
+                   && !overlay._codeAt(code.box.x + code.box.w / 2, code.box.y + code.box.h / 2);
+        }).map(function (code) {
+            var what = CodeLink.describe(code.text);
+            return { box: code.box, kind: what.kind, label: what.label, target: what.target, site: what.site || "" };
+        });
+        if (added.length > 0)
+            overlay.codes = overlay.codes.concat(added);
+    }
+
+    // The code there, in captured-image pixels, or null
+    function _codeAt(x, y) {
+        return overlay.codes.filter(function (code) {
+            return x >= code.box.x && x <= code.box.x + code.box.w && y >= code.box.y && y <= code.box.y + code.box.h;
+        })[0] || null;
+    }
+
+    function _phonesIn(words) {
+        var phones = [];
+        WordSelection.lines(words).forEach(function (line) {
+            var text = "", starts = [];
+            line.forEach(function (word) {
+                starts.push(text.length);
+                text += word.text + " ";
+            });
+            PhoneNumber.find(text).forEach(function (number) {
+                var boxes = line.filter(function (word, i) {
+                    return starts[i] < number.end && starts[i] + word.text.length > number.start;
+                }).map(WordSelection.around);
+                var left = Math.min.apply(null, boxes.map(function (b) { return b.x; }));
+                var top = Math.min.apply(null, boxes.map(function (b) { return b.y; }));
+                phones.push({ kind: "phone", label: "Call", target: number.target, beside: true, box: { x: left, y: top,
+                    w: Math.max.apply(null, boxes.map(function (b) { return b.x + b.w; })) - left,
+                    h: Math.max.apply(null, boxes.map(function (b) { return b.y + b.h; })) - top } });
+            });
+        });
+        return phones;
+    }
+
+    // Where a button of that size goes for what is in box: after it or before
+    // it, where there is no text, or else below it
+    function _placeBeside(box, width, height) {
+        var gap = Units.gu(0.8);
+        var left = box.x / overlay.imageScaleX, right = (box.x + box.w) / overlay.imageScaleX;
+        var bottom = (box.y + box.h) / overlay.imageScaleY;
+        var y = (box.y + box.h / 2) / overlay.imageScaleY - height / 2;
+        var clear = [right + gap, left - gap - width].filter(function (x) {
+            return x >= gap && x + width <= overlay.width - gap && !overlay.words.some(function (word) {
+                var b = WordSelection.around(word), wordX = b.x / overlay.imageScaleX, wordY = b.y / overlay.imageScaleY;
+                return wordX < x + width && wordX + b.w / overlay.imageScaleX > x
+                       && wordY < y + height && wordY + b.h / overlay.imageScaleY > y;
+            });
+        });
+        return clear.length > 0 ? Qt.point(clear[0], y) : Qt.point(right - width, bottom + gap / 2);
+    }
+
+    function _openCode(code) {
+        overlay._stopEditing();
+        if (code.kind === "link") {
+            overlay._openUri(code.target);
+        } else if (code.kind === "phone") {
+            overlay._dial(code.target);
+        } else {
+            // To read, copy or search for
+            overlay.minimized = false;
+            overlay.textMode = true;
+            overlay._boxAround(code.box, 0);
+            overlay._selectWords([]);
+            overlay.recognisedText = code.target;
+            overlay.displayText = code.target;
+            overlay.phase = "result";
+        }
+    }
+
     // The service answers in order, so this comes before any closer look.
     function _screenWasRead(words) {
         overlay.words = words;
@@ -801,6 +1026,13 @@ Item {
             return;
         }
         overlay.minimized = false;
+        if (!overlay.textMode) {
+            if (overlay.phase !== "result")
+                overlay._pictureAt(x, y);
+            else if (!overlay._inBox(x, y))
+                overlay._deselect();
+            return;
+        }
         if (!overlay.screenRead) {
             overlay.whenRead = function () { overlay._tapped(x, y); };
             overlay.phase = "recognizing";
@@ -862,17 +1094,80 @@ Item {
 
     function _tappedNoWord(x, y) {
         if (overlay.imageSearchAvailable || overlay.visionConfigured) {
-            // Not a word, so a picture: a box to adjust around it, clear of
-            // the words nearby
+            overlay.textMode = false;
+            overlay._pictureAt(x, y);
+        }
+    }
+
+    function _inBox(x, y) {
+        return overlay.hasBox && x >= overlay.box.x && x <= overlay.box.x + overlay.box.width
+               && y >= overlay.box.y && y <= overlay.box.y + overlay.box.height;
+    }
+
+    // A box to adjust around what was tapped: a code, the text a word is in, or
+    // else a part of the screen clear of the words nearby. The screen need not
+    // have been read for it.
+    function _pictureAt(x, y) {
+        var imageX = x * overlay.imageScaleX, imageY = y * overlay.imageScaleY;
+        var code = overlay._codeAt(imageX, imageY);
+        var word = WordSelection.indexAt(overlay.words, imageX, imageY, Units.gu(1) * overlay.imageScaleX);
+        if (code) {
+            overlay._boxAround(code.box, Units.gu(0.8));
+        } else if (word >= 0) {
+            overlay._boxAround(WordSelection.blockAround(overlay.words, word), Units.gu(0.8));
+        } else {
             var size = Math.min(overlay.width, overlay.height) * 0.35;
             overlay._setBox(x - size / 2, y - size / 2, x + size / 2, y + size / 2);
-            var clear = WordSelection.without(overlay.words, overlay._imageRect(overlay.drawnBox),
-                                              x * overlay.imageScaleX, y * overlay.imageScaleY);
-            overlay._setBox(clear.x / overlay.imageScaleX, clear.y / overlay.imageScaleY,
-                            (clear.x + clear.w) / overlay.imageScaleX, (clear.y + clear.h) / overlay.imageScaleY);
-            overlay._selectWords([]);
-            overlay._noText();
+            overlay._boxAround(WordSelection.without(overlay.words, overlay._imageRect(overlay.drawnBox), imageX, imageY), 0);
         }
+        overlay._showPicture();
+    }
+
+    // That area of the captured image, with a margin in overlay pixels
+    function _boxAround(rect, margin) {
+        overlay._setBox(rect.x / overlay.imageScaleX - margin, rect.y / overlay.imageScaleY - margin,
+                        (rect.x + rect.w) / overlay.imageScaleX + margin, (rect.y + rect.h) / overlay.imageScaleY + margin);
+    }
+
+    // What is in the box, as a picture
+    function _showPicture() {
+        strokeCanvas.reset();
+        if (!overlay.imageSearchAvailable && !overlay.visionConfigured) {
+            // Nothing to do with one: it is for its text, then
+            overlay.textMode = true;
+            overlay._readBox();
+            return;
+        }
+        var rect = overlay._imageRect(overlay.drawnBox);
+        var hasCode = overlay.codes.some(function (code) {
+            var x = code.box.x + code.box.w / 2, y = code.box.y + code.box.h / 2;
+            return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+        });
+        if (!hasCode)
+            overlay._readCodes(rect);
+        overlay._selectWords([]);
+        overlay.noTextHere = false;
+        overlay.pictureOnly = true;
+        overlay.phase = "result";
+        // By itself only when there is no text in it, as that sends the picture
+        if (overlay.visionConfigured && !hasCode && overlay.screenRead
+                && WordSelection.inRect(overlay.words, rect).length === 0)
+            overlay._identify();
+    }
+
+    // The same box, for the text in it
+    function _selectText() {
+        overlay._stopEditing();
+        overlay.textMode = true;
+        overlay._readBox();
+    }
+
+    // The box was changed by its corners
+    function _boxChanged() {
+        if (overlay.textMode)
+            overlay._readBox();
+        else
+            overlay._showPicture();
     }
 
     function _stroked() {
@@ -883,7 +1178,8 @@ Item {
         var growY = Math.max(0, least - (strokeCanvas.maxY - strokeCanvas.minY)) / 2;
         overlay._setBox(strokeCanvas.minX - growX, strokeCanvas.minY - growY,
                         strokeCanvas.maxX + growX, strokeCanvas.maxY + growY);
-        overlay._readBox();
+        overlay.textMode = false;
+        overlay._showPicture();
     }
 
     function _setBox(left, top, right, bottom) {
@@ -963,6 +1259,7 @@ Item {
     // As it was before anything was selected
     function _deselect() {
         overlay.hasBox = false;
+        overlay.textMode = false;
         overlay._selectWords([]);
         overlay.phase = "selecting";
     }
@@ -971,11 +1268,10 @@ Item {
     // comes out better than a cut-out does. A closer look only where it found
     // none.
     function _noText() {
-        if (overlay.visionConfigured) {
-            // If visual search is available, identify the image instead of
-            // dead-ending (circle a photo -> "what is this").
-            overlay._identify();
-        } else if (overlay.imageSearchAvailable) {
+        if (overlay.visionConfigured || overlay.imageSearchAvailable) {
+            // Still a picture, then
+            overlay.textMode = false;
+            overlay.noTextHere = true;
             overlay.pictureOnly = true;
             overlay.displayText = "";
             overlay.phase = "result";
@@ -1183,6 +1479,7 @@ Item {
                 overlay.recognisedText = label;
                 overlay.displayText = label;
                 overlay.translatedShown = false;
+                overlay.pictureOnly = false;
                 overlay.isIdentify = true;
                 overlay.phase = "result";
             },
@@ -1262,6 +1559,12 @@ Item {
 
     function _dial(number) {
         overlay.launcher.launch("org.webosports.app.phone", { "target": "tel:" + number });
+        overlay.close();
+    }
+
+    // A new message to that number, still to be written
+    function _sendText(number) {
+        overlay.launcher.launch("org.webosports.app.messaging", { "target": "sms:" + number });
         overlay.close();
     }
 
@@ -1372,8 +1675,15 @@ Item {
         visible: busy.visible
         width: busy.width + Units.gu(5)
         height: busy.height + Units.gu(4)
-        radius: Units.gu(2)
-        color: "#f0202020"
+        color: "transparent"
+
+        Art {
+            anchors.fill: parent
+            anchors.margins: -Units.gu(1)
+            density: 1
+            source: "../images/popup-bg.png"
+            border { left: 26; top: 30; right: 26; bottom: 30 }
+        }
     }
 
     Column {
@@ -1401,7 +1711,7 @@ Item {
                 ctx.beginPath();
                 ctx.arc(cx, cy, r, 0, 2 * Math.PI);
                 ctx.stroke();
-                ctx.strokeStyle = "#4c8bf5";       // bright accent arc
+                ctx.strokeStyle = String(overlay.accentColor);       // bright accent arc
                 ctx.beginPath();
                 ctx.arc(cx, cy, r, -Math.PI / 2, Math.PI);
                 ctx.stroke();
@@ -1440,26 +1750,30 @@ Item {
     //! one prominent/primary action is drawn in the accent colour, used
     //! sparingly, while every other action takes the neutral default. Both
     //! carry an immediate pressed state, as every tappable webOS control must.
-    component ActionButton: Rectangle {
+    component ActionButton: Item {
         id: button
-        property alias label: btnLabel.text
+        property string label: ""
         property bool primary: false
         signal activated()
         //! As wide as its label needs, before its share of what is left of the row
-        readonly property real ownWidth: btnLabel.implicitWidth + Units.gu(3)
+        readonly property real ownWidth: Math.ceil(labelSize.advanceWidth) + Units.gu(2.6)
         width: ownWidth + (parent && parent.share ? parent.share : 0)
-        height: Units.gu(5)
-        radius: Units.gu(0.8)
-        color: primary ? (tap.pressed ? "#3367d6" : "#4c8bf5")
-                       : (tap.pressed ? "#515153" : "#3a3a3c")
-        Text {
-            id: btnLabel
-            anchors.centerIn: parent
-            color: "white"
-            font.pixelSize: Units.gu(1.9)
+        height: Units.gu(4.4)
+
+        TextMetrics { id: labelSize; font: styled.font; text: button.label }
+        LuneOS.Button {
+            id: styled
+            anchors.fill: parent
+            leftPadding: 0
+            rightPadding: 0
+            text: button.label
             font.bold: button.primary
+            // The field keeps the focus until the button's own action ends it
+            focusPolicy: Qt.NoFocus
+            LuneOS.LuneOSButton.mainColor: button.primary ? LuneOS.LuneOSButton.blueColor
+                                         : LuneOS.LuneOSButton.secondaryColor
+            onClicked: button.activated()
         }
-        MouseArea { id: tap; anchors.fill: parent; onClicked: button.activated() }
     }
 
     // Beside the sheet while typing in it: done with that, and only that
@@ -1480,9 +1794,15 @@ Item {
         // tap on, and it is clear of the keyboard
         readonly property real maximumHeight: !overlay.editing ? parent.height - gestureReserve - Units.gu(8)
                                               : overlay.keyboardTop > 0 ? overlay.keyboardTop - Units.gu(1) : parent.height * 0.5
-        color: "#1e1e1e"
-        radius: Units.gu(1.5)
+        color: "transparent"
         visible: overlay.phase === "result" || overlay.phase === "error"
+
+        // webOS's toaster, which slides up from the bottom
+        Art {
+            anchors.fill: parent
+            source: overlay.artDir + "toaster-dialog.png"
+            border { left: 30; top: 30; right: 30; bottom: 4 }
+        }
 
         // The virtual gesture area owns the bottom strip of the screen. Reserve
         // its full depth (strip height plus any notch inset below it) so the
@@ -1537,7 +1857,7 @@ Item {
             anchors.rightMargin: Units.gu(1)
             text: overlay.pictureOnly ? "Search for this image?" : overlay.displayText
             textFormat: Text.PlainText
-            color: "white"
+            color: overlay.textColor
             elide: Text.ElideRight
             maximumLineCount: 1
             font.pixelSize: Units.gu(2)
@@ -1549,7 +1869,7 @@ Item {
             anchors.right: parent.right
             anchors.rightMargin: Units.gu(2)
             text: "▴"
-            color: "#aaaaaa"
+            color: overlay.dimColor
             font.pixelSize: Units.gu(2)
         }
 
@@ -1565,7 +1885,7 @@ Item {
                 width: parent.width
                 visible: overlay.phase === "result" && overlay.isIdentify && !overlay.translatedShown
                 text: "Looks like"
-                color: "#aaaaaa"
+                color: overlay.dimColor
                 font.pixelSize: Units.gu(1.7)
             }
 
@@ -1575,8 +1895,9 @@ Item {
                 width: parent.width
                 visible: text !== ""
                 text: overlay.phase === "error" ? overlay.statusText
-                      : overlay.pictureOnly ? "Search for this image?" : ""
-                color: "white"
+                      : !overlay.pictureOnly ? ""
+                      : overlay.noTextHere ? "No text found here. Search for this image?" : "Search for this image?"
+                color: overlay.textColor
                 wrapMode: Text.Wrap
                 maximumLineCount: 6
                 elide: Text.ElideRight
@@ -1590,10 +1911,17 @@ Item {
                 width: parent.width
                 height: fieldView.height + Units.gu(2)
                 visible: sheet.hasField
-                radius: Units.gu(0.8)
-                color: "#2c2c2e"
+                radius: Units.gu(0.7)
+                color: "transparent"
                 border.width: overlay.editing ? Units.gu(0.2) : 0
-                border.color: "#4c8bf5"
+                border.color: overlay.accentColor
+
+                Art {
+                    z: -1
+                    anchors.fill: parent
+                    source: overlay.artDir + "input-default.png"
+                    border { left: 9; top: 9; right: 9; bottom: 9 }
+                }
 
                 Flickable {
                     id: fieldView
@@ -1651,8 +1979,9 @@ Item {
                         onCursorRectangleChanged: if (activeFocus) fieldView.show(cursorRectangle)
                         onCursorPositionChanged: Qt.callLater(overlay._tellKeyboard)
                         onSelectedTextChanged: Qt.callLater(overlay._tellKeyboard)
-                        color: "white"
-                        selectionColor: "#4c8bf5"
+                        color: overlay.textColor
+                        selectionColor: "#ffea58"
+                        selectedTextColor: "black"
                         wrapMode: TextEdit.Wrap
                         textFormat: TextEdit.PlainText
                         font.pixelSize: Units.gu(2)
@@ -1704,7 +2033,7 @@ Item {
                 objectName: "circleSearchToggle"
                 visible: overlay.phase === "result" && overlay.translation !== ""
                 text: overlay.translatedShown ? "Show original" : "Show translation"
-                color: "#4c8bf5"
+                color: overlay.linkColor
                 font.pixelSize: Units.gu(1.9)
                 MouseArea {
                     anchors.fill: parent
@@ -1744,6 +2073,14 @@ Item {
                          : overlay.searchHasChoice ? "Search ▾" : "Search"
                     onActivated: if (searches) overlay._searchTapped(primaryButton); else overlay._primary()
                 }
+                // Beside Call
+                ActionButton {
+                    objectName: "circleSearchText"
+                    label: "Text"
+                    visible: overlay.recognisedText !== "" && overlay._firstUrl(overlay.shownText) === ""
+                             && overlay._firstPhone(overlay.shownText) !== ""
+                    onActivated: { overlay._stopEditing(); overlay._sendText(overlay._firstPhone(overlay.shownText)); }
+                }
                 ActionButton { label: "Copy"; objectName: "circleSearchCopy"; visible: overlay.recognisedText !== ""; onActivated: { overlay._stopEditing(); overlay._copy(overlay.displayText); } }
                 // Picking the language is what translates. It says which one
                 // while that is what is shown.
@@ -1751,7 +2088,9 @@ Item {
                     id: translateButton
                     objectName: "circleSearchTranslate"
                     label: (overlay.translatedShown ? overlay._langName(overlay.targetLang) : "Translate to") + " ▾"
+                    // Not for a phone number
                     visible: overlay.translateConfigured && overlay.recognisedText !== ""
+                             && overlay._firstPhone(overlay.shownText) === ""
                     onActivated: { overlay._stopEditing(); overlay.langPickerOpen = true; }
                 }
                 // The picture in the box, when there is no text in it. With text
@@ -1762,6 +2101,13 @@ Item {
                     primary: true
                     visible: overlay.imageSearchAvailable && overlay.hasBox && overlay.recognisedText === ""
                     onActivated: overlay._imageSearch()
+                }
+                // The text in the box instead of the picture
+                ActionButton {
+                    objectName: "circleSearchSelectText"
+                    label: "Select Text"
+                    visible: overlay.hasBox && !overlay.textMode && !overlay.noTextHere
+                    onActivated: overlay._selectText()
                 }
                 // Visual search of the same circled region. Offered when a vision
                 // backend is configured and this result is not already an identify.
@@ -1804,10 +2150,14 @@ Item {
             x: Math.max(edge, Math.min(dropDown.buttonRight > 0 ? dropDown.buttonRight - width : dropDown.buttonLeft,
                                       parent.width - width - edge))
             y: dropDown.buttonTop - Units.gu(0.5) - height
-            color: "#2c2c2e"
-            radius: Units.gu(1)
-            border.width: Units.gu(0.1)
-            border.color: "#5a5a5e"
+            color: "transparent"
+
+            Art {
+                anchors.fill: parent
+                anchors.margins: -Units.gu(0.9)
+                source: overlay.artDir + "menu-background.png"
+                border { left: 24; top: 24; right: 24; bottom: 24 }
+            }
 
             MouseArea { anchors.fill: parent }
 
@@ -1827,13 +2177,27 @@ Item {
                     objectName: dropDown.rowName + modelData.code
                     width: ListView.view ? ListView.view.width : 0
                     height: Units.gu(5)
-                    radius: Units.gu(0.6)
-                    color: rowTap.pressed ? "#515153" : "transparent"
+                    color: rowTap.pressed ? "#40000000" : "transparent"
+                    // The rule under a row: dark, and a light one below it
+                    Rectangle {
+                        visible: index < dropDown.rows.length - 1
+                        y: parent.height - 2 * height
+                        width: parent.width
+                        height: Math.max(1, Units.gu(0.1))
+                        color: "#adadad"
+                    }
+                    Rectangle {
+                        visible: index < dropDown.rows.length - 1
+                        y: parent.height - height
+                        width: parent.width
+                        height: Math.max(1, Units.gu(0.1))
+                        color: "#ececec"
+                    }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         x: Units.gu(1.2)
                         text: modelData.name
-                        color: "white"
+                        color: overlay.textColor
                         font.pixelSize: Units.gu(1.9)
                     }
                     MouseArea { id: rowTap; anchors.fill: parent; onClicked: dropDown.chosen(modelData.code) }
