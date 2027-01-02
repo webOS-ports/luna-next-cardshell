@@ -18,6 +18,7 @@
 
 import QtQuick 2.0
 import LunaNext.Common 0.1
+import "../../Utils"
 
 /*
  * System menu drawer for the SIM slots.
@@ -113,7 +114,7 @@ Drawer {
                 horizontalAlignment: Text.AlignRight
                 elide: Text.ElideRight
                 color: "#AAA"
-                font.pixelSize: FontUtils.sizeToPixels("small")
+                font.pixelSize: WebOSPx.px(13)
                 font.family: "Prelude"
                 font.capitalization: Font.AllUppercase
             }

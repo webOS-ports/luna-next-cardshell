@@ -31,13 +31,15 @@ Item {
     property alias source: image.source
     readonly property alias status: image.status
     property alias border: image.border
+    // Pixels of the image to one of webOS's, for art redrawn larger
+    property real density: 1
 
     BorderImage {
         id: image
         width: art.width / scale
         height: art.height / scale
         // Not px(1), which may be rounded to whole pixels
-        scale: WebOSPx.px(1000) / 1000
+        scale: WebOSPx.px(1000) / 1000 / art.density
         transformOrigin: Item.TopLeft
         smooth: true
     }

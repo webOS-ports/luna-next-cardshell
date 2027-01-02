@@ -18,6 +18,7 @@
 import QtQuick 2.0
 import QtQuick.Window 2.2
 import LunaNext.Common 0.1
+import "../Utils"
 
 import "../StatusBar/SystemMenu"
 
@@ -75,9 +76,9 @@ Item {
         state = "hidden";
     }
 
-    BorderImage {
+    ArtBorderImage {
         anchors.fill: parent
-        source: "../images/menu-dropdown-bg.png"
+        source: Qt.resolvedUrl("../images/menu-dropdown-bg.png")
         border { left: 30; top: 10; right: 30; bottom: 30 }
     }
 

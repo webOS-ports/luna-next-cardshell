@@ -18,6 +18,7 @@
 
 import QtQuick 2.0
 import LunaNext.Common 0.1
+import "../../Utils"
 // Connman
 import Connman 0.2
 
@@ -122,7 +123,7 @@ Drawer {
                         horizontalAlignment: Text.AlignRight
                         elide: Text.ElideRight;
                         color: "#AAA";
-                        font.pixelSize: FontUtils.sizeToPixels("small") //13
+                        font.pixelSize: WebOSPx.px(13)
                         font.family: "Prelude"
                         font.capitalization: Font.AllUppercase
                     }

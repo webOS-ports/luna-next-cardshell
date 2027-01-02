@@ -537,15 +537,15 @@ Item {
         z:10
         // 10 + 10 -- transparent pixels on left and right side of image
         // + 2 -- minimal offset(like on legacy)
-        width: parent.width - 22
+        width: parent.width - WebOSPx.px(22)
         anchors.horizontalCenter: parent.horizontalCenter
         y: 0
         opacity: !flickableArea.atYBeginning ? 1.0 : 0.0
 
-        BorderImage {
+        ArtBorderImage {
             width: parent.width
             height: Units.gu(3)
-            source: "../../images/menu-dropdown-scrollfade-top.png"
+            source: Qt.resolvedUrl("../../images/menu-dropdown-scrollfade-top.png")
             border { left: 20; top: 0; right: 20; bottom: 0 }
         }
 
@@ -565,16 +565,16 @@ Item {
         z:10
         // 10 + 10 -- transparent pixels on left and right side of image
         // + 2 -- minimal offset(like on legacy)
-        width: parent.width - 22
+        width: parent.width - WebOSPx.px(22)
         anchors.horizontalCenter: parent.horizontalCenter
         y: flickableArea.height - scrollfadeBottom.height + 1
         opacity: !flickableArea.atYEnd ? 1.0 : 0.0
 
-        BorderImage {
+        ArtBorderImage {
             id: scrollfadeBottom
             width: parent.width
             height: Units.gu(3)
-            source: "../../images/menu-dropdown-scrollfade-bottom.png"
+            source: Qt.resolvedUrl("../../images/menu-dropdown-scrollfade-bottom.png")
             border { left: 20; top: 0; right: 20; bottom: 0 }
         }
 

@@ -18,6 +18,7 @@
 
 import QtQuick 2.0
 import LunaNext.Common 0.1
+import "../../Utils"
 
 /*
  * One row of the SIM drawer: the label of the slot with its operator (or why
@@ -78,7 +79,7 @@ Item {
             width: parent.width - sigStrength.width - rightMarging - 2 * iconSpacing - 5
             elide: Text.ElideRight
             font.bold: false
-            font.pixelSize: FontUtils.sizeToPixels("medium")
+            font.pixelSize: WebOSPx.px(16)
             font.family: "Prelude"
         }
 
@@ -91,7 +92,7 @@ Item {
             color: "#AAA"
             elide: Text.ElideRight
             font.bold: _statusInBold
-            font.pixelSize: FontUtils.sizeToPixels("x-small")
+            font.pixelSize: WebOSPx.px(10)
             font.family: "Prelude"
             font.capitalization: Font.AllUppercase
         }

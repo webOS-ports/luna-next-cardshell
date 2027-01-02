@@ -19,6 +19,7 @@
 
 import QtQuick 2.0
 import LunaNext.Common 0.1
+import "../../Utils"
 // LuneOS Bluetooth wrapper
 import LuneOS.Bluetooth 0.2
 
@@ -109,7 +110,7 @@ Drawer {
                         anchors.verticalCenter: parent.verticalCenter
                         text: bluetoothMenu.bluetoothStateStr
                         color: "#AAA";
-                        font.pixelSize: FontUtils.sizeToPixels("small") //13
+                        font.pixelSize: WebOSPx.px(13)
                         font.family: "Prelude"
                         font.capitalization: Font.AllUppercase
                     }

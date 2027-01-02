@@ -50,13 +50,13 @@ Item {
         hintText.text = hint;
     }
 
-    BorderImage {
+    Utils.ArtBorderImage {
         visible: !isPIN;
-        source: "../images/pin/password-lock-field.png"
+        source: Qt.resolvedUrl("../images/pin/password-lock-field.png")
+        density: 4
         width: parent.width;
         height: parent.height;
-        border { left: Units.gu(30/10); top: Units.gu(10/10); right: Units.gu(30/10); bottom: Units.gu(10/10) }
-        smooth: true
+        border { left: 120; top: 40; right: 120; bottom: 40 }
     }
 
     TextInput {
