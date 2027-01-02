@@ -339,6 +339,12 @@ Item {
                 }
                 internalListView.delayedCardSelect(newWindow);
             }
+            // The last group goes from the middle: see lastGroupCloses
+            onRowsAboutToBeRemoved: (parent, first, last) => {
+                internalListView.lastGroupCloses = first > 0 && first === count - 1 && first === internalListView.currentIndex
+                    && cardGroupListViewItem.isCardedViewActive && !cardGroupListViewItem.draggedWindow
+                    && !get(first).windowList.get(0).window?.loadingCard;
+            }
             onLoadingCardReplaced: (loadingCard, window) => cardGroupListViewItem.loadingCardReplaced(loadingCard, window)
             onCardRemoved: (window) => {
                 updateKeysForwardTo(false);
@@ -379,6 +385,7 @@ Item {
             onActiveCardIndexChanged: cardGroupListViewItem.setFanPosition(index, -1)
             fanned: isCurrentGroup && cardGroupListViewItem.isCardedViewActive && !cardGroupListViewItem.stripTracked
             groupShift: cardGroupListViewItem.groupShift(index)
+            newCardShift: internalListView.newGroup >= 0 && index >= internalListView.newGroup ? internalListView.toMiddle : 0
 
             y: 0
             z: ListView.isCurrentItem ? 1 : 0
@@ -450,8 +457,27 @@ Item {
             // new card, which opens from the middle as it did: LunaSysMgr
             // brought that up from below the screen (CardLoading), and slid
             // to, it opened from the side.
-            highlightMoveDuration: (AppTweaks.disableAnimations || pinchArea._pinching || _toNewCard) ? 0 : 300
+            highlightMoveDuration: (AppTweaks.disableAnimations || pinchArea._pinching || _toNewCard || lastGroupCloses) ? 0 : 300
             property bool _toNewCard: false
+            //! The last group is closed while it is the current one. The list
+            //! ends before it then, and jumps back to the group before it at
+            //! once: let it, and draw it sliding there (stripOffset).
+            property bool lastGroupCloses: false
+            onCountChanged: {
+                if( !lastGroupCloses ) return;
+                forceLayout();
+                lastGroupCloses = false;
+                stripBack.stop();
+                cardGroupListViewItem.stripOffset = -(cardWindowWidth + spacing);
+                stripBack.start();
+            }
+            //! The group of a new card while the list slides to it, else -1. It
+            //! and the groups after it are drawn where the slide ends, so the
+            //! card comes up in the middle and only those before it move.
+            property int newGroup: -1
+            //! How far the list still has to slide to its current group
+            readonly property real toMiddle: currentItem ? contentX + preferredHighlightBegin - currentItem.x : 0
+            onToMiddleChanged: if( Math.abs(toMiddle) < 0.5 ) newGroup = -1
             maximumFlickVelocity: width*10
             flickDeceleration: 0
 
@@ -588,8 +614,11 @@ Item {
             // The groups left close up in 300 ms, easing out, when one goes,
             // as LunaSysMgr slid them together (removeCardFromGroup, then
             // slideAllGroups); they jumped.
+            // Not their x, which the list follows to keep the current one in the
+            // middle: they are laid out at once, and drawn sliding there.
             removeDisplaced: Transition {
-                NumberAnimation { property: "x"; duration: AppTweaks.disableAnimations ? 0 : 300; easing.type: Easing.OutQuart }
+                id: closeUp
+                NumberAnimation { property: "closeUpShift"; from: closeUp.ViewTransition.item.x - closeUp.ViewTransition.destination.x; to: 0; duration: AppTweaks.disableAnimations ? 0 : 300; easing.type: Easing.OutQuart }
             }
 
             onCurrentIndexChanged: {
@@ -997,6 +1026,8 @@ Item {
         cancelCardDrag();
         var groupIndex = listCardGroupsModel.addLoadingCard(loadingCard);
         internalListView.currentIndex = groupIndex;
+        // not when it is there already, with animations off
+        internalListView.newGroup = Math.abs(internalListView.toMiddle) < 0.5 ? -1 : groupIndex;
     }
 
     //! Take a loading card out again. In the middle, the group before it

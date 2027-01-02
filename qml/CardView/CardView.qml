@@ -649,6 +649,7 @@ Item {
             }
             // Bind the container with its app window
             windowWrapper.setWrappedWindow(window);
+            cardLoading.wrapperMade(window);
             cardGroupListViewInstance.wrapperCount++;
         }
     }

@@ -78,6 +78,11 @@ Item {
         content.scale = Qt.binding(function() {
             return loadingCardWindow.windowWidth > 0 ? cardItem.width / loadingCardWindow.windowWidth : 1;
         });
+        // A card is a little taller for its width than an open window: down to
+        // its bottom edge, where the blank window showed.
+        content.height = Qt.binding(function() {
+            return Math.max(loadingCardWindow.windowHeight, content.scale > 0 ? cardItem.height / content.scale : 0);
+        });
         // Gone with the card it is laid over, if that is closed before the
         // fade: setting parent does not make it the splash's owner.
         cardItem.Component.destruction.connect(loadingCardWindow.destroy);

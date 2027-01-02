@@ -276,4 +276,70 @@ TestCase {
         verify(gap() > before + 5, "the cards did not spread out");
         verify(r.took >= 150 && r.took < 700, "the cards took " + r.took + " ms to spread out");
     }
+
+    // The groups left go straight to their new places when one is closed, and
+    // the one that comes to the middle stays there: they went to the middle
+    // and back, or too far and back.
+    function centreOf(window) {
+        var u = window.userData;
+        return u.mapToItem(cardView, u.width / 2, 0).x;
+    }
+    //! The places each of reads gives over a slide, and its way checked
+    function checkStraight(reads) {
+        var was = reads.map(function(read) { return [read()]; });
+        for (var start = Date.now(); Date.now() - start < 600; wait(10))
+            for (var i = 0; i < reads.length; ++i) was[i].push(reads[i]());
+        for (i = 0; i < reads.length; ++i) {
+            var way = Math.sign(was[i][was[i].length - 1] - was[i][0]);
+            for (var k = 1; k < was[i].length; ++k)
+                verify((was[i][k] - was[i][k - 1]) * way > -1 && (way !== 0 || Math.abs(was[i][k] - was[i][0]) < 1),
+                       "card " + i + " went back: " + was[i].map(Math.round).join(" "));
+        }
+        return was;
+    }
+    function test_groups_close_up_straight_data() {
+        return [ { tag: "the first", close: 0, by: "throw" }, { tag: "the middle one", close: 1, by: "throw" },
+                 { tag: "the last", close: 2, by: "throw" }, { tag: "the last, by its application", close: 2, by: "app" } ];
+    }
+    function test_groups_close_up_straight(data) {
+        var all = openCards(["a", "b", "c"]), w = [all.a, all.b, all.c];
+        list.listView.currentIndex = data.close;
+        waitForCards();
+        var closed = w.splice(data.close, 1)[0], before = w.map(centreOf);
+        if (data.by === "app") compositor.closeWindow(closed);
+        else list.throwAway(closed);
+        var was = checkStraight(w.map(function(window) { return function() { return centreOf(window); }; }));
+        for (var i = 0; i < w.length; ++i)
+            fuzzyCompare(was[i][0], before[i], 1, "card " + i + " jumped");
+        fuzzyCompare(centreOf(cardView.currentActiveWindow()), cardView.width / 2, 1);
+    }
+
+    // A card of a group that is not the middle one closes by itself: the
+    // middle one stays, and the cards come to rest (waitForCards).
+    function test_a_group_beside_closes_by_itself() {
+        var w = openCards(["a", "b", "c"]);
+        compositor.closeWindow(w.a);
+        waitForCards();
+        fuzzyCompare(centreOf(w.c), cardView.width / 2, 1);
+    }
+
+    // A starting application's card comes up in the middle at once; the
+    // groups before it slide aside, those after it are already there.
+    Component {
+        id: loadingCard
+        Item { property bool loadingCard: true; property string appId: "starting"; property var userData }
+    }
+    function test_a_loading_card_comes_up_in_the_middle() {
+        var w = openCards(["a", "b"]);
+        list.listView.currentIndex = 0;
+        waitForCards();
+        var card = loadingCard.createObject(testCase);
+        list.addLoadingCard(card);
+        var item = list.listView.currentItem;
+        var was = checkStraight([function() { return item.mapToItem(cardView, item.width / 2, 0).x; },
+                                 function() { return centreOf(w.a); }, function() { return centreOf(w.b); }]);
+        list.removeLoadingCard(card);
+        card.destroy();
+        fuzzyCompare(was[0][0], cardView.width / 2, 1);
+    }
 }

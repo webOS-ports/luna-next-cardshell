@@ -206,7 +206,8 @@ Item {
             compare(cardView.currentActiveWindow(), window);
         }
 
-        // Before it was shown: opened from below the screen, no fade.
+        // Before it was shown: opened from below the screen. The splash stays
+        // over the window on its way up, as it may not have drawn yet.
         function test_window_takes_the_card_place_before_it_shows() {
             controller().slideInInterval = 750;
             openCard("org.test.a");
@@ -223,8 +224,9 @@ Item {
 
             tryCompare(cardView, "state", "maximizedCard");
             compare(cardView.currentActiveWindow(), window);
+            verify(!!findChild(window.userData, "loadingCardContent"));
             tryCompare(window.userData, "loadingOffset", 0, 1000);
-            verify(!findChild(window.userData, "loadingCardContent"));
+            tryVerify(function() { return !findChild(window.userData, "loadingCardContent"); }, 2000);
         }
 
         // It comes up from where its loading card was, not from its slot.

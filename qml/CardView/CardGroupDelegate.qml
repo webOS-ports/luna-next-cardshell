@@ -29,7 +29,14 @@ Item {
     //! (slideAllGroups, 300 ms OutQuart)
     property real groupShift: 0
     Behavior on groupShift { NumberAnimation { duration: AppTweaks.disableAnimations ? 0 : 300; easing.type: Easing.OutQuart } }
-    transform: Translate { x: cardGroupDelegateItem.groupShift }
+    //! How far this group still is from its new place after another one was
+    //! closed (CardGroupListView's removeDisplaced)
+    property real closeUpShift: 0
+    //! Keeps a new card's group in the middle while the list slides to it
+    //! (CardGroupListView.newGroup)
+    property real newCardShift: 0
+    transform: Translate { x: cardGroupDelegateItem.groupShift + cardGroupDelegateItem.closeUpShift
+                               + cardGroupDelegateItem.newCardShift }
 
     //! The pinch's spread, as a share of a card: widens the fan past its own
     //! step (CardGroupListView's PinchArea), LuneOS's own
@@ -244,14 +251,21 @@ Item {
                 // (animateClose, at cardSlide's 300 ms OutQuart); around a
                 // held card they move in 350 ms OutCubic (cardShuffleReorder
                 // on 2.2.4). All as LunaSysMgr.
+                //! Laid out: from here on it moves when its place changes. Its
+                //! group has no width yet as it is made and is not the current
+                //! one, and a new card slid from there, at a side card's size:
+                //! its corner came up at the side of the screen.
+                property bool placed: false
+                Timer { interval: 50; running: true; onTriggered: slidingCardDelegate.placed = true }
+
                 readonly property bool shiftOpens: cardGroupListViewInstance.draggedWindow || cardGroupDelegateItem.fanned
                 readonly property int shiftDuration: AppTweaks.disableAnimations ? 0
                                                    : cardGroupListViewInstance.draggedWindow ? 350
                                                    : cardGroupDelegateItem.fanned ? 200 : 300
                 readonly property int shiftEasing: shiftOpens ? Easing.OutCubic : Easing.OutQuart
-                Behavior on shiftAngle { NumberAnimation { duration: slidingCardDelegate.shiftDuration; easing.type: slidingCardDelegate.shiftEasing } }
-                Behavior on shiftX { NumberAnimation { duration: slidingCardDelegate.shiftDuration; easing.type: slidingCardDelegate.shiftEasing } }
-                Behavior on shiftY { NumberAnimation { duration: slidingCardDelegate.shiftDuration; easing.type: slidingCardDelegate.shiftEasing } }
+                Behavior on shiftAngle { enabled: slidingCardDelegate.placed; NumberAnimation { duration: slidingCardDelegate.shiftDuration; easing.type: slidingCardDelegate.shiftEasing } }
+                Behavior on shiftX { enabled: slidingCardDelegate.placed; NumberAnimation { duration: slidingCardDelegate.shiftDuration; easing.type: slidingCardDelegate.shiftEasing } }
+                Behavior on shiftY { enabled: slidingCardDelegate.placed; NumberAnimation { duration: slidingCardDelegate.shiftDuration; easing.type: slidingCardDelegate.shiftEasing } }
 
                 property bool isCurrentItem: cardGroupDelegateItem.delegateIsCurrent
                 property bool isCarded: !!windowUserData && windowUserData.windowState === WindowState.Carded

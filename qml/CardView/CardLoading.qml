@@ -233,6 +233,16 @@ Item {
         giveUpTimer.stop();
     }
 
+    //! The card view made window's wrapper: if a loading card waits for it,
+    //! hand over now, before it is seen. Found by the timer a moment later,
+    //! the window was up in its place, blank, before it went below the screen.
+    function wrapperMade(window) {
+        if (!handOverRetry.running || handOverRetry.window !== window)
+            return;
+        handOverRetry.stop();
+        __handOver(handOverRetry.card, window, handOverRetry.tries, handOverRetry.hold);
+    }
+
     // The window's wrapper can be made after the window is in the stack.
     function __handOver(card, window, tries, hold) {
         var wrapper = window ? window.userData : null;
@@ -253,8 +263,12 @@ Item {
             settle.restart();
         }
         // Seen: the splash fades over the window. LunaSysMgr skipped the fade
-        // for a card that was not on the screen (stopLoadingOverlay).
-        if (offset < 1) {
+        // for a card that was not on the screen (stopLoadingOverlay), as its
+        // window had been drawn. Here one can be mapped before it is, and came
+        // up blank white: the splash stays over it on its way up.
+        if (offset >= 1)
+            hold = Math.min(hold, settleDuration);
+        if (window) {
             __fadingCards = __fadingCards.concat([card]);
             card.Component.destruction.connect(function() {
                 cardLoading.__fadingCards = cardLoading.__fadingCards.filter(function(c) { return c && c !== card; });
