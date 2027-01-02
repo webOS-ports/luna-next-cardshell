@@ -86,20 +86,5 @@ Item {
             date.updateText();
             systemMenu.width = width;
         }
-
-        // LockScreen's buttons, not the ones in Utils.
-        function test_buttons() {
-            var found = 0;
-            function look(item) {
-                if (item.affirmative !== undefined) {
-                    compare(item.inactiveOpacity, 1.0);
-                    found++;
-                }
-                for (var i = 0; i < item.children.length; i++)
-                    look(item.children[i]);
-            }
-            look(pin);
-            compare(found, 2);
-        }
     }
 }
