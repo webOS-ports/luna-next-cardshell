@@ -18,6 +18,7 @@
 
 import QtQuick 2.0
 import LunaNext.Common 0.1
+import "../../Utils"
 
 Rectangle {
     id: itemRect
@@ -32,11 +33,11 @@ Rectangle {
 
     property int menuPosition:0 // 0 = middle, 1 = top, 2 = bottom
 
-    BorderImage {
+    ArtBorderImage {
         id: highlight
         visible: (selectable && selected) || forceSelected
-        source: menuPosition == 0 ? "../../images/menu-selection-gradient-default.png" :
-                ( menuPosition == 1 ? "../../images/menu-selection-gradient-default.png" : "../../images/menu-selection-gradient-last.png")
+        source: menuPosition === 2 ? Qt.resolvedUrl("../../images/menu-selection-gradient-last.png")
+                                  : Qt.resolvedUrl("../../images/menu-selection-gradient-default.png")
         width: parent.width - Units.gu(0.8); 
         height: parent.height
         anchors.horizontalCenter: parent.horizontalCenter

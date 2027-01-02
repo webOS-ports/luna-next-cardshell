@@ -79,22 +79,37 @@ MenuListEntry {
             width: brightnessElement.width - Units.gu(0.8)
             height: brightnessElement.height
 
-            Image {
+            Item {
                 id: imgLess
-                source: "../../images/statusbar/brightness-less.png"
-                width: Units.gu(3.2)
-                height: Units.gu(3.2)
+                width: Units.gu(2.4)
+                height: Units.gu(2.4)
                 x: margin
                 y: brightnessElement.height/2 - height/2
+
+                // webOS's image had an empty margin around the sun, this one has none
+                Image {
+                    anchors.centerIn: parent
+                    anchors.verticalCenterOffset: Units.gu(0.15)
+                    source: "../../images/statusbar/brightness-less.png"
+                    width: Units.gu(1.8)
+                    height: Units.gu(1.8)
+                }
             }
 
-            Image {
+            Item {
                 id: imgMore
-                source: "../../images/statusbar/brightness-more.png"
-                width: Units.gu(3.2)
-                height: Units.gu(3.2)
+                width: Units.gu(2.4)
+                height: Units.gu(2.4)
                 x: brightnessContent.width - width - margin
                 y: brightnessElement.height/2 - height/2
+
+                Image {
+                    anchors.centerIn: parent
+                    anchors.verticalCenterOffset: Units.gu(0.15)
+                    source: "../../images/statusbar/brightness-more.png"
+                    width: Units.gu(2.2)
+                    height: Units.gu(2.2)
+                }
             }
 
             Slider {

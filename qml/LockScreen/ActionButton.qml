@@ -17,26 +17,15 @@
 *
 * LICENSE@@@ */
 
-import QtQuick 2.12
-import QtQuick.Controls.LuneOS 2.0 as LuneOS
+import QtQuick 2.0
 import LunaNext.Common 0.1
 
+import "../Utils" as Utils
+
 /*
- * The shell's dialog button - the lock screen's Cancel and Done, the power
- * and e-ink menus, notification alerts and message dialogs - as
- * luneos-components' styled Button, the one Settings and the apps use.
- *
- * It used to be drawn from 208-pixel Palm images sliced a grid unit in, so
- * the rounded corners were cut from the tip of the curve and stretched; and
- * "negative" pointed at images that never existed, so red buttons had no
- * background at all.
- *
- * The style is imported by name: the shell does not run with
- * QT_QUICK_CONTROLS_STYLE set, and a plain QtQuick.Controls Button would be
- * Qt's Basic one. The interface is the one the callers already use, kept on
- * an Item around the Button: Button has an "action" property of its own
- * (QtQuick Controls' Action), so it could not also carry the action()
- * signal they connect to with onAction.
+ * The button of the lock pads and of MessageDialog: webOS's ActionButton.qml,
+ * with its art redrawn at four times the size. The art has 4 of webOS's pixels
+ * of empty room above and below, so a row of buttons needs no spacing around it.
  */
 Item {
     id: actionButton
@@ -44,39 +33,40 @@ Item {
     property string caption: "Button"
     property bool   active: true
     property bool   affirmative: false
+    // webOS named a red image for this but had none: drawn as a neutral button
     property bool   negative: false
-    property real   inactiveOpacity: 1.0
+    property real   inactiveOpacity: 0.70
+
+    readonly property bool isPressed: active && mouseArea.pressed && mouseArea.containsMouse
 
     signal action()
 
-    width:  Units.gu(200/10)
-    height: Units.gu(40/10)
+    width:  Utils.WebOSPx.px(200)
+    height: Utils.WebOSPx.px(40)
 
-    LuneOS.Button {
+    Utils.ArtBorderImage {
         anchors.fill: parent
-
-        text: actionButton.caption
-        // Bold, as the shell's buttons always were: the style's Light
-        // reads too faint over the translucent dark cards.
-        font.bold: true
-
-        // Not "enabled: active": the style draws a disabled button at 0.4,
-        // background and text each, and on the shell's dark cards a
-        // disabled Done all but disappeared. An inactive button is drawn
-        // whole at inactiveOpacity, as before, and neither looks pressed nor
-        // acts.
+        source: Qt.resolvedUrl("../images/pin/button-"
+                               + (actionButton.affirmative ? "green" : "black")
+                               + (actionButton.isPressed ? "-press" : "") + ".png")
+        density: 4
+        border { left: 40; top: 40; right: 40; bottom: 40 }
         opacity: actionButton.active ? 1.0 : actionButton.inactiveOpacity
-        down: actionButton.active && pressed
+    }
 
-        // Neutral is the style's opaque gray. Its translucent primaryColor
-        // let the button's outer row of pixels vanish into the dark cards,
-        // so a neutral button looked a pixel shorter at the top and at the
-        // bottom than a green or red one beside it. Settings' light popups
-        // use secondaryColor.
-        LuneOS.LuneOSButton.mainColor: actionButton.affirmative ? LuneOS.LuneOSButton.affirmativeColor
-                                     : actionButton.negative ? LuneOS.LuneOSButton.negativeColor
-                                     : LuneOS.LuneOSButton.grayColor
+    Text {
+        anchors.centerIn: parent
+        text: actionButton.caption
+        color: "#FFF"
+        font.family: "Prelude"
+        font.bold: true
+        font.pixelSize: FontUtils.sizeToPixels("13pt") // webOS: 16
+        opacity: actionButton.active ? 1.0 : actionButton.inactiveOpacity
+    }
 
+    MouseArea {
+        id: mouseArea
+        anchors.fill: parent
         onClicked: {
             if (actionButton.active)
                 actionButton.action();

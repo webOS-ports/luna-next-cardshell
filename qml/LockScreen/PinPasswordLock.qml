@@ -21,6 +21,7 @@ import LuneOS.Service 1.0
 import LunaNext.Common 0.1
 import LuneOS.Passcode 1.0
 
+import "../Utils" as Utils
 import "../Connectors"
 import "Lockout.js" as Lockout
 
@@ -30,9 +31,6 @@ Item {
     property int  edgeOffset: Units.gu(11/10)
     property int  margin: Units.gu(6/10)
     property int  topOffset: Units.gu(4/10)
-    //! Above and below the Cancel/Done row, about the room "Device Locked"
-    //! has above it: 20 pixels on a tenderloin.
-    property int  buttonSpacing: Units.gu(14/10)
     property bool isPINEntry: true
 
     //! What the attached keyboard's key faces are labelled with; see the PIN
@@ -101,22 +99,20 @@ Item {
     }
 
     width: Units.gu(320/10) + 2 * pinPasswordLock.edgeOffset
-    height: buttonGrid.y + buttonGrid.height + pinPasswordLock.edgeOffset + margin + buttonSpacing;
+    height: buttonGrid.y + buttonGrid.height + pinPasswordLock.edgeOffset + margin;
     focus: true;
 
-    BorderImage {
-        source: "../images/popup-bg.png"
+    Utils.ArtBorderImage {
+        source: Qt.resolvedUrl("../images/popup-bg.png")
         width: parent.width;
         height: parent.height;
-        //border { left: Units.gu(35/10); top: Units.gu(40/10); right: Units.gu(35/10); bottom: Units.gu(40/10) }
         border { left: 35; top: 40; right: 35; bottom: 40 }
-        smooth: true
     }
 
     Text {
         id: titleText;
         font.family: "Prelude"
-        font.pixelSize: FontUtils.sizeToPixels("large") //18 //todo
+        font.pixelSize: Utils.WebOSPx.px(18)
         font.bold: true;
         color: "#FFF";
         anchors.horizontalCenter: parent.horizontalCenter
@@ -164,7 +160,6 @@ Item {
         width: Units.gu(320/10) - 2 * pinPasswordLock.margin
         x: pinPasswordLock.edgeOffset + pinPasswordLock.margin
         anchors.top: pinPasswordLock.isPINEntry ? keyPad.bottom : passwordField.bottom;
-        anchors.topMargin: pinPasswordLock.buttonSpacing
 
         columns: 2
         rows: 1
@@ -173,7 +168,7 @@ Item {
         ActionButton {
             caption: "Cancel";
             width: Math.round(buttonGrid.width/buttonGrid.columns - pinPasswordLock.margin / 2)
-            height: Math.round(Units.gu(4))
+            height: Math.round(Utils.WebOSPx.px(52))
             onAction: canceled();
         }
 
@@ -181,7 +176,7 @@ Item {
             caption: "Done";
             affirmative: true
             width: Math.round(buttonGrid.width/buttonGrid.columns - pinPasswordLock.margin / 2)
-            height: Math.round(Units.gu(4))
+            height: Math.round(Utils.WebOSPx.px(52))
             active: !pinPasswordLock.lockedOut &&
                     passwordField.enteredText.length >= (enforceMinLength ? minPassLength : 1)
             onAction: {

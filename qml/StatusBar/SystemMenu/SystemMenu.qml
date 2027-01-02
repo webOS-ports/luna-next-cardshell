@@ -21,6 +21,7 @@ import QtQuick.Window 2.2
 import LunaNext.Common 0.1
 import LunaNext.Shell 0.1
 import "../../Connectors"
+import "../../Utils"
 
 Item {
     id: systemMenu
@@ -35,7 +36,9 @@ Item {
     // availableHeight on the StatusBar's Loader, which knows the bar's height
     // and the rotated scene size; Screen.height is the unrotated panel and
     // would be wrong in landscape.
-    property int  preferredWidth: Units.gu(40)
+    //
+    // webOS 3's menu is 300 px wide; on a phone the menu takes most of the screen.
+    property int  preferredWidth: Settings.tabletUi ? WebOSPx.px(300) : Units.gu(40)
     property int  maxHeight: availableHeight - Units.gu(1)
     property int  headerIdent: Units.gu (1.4) 
     property int  subItemIdent: Units.gu (1.6) 
@@ -159,8 +162,8 @@ Item {
     // ------------------------------------------------------------
 
 
-    BorderImage {
-        source: "../../images/menu-dropdown-bg.png"
+    ArtBorderImage {
+        source: Qt.resolvedUrl("../../images/menu-dropdown-bg.png")
         width: parent.width;
         height: Math.min(systemMenu.height,  (mainMenu.height + clipRect.anchors.topMargin + clipRect.anchors.bottomMargin));
         border { left: 30; top: 10; right: 30; bottom: 30 }
@@ -173,8 +176,7 @@ Item {
         clip: true
         anchors.leftMargin: Units.gu(0.7) 
         anchors.topMargin: 0
-        // need to be in pixels due to border
-        anchors.bottomMargin: 14
+        anchors.bottomMargin: WebOSPx.px(14)
         anchors.rightMargin: Units.gu(0.7) 
 
         Flickable {
@@ -535,15 +537,15 @@ Item {
         z:10
         // 10 + 10 -- transparent pixels on left and right side of image
         // + 2 -- minimal offset(like on legacy)
-        width: parent.width - 22
+        width: parent.width - WebOSPx.px(22)
         anchors.horizontalCenter: parent.horizontalCenter
         y: 0
         opacity: !flickableArea.atYBeginning ? 1.0 : 0.0
 
-        BorderImage {
+        ArtBorderImage {
             width: parent.width
             height: Units.gu(3)
-            source: "../../images/menu-dropdown-scrollfade-top.png"
+            source: Qt.resolvedUrl("../../images/menu-dropdown-scrollfade-top.png")
             border { left: 20; top: 0; right: 20; bottom: 0 }
         }
 
@@ -563,16 +565,16 @@ Item {
         z:10
         // 10 + 10 -- transparent pixels on left and right side of image
         // + 2 -- minimal offset(like on legacy)
-        width: parent.width - 22
+        width: parent.width - WebOSPx.px(22)
         anchors.horizontalCenter: parent.horizontalCenter
         y: flickableArea.height - scrollfadeBottom.height + 1
         opacity: !flickableArea.atYEnd ? 1.0 : 0.0
 
-        BorderImage {
+        ArtBorderImage {
             id: scrollfadeBottom
             width: parent.width
             height: Units.gu(3)
-            source: "../../images/menu-dropdown-scrollfade-bottom.png"
+            source: Qt.resolvedUrl("../../images/menu-dropdown-scrollfade-bottom.png")
             border { left: 20; top: 0; right: 20; bottom: 0 }
         }
 

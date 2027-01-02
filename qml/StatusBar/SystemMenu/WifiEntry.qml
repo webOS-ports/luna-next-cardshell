@@ -18,6 +18,7 @@
 
 import QtQuick 2.0
 import LunaNext.Common 0.1
+import "../../Utils"
 
 // Connman
 import Connman 0.2
@@ -58,7 +59,7 @@ Item {
             width: parent.width - sigStrength.width - check.width - lock.width - rightMarging - 3*iconSpacing - 5
             elide: Text.ElideRight;
             font.bold: false;
-            font.pixelSize: FontUtils.sizeToPixels("medium") //16
+            font.pixelSize: WebOSPx.px(16)
             font.family: "Prelude"
         }
         Text {
@@ -68,7 +69,7 @@ Item {
             text: _statusString;
             color: "#AAA";
             font.bold: _statusInBold;
-            font.pixelSize: FontUtils.sizeToPixels("x-small") //10
+            font.pixelSize: WebOSPx.px(10)
             font.family: "Prelude"
             font.capitalization: Font.AllUppercase
         }
@@ -84,14 +85,21 @@ Item {
         width: Units.gu(2) 
     }
 
-    Image {
+    Item {
         id: lock
         x: sigStrength.x - width - iconSpacing
         anchors.verticalCenter: parent.verticalCenter
         visible: securityType !== NetworkService.SecurityNone
-        source: "../../images/statusbar/system-menu-lock.png"
         height: Units.gu(2.3)
-        width: Units.gu(2) 
+        width: Units.gu(2)
+
+        // webOS's image had an empty margin around the lock, this one has none
+        Image {
+            anchors.centerIn: parent
+            source: "../../images/statusbar/system-menu-lock.png"
+            height: Units.gu(1.7)
+            width: Units.gu(1.2)
+        }
     }
 
     Image {

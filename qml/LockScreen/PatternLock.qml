@@ -20,6 +20,7 @@ import LuneOS.Service 1.0
 import LunaNext.Common 0.1
 import LuneOS.Passcode 1.0
 
+import "../Utils" as Utils
 import "Lockout.js" as Lockout
 
 /*
@@ -39,8 +40,6 @@ Item {
     property int edgeOffset: Units.gu(11/10)
     property int margin: Units.gu(6/10)
     property int topOffset: Units.gu(4/10)
-    // Above and below the Cancel button, as PinPasswordLock has it.
-    property int buttonSpacing: Units.gu(14/10)
     property string queuedTitle: ""
     property string _title: "Device Locked"
     property bool _mismatched: false
@@ -54,7 +53,7 @@ Item {
     signal unlock(string token)
 
     width: Units.gu(320/10) + 2 * patternLock.edgeOffset
-    height: buttonGrid.y + buttonGrid.height + patternLock.edgeOffset + patternLock.margin + patternLock.buttonSpacing
+    height: buttonGrid.y + buttonGrid.height + patternLock.edgeOffset + patternLock.margin
     focus: true
 
     function queueUpTitle(newTitle) {
@@ -100,18 +99,17 @@ Item {
         NumberAnimation { id: fadeAnim; duration: 300 }
     }
 
-    BorderImage {
-        source: "../images/popup-bg.png"
+    Utils.ArtBorderImage {
+        source: Qt.resolvedUrl("../images/popup-bg.png")
         width: parent.width
         height: parent.height
         border { left: 35; top: 40; right: 35; bottom: 40 }
-        smooth: true
     }
 
     Text {
         id: titleText
         font.family: "Prelude"
-        font.pixelSize: FontUtils.sizeToPixels("large")
+        font.pixelSize: Utils.WebOSPx.px(18)
         font.bold: true
         color: "#FFF"
         anchors.horizontalCenter: parent.horizontalCenter
@@ -168,7 +166,7 @@ Item {
         width: Units.gu(320/10) - 2 * patternLock.margin
         x: patternLock.edgeOffset + patternLock.margin
         anchors.top: grid.bottom
-        anchors.topMargin: patternLock.buttonSpacing
+        anchors.topMargin: patternLock.margin
 
         columns: 1
         rows: 1
@@ -177,7 +175,7 @@ Item {
         ActionButton {
             caption: "Cancel"
             width: buttonGrid.width
-            height: Math.round(Units.gu(4))
+            height: Math.round(Utils.WebOSPx.px(52))
             onAction: canceled()
         }
     }
